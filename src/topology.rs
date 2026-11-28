@@ -128,8 +128,8 @@ mod tests {
     fn nodes() -> [String; 4] {
         let cluster = test_cluster();
         let [receiving, processing, _] = path(&cluster);
-        let [sending, idle] = declaring(&cluster, "sending")[..] else {
-            panic!("the test cluster has two sending nodes");
+        let [sending, idle, ..] = declaring(&cluster, "sending")[..] else {
+            panic!("the test cluster has two sending nodes at least");
         };
         [receiving, processing, sending, idle].map(ToString::to_string)
     }

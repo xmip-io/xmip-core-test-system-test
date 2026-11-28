@@ -43,8 +43,7 @@ pub(super) fn mapped(
         "REFUSED: {} {has} no virtual machine in the environment deployed for cluster \
          {cluster}: on virtual machines every node of the run is the machine \
          Deploy-XmipEnvironment made for it, and none is spawned in its place; \
-         Deploy-XmipEnvironment -Path <the Reference Environment> -Cluster {cluster} \
-         makes them",
+         Deploy-XmipEnvironment -Path <the Reference Environment> makes them",
         unmapped.join(", ")
     ))
 }

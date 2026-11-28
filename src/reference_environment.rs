@@ -37,6 +37,10 @@ pub fn naming() -> observe::Naming {
 mod tests {
     use super::*;
 
+    /// The file names the cluster: declaring no `cluster_name`, the
+    /// Reference Environment is named by its short name (the owner,
+    /// 2026-11-28: *CT should not exist*; ADR-0028, amendment 2026-11-28),
+    /// and it is the test cluster every language's fixture reads.
     #[test]
     fn a_roll_names_its_cluster_by_the_short_name_its_file_declares() {
         let declared = configure::service::short_name(CLUSTER)
@@ -50,8 +54,12 @@ mod tests {
         );
         assert_eq!(
             configure::cluster::cluster_name(CLUSTER).expect("reads"),
-            None,
-            "the short name is no cluster name: the run names the cluster"
+            Some(declared.to_string()),
+            "the file names the cluster by its short name"
         );
+        let fixture = configure::fixture::test_cluster();
+        assert_eq!(fixture.name, declared.as_str());
+        assert!(fixture.path.ends_with(FILE), "{}", fixture.path.display());
+        assert_eq!(configure::fixture::REFERENCE_FILE, FILE);
     }
 }

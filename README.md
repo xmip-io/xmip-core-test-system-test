@@ -124,15 +124,15 @@ selector there means the most the rig can give (ADR-0059, amendment).
 
 ### The nodes are cluster.xmip
 
-A roll spawns the nodes of the cluster file `XMIP_TEST_CLUSTER` names: every
-node under its `[nodes]` is one process, declaring the roles its `roles` key
-says (`Roster::of_cluster`, over `configure::cluster::roles`), and a roll told
-no file is REFUSED. `Start-XmipTest` writes the run's own file from
-`-Cluster` and the nodes `-Nodes` names, or, where it names none, every node
-of the Reference Environment,
-[`configuration/Xmip-reference-environment.xmip`](configuration/Xmip-reference-environment.xmip),
-each with the roles `-NodeRole` states or that file declares, and with the
-short name that file declares. Nothing is
+A roll spawns the nodes of the cluster file `XMIP_SYSTEM_TEST_CLUSTER_FILE`
+names: every node under its `[nodes]` is one process, declaring the roles
+its `roles` key says (`Roster::of_cluster`, over `configure::cluster::roles`),
+and a roll told no file is REFUSED. `Start-XmipTest` writes the run's own
+file, `<Path>/<cluster>.xmip`, from the Reference Environment,
+[`configuration/Xmip-reference-environment.xmip`](configuration/Xmip-reference-environment.xmip):
+the nodes `-Nodes` names, or, where it names none, every node of it, each
+with the roles `-NodeRole` states or that file declares, and with the short
+name that file declares, which names the cluster. Nothing is
 counted or numbered (ADR-0056, amendment 2026-10-03). Where no node declares
 a stage, each runs whole tests itself, and both the roll's first line and
 `Start-XmipTest` say so.
@@ -155,10 +155,12 @@ where each that stores nothing reaches the Storage nodes, by name, where
 every node is operated from, with its certificate's paths relative to its
 configuration, the Parties and the Xmip Applications — and, in
 `[environment]` at its end, the far ends it trades with and the virtual
-machines it runs on, which slicing gives no node. It names no cluster, no
-machine's address and no absolute path. The run names the cluster, and its
-node that declared process writes the bindings, the run's own directories,
-slicing through `configure::slice_named` as an environment does; on virtual
+machines it runs on, which slicing gives no node. It declares its short name
+and no `cluster_name`, so its short name is the cluster's name
+(`configure::cluster::cluster_name`), and it names no machine's address and
+no absolute path. The run's node that declared process writes the bindings,
+the run's own directories, slicing through `configure::slice_named` for the
+name the file declares, as an environment does; on virtual
 machines `Deploy-XmipEnvironment` gives each machine its node's slice of the
 same file (`deploy/dsc`).
 
@@ -395,9 +397,9 @@ tree is three deep, and each of the three declares its name, location and
 purpose Test where it starts (ADR-0053):
 
 ```text
-xmip-system-test-roll             the test: chooses scenarios, sets stress, judges, draws
-└─ xmip-system-test-cluster CL1   the cluster: owns the shared store, spawns and watches
-   ├─ xmip-system-test-node RX1   the nodes, one process each
+xmip-system-test-roll                   the test: chooses scenarios, sets stress, judges, draws
+└─ xmip-system-test-cluster <cluster>   the cluster: owns the shared store, spawns and watches
+   ├─ xmip-system-test-node RX1         the nodes, one process each
    ├─ xmip-system-test-node PX1
    └─ xmip-system-test-node TX1
 ```
@@ -446,16 +448,16 @@ node's own reader, never from its command line (ADR-0053, amendment
 **Each of the three says which cluster and which node it is** (ADR-0053,
 amendment 2026-09-20). The owner, reading eleven identical rows: *these
 process names do not tell an operator or developer much. … Cluster, Node
-and test suite shall be incorporated in the process name.* So a roll on
-cluster `CL1` over nodes `RX1`, `PX1` and `TX1` — names the tester chose, which
-mean nothing to Xmip — is
+and test suite shall be incorporated in the process name.* So a roll of
+the cluster `<cluster>`, the name its file declares, over nodes `RX1`, `PX1`
+and `TX1`, names the tester chose — none of which mean anything to Xmip — is
 
 ```text
-xmip-system-test-CL1-cluster
-xmip-system-test-CL1-node-PX1
-xmip-system-test-CL1-node-RX1
-xmip-system-test-CL1-node-TX1
-xmip-system-test-CL1-roll
+xmip-system-test-<cluster>-cluster
+xmip-system-test-<cluster>-node-PX1
+xmip-system-test-<cluster>-node-RX1
+xmip-system-test-<cluster>-node-TX1
+xmip-system-test-<cluster>-roll
 ```
 
 A process name is its image file's name and a running process cannot be
@@ -473,9 +475,10 @@ as do this crate's own tests. Because a node's name is the last word of its
 process name, it is a file name: the same shape a cluster's name takes, and
 nothing further. A node may be called `roll` — the owner, 2026-09-20: *a node
 is a node and can have one or more roles, roll is something different* — and
-reads as `xmip-system-test-CL1-node-roll`, which is no roll of anything. The
-marker is what keeps the kinds apart, so no name is refused to make the shape
-convenient; only a name no file can carry is REFUSED before anything spawns.
+reads as `xmip-system-test-<cluster>-node-roll`, which is no roll of
+anything. The marker is what keeps the kinds apart, so no name is refused to
+make the shape convenient; only a name no file can carry is REFUSED before
+anything spawns.
 
 ### Every node hears itself, 2026-09-29
 
@@ -568,11 +571,11 @@ audit capability writes every record. Under `cargo test` the variable is `target
 operating system's log.
 
 Since 2026-09-29 each says whose it is on every record: the location it
-declares — `xmip:///CL1` for the roll and its cluster, `xmip:///CL1/node/RX1`
-for a node — through `ProgramAudit::locate` where it declares itself, so the
-Audit view, `xmip audit` and `Get-XmipAudit` group a run's records by
-cluster and node and never read a process name (ADR-0062, amendment
-2026-09-29).
+declares — `xmip:///<cluster>` for the roll and its cluster,
+`xmip:///<cluster>/node/RX1` for a node — through `ProgramAudit::locate`
+where it declares itself, so the Audit view, `xmip audit` and
+`Get-XmipAudit` group a run's records by cluster and node and never read a
+process name (ADR-0062, amendment 2026-09-29).
 
 ### A cluster and its nodes: a node declares what it can do, 2026-09-19
 
@@ -616,9 +619,10 @@ node given none declares none, and `Start-XmipTest` says so in words before it
 spawns anything. Omit `-Nodes` and the Reference Environment,
 `Xmip-reference-environment.xmip`, declares them. What leaves PowerShell is a cluster
 file, `[nodes.RX1] roles = "receiving"` — a declaration, not a name.
-The examples here name clusters `CL1`, `CL2` and nodes `RX1`, `PX1`, `TX1`, as the
-owner names them (ADR-0056, amendment 2026-11-12): the letters remind
-the person, and the declaration beside it is all Xmip reads.
+The examples here name nodes `RX1`, `PX1`, `TX1`, as the owner names them
+(ADR-0056, amendment 2026-11-12), and write the cluster `<cluster>`, the
+name its file declares: the letters remind the person, and the declaration
+beside it is all Xmip reads.
 
 **Nodes run the test that was named.** The roll passes the scenarios it was
 given to every node (`--scenarios`, with every node's name in `--nodes`), and a
@@ -804,9 +808,9 @@ Every Start and Stop takes `-WhatIf`. A roll's switches reach it through its
 own environment, never yours: `-Stress` is `XMIP_SYSTEM_TEST_STRESS`
 (`calm`, `realistic`, `harsh`, `brutal`), `-Test` is
 `XMIP_SYSTEM_TEST_SCENARIOS` (the scope segments above; unset means all),
-`-Nodes` and `-NodeRole` are the run's cluster file,
-`<Path>/<Cluster>.xmip`, which `XMIP_TEST_CLUSTER` names (the nodes to
-simulate, one process each, each declaring the roles `-NodeRole` gives it —
+`-Nodes` and `-NodeRole` are the run's cluster file, `<Path>/<cluster>.xmip`,
+which `XMIP_SYSTEM_TEST_CLUSTER_FILE` names (the nodes to simulate, one
+process each, each declaring the roles `-NodeRole` gives it —
 `[nodes.RX1] roles = "receiving"`; a node it does not name declares nothing,
 and nothing here is worked out from a name; an empty list is a cluster of no
 nodes; omitted, the file holds every node the System Tests' own file declares,
@@ -837,8 +841,8 @@ refused a second start as a rolling one is.
 
 Everything a run writes on this machine goes under `.local-work/system-test`
 at the repository root: `<cluster>-snapshot.xmip`, `<cluster>-history.toml`
-and `<cluster>-activity.toml` for the monitors (their shapes are `observe::Publication`'s, `observe::Curve`'s and `observe::Recent`'s), named for the cluster the roll
-was started as (`-Cluster`, required: the owner names the cluster), `roll-<pid>.toml` saying what
+and `<cluster>-activity.toml` for the monitors (their shapes are `observe::Publication`'s, `observe::Curve`'s and `observe::Recent`'s), named for the cluster
+its file declares, `roll-<pid>.toml` saying what
 each roll was started with, `build-<start time>.toml` and `.log` for a roll
 still building or whose build failed, the roll's own lines in `roll-<start time>.log`,
 under `node/` each hand-started node's snapshot and log, and under `target/`
@@ -855,7 +859,7 @@ a tree is demo-ready (ADR-0028, amendment
 the System Tests are:
 
 ```powershell
-Start-XmipTest -Suite Core.Demo -Cluster CL1 -Stress Realistic -Tester alice@example.org
+Start-XmipTest -Suite Core.Demo -Stress Realistic -Tester alice@example.org
 Get-XmipTestStatus                        # the part it is on, then OK or FAILED
 Get-XmipTestResult -Suite Core.Demo       # every part, in words, with the reason
 Stop-XmipTest -Suite Core.Demo            # what it started, then the run
@@ -866,7 +870,7 @@ and its log beside it under `.local-work/demo`, and its parts in order:
 
 | Part | What it does | OK when |
 | --- | --- | --- |
-| roll | rolls `-Cluster` from this tree at `-Stress` as `Start-XmipTest -Suite Core.System` does | the build ended, `<cluster>-snapshot.xmip` is published within ten minutes of the roll's spawn, and then every node the run record declares runs |
+| roll | rolls the Reference Environment from this tree at `-Stress` as `Start-XmipTest -Suite Core.System` does | the build ended, `<cluster>-snapshot.xmip` is published within ten minutes of the roll's spawn, and then every node the run record declares runs |
 | web | `Start-XmipOperationWeb` over that snapshot with `-Tester` | its address answers https with a certificate that reaches the System Tests' authority's anchor, within a minute |
 | desktop | `dotnet build` of the Desktop operations app for `net11.0-windows10.0.19041.0`; its deployed `gui.toml`, beside the executable and never the source, rewritten to `Surface = "snapshot"` and that `Snapshot` | the app stays up for a minute and declares it reads that snapshot: its process declaration's location, by the one rule both hosts declare by (ADR-0028, amendment 2026-11-21) |
 | extension | `Build-XmipService -Extension VsCode`, and `xmip-lsp` built by cargo in the extension's crate, in the estate's one workspace, whose crates depend on each other by path, each built from its working tree | the VSIX and the server exist, and the server answers `initialize` over stdio with its capabilities |
@@ -875,10 +879,10 @@ and its log beside it under `.local-work/demo`, and its parts in order:
 `web` and `desktop` are SKIPPED where the roll did not pass, with the roll's
 reason; `extension` is tried whatever the roll did. The run is OK only where
 every part is OK, and a run that breaks off is FAILED. `-Stress` omitted is
-`Realistic`, the stress the demo runs at. Refused before anything starts: any other switch, a missing
-`-Cluster`, a run of the check still running, and a cluster that already
-rolls or builds — the check proves the roll it builds itself and never
-follows one; stop that roll first, or name another cluster.
+`Realistic`, the stress the demo runs at. Refused before anything starts: any other switch,
+a run of the check still running, and a cluster that already rolls or
+builds — the check proves the roll it builds itself and never follows one;
+stop that roll first.
 
 It is started by its name alone: `-Suite *` and `-Suite Core.*` never select
 it, since it builds and opens the desktop app and holds the web host's

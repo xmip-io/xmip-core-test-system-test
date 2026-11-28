@@ -398,12 +398,12 @@ mod tests {
     #[test]
     fn two_receivers_share_the_matrix_and_a_bounded_round_rotates_through_it() {
         let dir = scratch("relay-share");
-        // The test cluster declares one receiving node and two sending ones:
-        // the second sending node's name is taken here for a second receiver.
+        // The test cluster declares two sending nodes at least: the second
+        // sending node's name is taken here for a second receiver.
         let cluster = test_cluster();
         let [receiving, processing, _] = path(&cluster);
-        let [sending, second] = declaring(&cluster, "sending")[..] else {
-            panic!("the test cluster has two sending nodes");
+        let [sending, second, ..] = declaring(&cluster, "sending")[..] else {
+            panic!("the test cluster has two sending nodes at least");
         };
         let roster = roster_text(&[
             (receiving, "receiving"),

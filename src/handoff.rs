@@ -329,8 +329,8 @@ mod tests {
     fn hops_count_per_link_with_the_stages_at_each_end_and_the_last_time() {
         let cluster = test_cluster();
         let [_, processing, _] = path(&cluster);
-        let [first, second] = declaring(&cluster, "sending")[..] else {
-            panic!("the test cluster has two sending nodes");
+        let [first, second, ..] = declaring(&cluster, "sending")[..] else {
+            panic!("the test cluster has two sending nodes at least");
         };
         let mut hops = Hops::default();
         hops.record((processing, Stage::Process), (first, Stage::Send), 5);

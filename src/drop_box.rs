@@ -315,8 +315,8 @@ mod tests {
             dropping.far_ends.as_ref().err()
         );
         let cluster = test_cluster();
-        let [first, second] = declaring(&cluster, "sending")[..] else {
-            panic!("the test cluster has two nodes of a kind");
+        let [first, second, ..] = declaring(&cluster, "sending")[..] else {
+            panic!("the test cluster has two nodes of a kind at least");
         };
         // The first round drops over every protocol, the second over file
         // alone: the servers' bursts are paced.

@@ -81,8 +81,7 @@ fn every_far_end(named: &Named, machines: &Machines, cluster: &str) -> Result<()
         "REFUSED: the far {ends} {} {have} no virtual machine in the environment deployed \
          for cluster {cluster}: on virtual machines every far end is the machine \
          Deploy-XmipEnvironment made for it, and none is started here; \
-         Deploy-XmipEnvironment -Path <the Reference Environment> -Cluster {cluster} \
-         makes them",
+         Deploy-XmipEnvironment -Path <the Reference Environment> makes them",
         missing.join(", ")
     ))
 }

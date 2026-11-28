@@ -46,14 +46,15 @@
 //! it is not fine.
 //!
 //! **The nodes are `cluster.xmip`** (ADR-0056, amendment
-//! 2026-10-03): `XMIP_TEST_CLUSTER` names the file, and every node under its
-//! `[nodes]` is one process, declaring the roles its `roles` says and the
-//! Node capabilities its `capabilities` says, `online` among them where it
-//! may assume the internet (`environment::roster`; ADR-0045; ADR-0056,
-//! amendment 2026-11-24). `Start-XmipTest` writes the run's file from
-//! `-Cluster`, `-Nodes`, `-NodeRole` and `-NodeCapability`, or names the
-//! test cluster's where `-Nodes` was not given; nothing is counted or
-//! numbered.
+//! 2026-10-03): `XMIP_SYSTEM_TEST_CLUSTER_FILE` names the file, and every
+//! node under its `[nodes]` is one process, declaring the roles its `roles`
+//! says and the Node capabilities its `capabilities` says, `online` among
+//! them where it may assume the internet (`environment::roster`; ADR-0045;
+//! ADR-0056, amendment 2026-11-24). `Start-XmipTest` writes the run's file
+//! from the Reference Environment, which names the cluster, and the nodes
+//! `-Nodes`, `-NodeRole` and `-NodeCapability` say, or the Reference
+//! Environment's every node where `-Nodes` was not given; nothing is
+//! counted or numbered.
 //!
 //! **A node declares its roles** (ADR-0056, amendment 2026-10-01) —
 //! `receiving`, `processing+sending`, or `executing` for all
@@ -320,12 +321,13 @@ fn or_refuse<T>(audit: &ProgramAudit, told: Result<T, String>) -> T {
 
 /// One cluster per roll (ADR-0028): its name, its scope root, and its own
 /// scratch directory, emptied now, so a second cluster beside it neither wipes
-/// nor shares this one's directories. REFUSED when the owner named none.
+/// nor shares this one's directories. REFUSED when nothing named it.
 fn this_cluster() -> Result<(String, String, PathBuf), String> {
     let Some(cluster) = cluster_name() else {
         return Err(
-            "REFUSED: a roll is a cluster and the owner names it; set XMIP_SYSTEM_TEST_CLUSTER \
-             (Start-XmipTest -Cluster <name>). A test spawns nodes, never a cluster."
+            "REFUSED: a roll is a cluster, named by its file; set XMIP_SYSTEM_TEST_CLUSTER to \
+             the name the cluster's file declares, as Start-XmipTest does. A test spawns \
+             nodes, never a cluster."
                 .to_string(),
         );
     };

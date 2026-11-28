@@ -11,16 +11,18 @@
 # says what the cluster is — its nodes and their roles, where each reaches
 # Xmip Storage and is operated from, its Parties and its Xmip Applications —
 # and, in [environment] at its end, the far ends it trades with and the
-# virtual machines it runs on, which slicing gives no node. It names no
-# address of a machine, no absolute path and no cluster name. As local
-# processes the run gives those: Start-XmipTest's -Cluster names the
-# cluster, and the run gives each node it starts its addresses on loopback,
-# its certificate from the run's authority and the bindings, whose
-# addresses are the run's own directories, and, loopback losing no SYN, no
-# connect's SYN sent again (`[tuning] connect_retransmissions = 0`;
-# src/served.rs). On virtual machines Deploy-XmipEnvironment gives them
-# from this file (deploy/dsc): its -Cluster names the cluster, and each
-# machine is given its node's slice of this file.
+# virtual machines it runs on, which slicing gives no node. It names its
+# cluster, by the short name below, and no address of a machine and no
+# absolute path. As local processes the run gives those: each node it
+# starts its addresses on loopback, its certificate from the run's
+# authority and the bindings, whose addresses are the run's own
+# directories, and, loopback losing no SYN, no connect's SYN sent again
+# (`[tuning] connect_retransmissions = 0`; src/served.rs). On virtual
+# machines Deploy-XmipEnvironment gives them from this file (deploy/dsc),
+# and each machine is given its node's slice of this file. It is also the
+# test cluster every language's test fixture reads, and it grows whenever a
+# test needs what it lacks (the owner, 2026-11-28; ADR-0028, amendment
+# 2026-11-28).
 #
 # A node finds the others by name: `DS1:7443` is the node DS1, resolved as
 # every name is, never "this machine". A path is relative to the node's
@@ -28,12 +30,14 @@
 # node's certificate, whatever machine it is on.
 
 # The short name every operator surface shows for the cluster, its tooltip
-# carrying this file's name, the cluster's name the run gives it and this
-# file (the owner, 2026-11-28: *Lets keep the file name as
-# Xmip-reference-environment, add a short name to be shown, use CRE for the
-# short name*; *The short name should be declared in the xmip file*;
-# ADR-0028, amendment 2026-11-28). It is no cluster name: the run's -Cluster
-# still names the cluster. Every node's slice carries it, signed.
+# carrying this file's name, the cluster's name and this file (the owner,
+# 2026-11-28: *Lets keep the file name as Xmip-reference-environment, add a
+# short name to be shown, use CRE for the short name*; *The short name
+# should be declared in the xmip file*; ADR-0028, amendment 2026-11-28).
+# Declaring no cluster_name, this file names its cluster by it: the scope
+# root xmip:///<it>, the run's files and every local endpoint are named
+# from it, and nothing names the cluster otherwise (the owner, 2026-11-28:
+# *CT should not exist*). Every node's slice carries it, signed.
 [service]
 short_name = "CRE"
 
@@ -425,9 +429,9 @@ filter = "\"content:edi:UNH/2/1\" = 'PAYMUL' and \"content:edi:UNB/3/1\" = 'PART
 
 # Where the cluster runs, the environment's: never given to a node by slicing
 # (ADR-0031, amendment 2026-11-25), and of it a run as local processes reads
-# the far ends alone. Deploy-XmipEnvironment -Path <this file> -Cluster
-# <name> makes one virtual machine for each node, each far end and each
-# machine of its own below, XMIP-<name>, on the network Xmip-<cluster>; and
+# the far ends alone. Deploy-XmipEnvironment -Path <this file> makes one
+# virtual machine for each node, each far end and each machine of its own
+# below, XMIP-<name>, on the network Xmip-<cluster>; and
 # Start-XmipTest -VirtualMachine runs on what it made (ADR-0015 and
 # ADR-0028, amendments 2026-11-25). No network is named here: Xmip picks a
 # free private /24 on the host and keeps it, the host on the first address,

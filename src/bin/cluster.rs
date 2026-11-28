@@ -266,7 +266,7 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Arguments, String> {
 }
 
 /// A cluster's name: letters, digits and hyphens, starting with a letter —
-/// the same shape `Start-XmipTest -Cluster` takes.
+/// the same shape a node's name takes, `Start-XmipTest -Nodes`.
 fn cluster_named(value: &str) -> Result<String, String> {
     let named = value.trim();
     let shaped = named.starts_with(|first: char| first.is_ascii_alphabetic())

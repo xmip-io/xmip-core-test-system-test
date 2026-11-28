@@ -158,8 +158,8 @@ mod tests {
     #[test]
     fn a_file_taken_twice_or_never_is_named_in_words() {
         let cluster = test_cluster();
-        let [first, second] = declaring(&cluster, "sending")[..] else {
-            panic!("the test cluster has two nodes of a kind");
+        let [first, second, ..] = declaring(&cluster, "sending")[..] else {
+            panic!("the test cluster has two nodes of a kind at least");
         };
         let judged = Judged {
             files: 3,

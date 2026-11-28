@@ -41,12 +41,13 @@ pub fn scenarios() -> Result<Vec<String>, String> {
     scenario::chosen(raw.as_deref())
 }
 
-/// The variable naming `cluster.xmip` a roll spawns the nodes
-/// of: the run's own, written by `Start-XmipTest` from `-Cluster`, `-Nodes`,
-/// `-NodeRole` and `-NodeCapability`, or the test cluster's where `-Nodes`
-/// was not given (ADR-0056, amendments 2026-10-03 and 2026-11-24). The
-/// variable the tests' fixtures read.
-pub const CLUSTER_FILE: &str = "XMIP_TEST_CLUSTER";
+/// The variable naming `cluster.xmip` a roll spawns the nodes of: the run's
+/// own, written by `Start-XmipTest` from the Reference Environment, which
+/// names the cluster, with the nodes `-Nodes`, `-NodeRole` and
+/// `-NodeCapability` say, or its every node where `-Nodes` was not given
+/// (ADR-0056, amendments 2026-10-03 and 2026-11-24; ADR-0028, amendment
+/// 2026-11-28). The roll's alone: no test fixture reads a variable.
+pub const CLUSTER_FILE: &str = "XMIP_SYSTEM_TEST_CLUSTER_FILE";
 
 /// The roster a roll spawns: the nodes the cluster's file
 /// [`CLUSTER_FILE`] names declares under `[nodes]`, each with the roles its

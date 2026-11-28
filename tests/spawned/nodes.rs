@@ -287,8 +287,8 @@ fn a_node_told_an_unknown_scenario_is_refused_with_exit_code_two() {
 }
 
 /// Every node of the test cluster at the brutal level: forty processes, the
-/// owner's ceiling, where `XMIP_TEST_CLUSTER` names a cluster of forty. For
-/// the runner, not the gate.
+/// owner's ceiling, where the test cluster has forty. For the runner, not
+/// the gate.
 #[test]
 #[ignore = "the whole test cluster at brutal; run on purpose"]
 fn brutal_cluster_of_every_node() {

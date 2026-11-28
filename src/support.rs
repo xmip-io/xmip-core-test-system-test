@@ -3,8 +3,9 @@
 //! held to. The wall clock every scenario stamps its records with is
 //! observe's, `observe::now_unix_nanos`.
 
-/// The cluster a roll is (ADR-0028), by the name the owner gave it in
-/// `XMIP_SYSTEM_TEST_CLUSTER`; `None` when nobody named one. A test may spawn
+/// The cluster a roll is (ADR-0028), by the name its file declares, which
+/// `Start-XmipTest` hands it in `XMIP_SYSTEM_TEST_CLUSTER`; `None` when
+/// nothing named one. A test may spawn
 /// nodes, never a cluster (the owner, 2026-09-14; ADR-0052), so the binaries
 /// refuse to start without a name rather than inventing one. A roll's nodes
 /// inherit the variable, so the roll and every node agree on the root without
