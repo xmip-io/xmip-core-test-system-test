@@ -41,9 +41,9 @@ pub fn program() -> Result<Program, String> {
 ///
 /// # Errors
 ///
-/// As [`program`].
+/// As [`program`], or the generator's refusal of the module's name.
 pub fn generated() -> Result<Generated, String> {
-    program().map(|program| process::generate::unit(&program, &ORIGIN))
+    process::generate::unit(&program()?, &ORIGIN)
 }
 
 /// The unit's library file, as this system names it.

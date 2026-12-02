@@ -27,8 +27,7 @@ pub fn naming() -> observe::Naming {
         short_name: configure::service::short_name(CLUSTER)
             .ok()
             .flatten()
-            .map(String::from)
-            .unwrap_or_default(),
+            .map_or_default(String::from),
         file: FILE.to_string(),
     }
 }
@@ -48,10 +47,10 @@ mod tests {
             .expect("the Reference Environment declares a short name");
         let naming = naming();
         assert_eq!(naming.short_name, declared.as_str());
-        assert!(
-            FILE.ends_with(".xmip") && FILE.starts_with("test/"),
-            "{FILE}"
-        );
+        let xmip = std::path::Path::new(FILE)
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("xmip"));
+        assert!(xmip && FILE.starts_with("test/"), "{FILE}");
         assert_eq!(
             configure::cluster::cluster_name(CLUSTER).expect("reads"),
             Some(declared.to_string()),
