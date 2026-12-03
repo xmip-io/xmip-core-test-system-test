@@ -362,7 +362,11 @@ every core, and a timing test beside them,
 landing for the load alone. It failed so again on 2026-11-08 beside the
 other library tests, and what it held to a time — `file` within its budget,
 a clean run green — is the timing program's since
-(`tests/measured/low_latency.rs`), run alone after every other test.
+(`tests/measured/low_latency.rs`), run alone after every other test. There
+LowLatency also runs with large traffic beside it — a HeavyLoad carrying
+16 MiB at a time over file and TCP on a thread of its own the whole while —
+and holds every budget: there is no latency switch (ADR-0018, amendment
+2026-12-03; open problem 256).
 
 Decision 2 said nodes run as System Processes, and until this day no scenario
 spawned one. The **cluster** does (`cluster.rs`): `node`, a second binary, is

@@ -7,10 +7,12 @@
 //! `low_latency`'s own tests'.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use observe::{Health, Snapshot};
 use xmip_core_test_system_test::{
-    FileRoundTrip, LowLatency, RoundTrip, Stress, TcpRoundTrip, UdpRoundTrip, cluster_root,
+    FileRoundTrip, HeavyLoad, LowLatency, RoundTrip, Stress, TcpRoundTrip, UdpRoundTrip,
+    cluster_root,
 };
 
 use super::scratch;
@@ -48,6 +50,51 @@ fn a_clean_run_stays_within_budget_and_is_green() {
         snapshot.worst(&scope("low-latency")),
         Some(Health::Fine),
         "loopback beats every budget with no spikes"
+    );
+}
+
+/// No latency switch (open problem 256; the owner, 2026-12-02: *What if
+/// we would have a switch, like Allow Large Message. Such a switch would
+/// allow large messages*): with large traffic beside it — a `HeavyLoad`
+/// carrying sixteen MiB at a time over file and TCP, on a thread of its
+/// own, the whole while — `LowLatency` still holds every budget.
+#[test]
+fn a_clean_run_holds_its_budget_with_large_traffic_beside_it() {
+    const LARGE: usize = 16 * 1024 * 1024;
+    let dir = scratch("low-latency-beside");
+    let beside = scratch("low-latency-large");
+    let done = AtomicBool::new(false);
+    let (snapshot, carried) = std::thread::scope(|threads| {
+        let heavy = threads.spawn(|| {
+            let transports: Vec<Box<dyn RoundTrip>> = vec![
+                Box::new(FileRoundTrip::new(&beside)),
+                Box::new(TcpRoundTrip),
+            ];
+            let mut load = HeavyLoad::new(scope("heavy-load"), &beside)
+                .over(transports)
+                .with_bytes(LARGE)
+                .pairs_per_round(1);
+            // One load at least, begun as the low-latency ticks begin, and
+            // one after another until they end.
+            let mut rounds = 0u64;
+            loop {
+                load.tick();
+                rounds += 1;
+                if done.load(Ordering::Acquire) {
+                    break rounds;
+                }
+            }
+        });
+        let mut exercise = LowLatency::new(scope("low-latency"), &dir).over(sample(&dir));
+        let snapshot = ticked(&mut exercise, 16);
+        done.store(true, Ordering::Release);
+        (snapshot, heavy.join().expect("the large traffic ended"))
+    });
+    assert!(carried > 0, "large traffic ran beside it");
+    assert_eq!(
+        snapshot.worst(&scope("low-latency")),
+        Some(Health::Fine),
+        "every budget held beside {carried} large loads"
     );
 }
 
