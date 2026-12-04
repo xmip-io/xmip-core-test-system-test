@@ -786,7 +786,8 @@ emulated nodes or the web monitor, sees what is running, and stops it — Start,
 Get and Stop for each, from the estate's PowerShell module. The commands and
 what each one does are the estate's `README.md` (*Beginners*, *Operators* and
 *The estate module*), and `Get-Help Start-XmipTest -Full` documents every
-parameter; this document does not repeat them. A suite is named
+parameter; this document does not repeat them, but walks a first roll
+(*A first roll, watched*, below). A suite is named
 `<Provider>.<Name>` (ADR-0011, ADR-0059), and a bare name is Xmip's own
 because `core` is the reserved provider. This crate runs two of them
 (ADR-0028, amendment 2026-11-23): `Core.System`, the System Tests — the
@@ -854,6 +855,81 @@ the roll, cluster and node binaries' own build directory, their `measured`
 build: a running roll holds them open, so they never share the estate's
 build directory a landing builds in (ADR-0028, amendment 2026-11-20). The
 folder is device-local and ignored by git.
+
+### A first roll, watched
+
+A roll needs no network and no other software. Start the Reference
+Environment's cluster with three nodes, one per stage: receive, process,
+send. Its name is the short name the Reference Environment declares,
+`[service] short_name`, written `<cluster>` here.
+
+```powershell
+Start-XmipTest -Suite Core.System -Test RoundTrip -Nodes RX1, PX1, TX1 `
+    -NodeRole @{ RX1 = 'receiving'; PX1 = 'processing'; TX1 = 'sending' } `
+    -NodeCapability @{ RX1 = 'online' }
+Get-XmipTestStatus
+```
+
+`-NodeRole` states each node's roles — receiving, processing and sending one
+stage each, or `executing` for all three in one process, the low-latency
+choice ([ADR-0056](../../../doc/decision/ADR-0056-a-node-declares-what-it-can-do.md)).
+A node named with no `-NodeRole` takes the roles the Reference Environment
+declares for it; a node given no role declares none and runs the
+shared-directory tests whole, which `Start-XmipTest` says in words before it
+starts anything. `-NodeCapability @{ RX1 = 'online' }` gives RX1 the Node
+capability `online`: it may assume a route to the internet and the others
+may not. The switch permits; nothing in the System Tests reaches out.
+`Get-XmipTestStatus` says `building`, then `running`, or `FAILED` with the
+first error, and its `Cluster` is the cluster's name.
+
+The System Tests inject faults on purpose, of the kinds real integrations
+suffer: a reset connection, an unresolved host, content that fails its
+contract. Expect the cluster to be Holding and some leaves Done; the file
+transport is the one path kept fault-free. Watch it on each surface, the
+PowerShell operator module imported as its README says:
+
+```powershell
+Get-XmipTestResult -Path .local-work/system-test/<cluster>-snapshot.xmip -Worst
+Get-XmipHealth -Scope xmip:///<cluster>
+Get-XmipScope -Scope xmip:///<cluster>/*
+cargo run --manifest-path module/core/operation/cli/Cargo.toml -- show xmip:///<cluster>
+cargo run --manifest-path module/core/operation/cli/Cargo.toml -- measure xmip:///<cluster>
+Start-XmipOperationWeb -Snapshot .local-work/system-test/<cluster>-snapshot.xmip
+Start-XmipOperationWeb -Desktop -Snapshot .local-work/system-test/<cluster>-snapshot.xmip
+```
+
+The web view, at the address `Start-XmipOperationWeb` says, opens on the
+Monitor view, the board that follows receive, process and send as the
+cluster moves; beside it are Configuration, the classic tree of the whole
+cluster, and Topology, the cluster's own communication. On Windows,
+`-Desktop` starts the Desktop operations app over the same snapshot. Over a
+roll it is told the System Tests' tester directory, as the web host is, so
+the account it runs as may pause, replay, retry and dismiss.
+
+Run with `-Nodes` left out, every node of the Reference Environment runs,
+DS1 and DS2 keeping Xmip Storage (*One file, simulated nodes and real ones*,
+above). `Get-XmipTestResult -Test Carried` then says whether every document
+the rig dropped arrived whole where its route sends it, and
+`xmip:///<cluster>/node/RX1/storage` says which Storage node RX1 reaches
+and whether it answered, of each standby whether its primary says it
+follows it now, and at DS1 which it is, the primary or a standby:
+
+```powershell
+Start-XmipTest -Suite Core.System
+Get-XmipTestResult -Test Carried
+Get-XmipHealth -Scope xmip:///<cluster>/node/RX1/storage
+```
+
+`Get-XmipProcess` lists every process a run started, with what each
+declared. Stop the run and the web view when you are done:
+
+```powershell
+Stop-XmipTest
+Stop-XmipOperationWeb
+```
+
+Where anything is left, one line stops every Xmip process, whatever started
+it: `Get-Process -Name xmip-* | Stop-Process -Force`.
 
 ## The demo readiness check, 2026-11-10
 

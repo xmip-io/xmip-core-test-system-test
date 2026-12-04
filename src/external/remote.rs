@@ -357,8 +357,10 @@ mod tests {
             (Some(REACH), &transport::Pinned::in_memory()),
         )
         .expect("a Send Location logs in");
+        let claimant = transport::claim::Claimant::process();
+        let order_bytes = transport::Outgoing::held(&order.bytes);
         client
-            .put("orders-0.edi", &transport::Outgoing::held(&order.bytes))
+            .place("", &claimant, "orders-0.edi", &order_bytes)
             .expect("put");
         let deadline = Instant::now() + REACH;
         while !arrived
