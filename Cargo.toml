@@ -3,7 +3,7 @@ name = "xmip-core-test-system-test"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-repository = "https://github.com/IlleNilsson/xmip-core-test-system-test"
+repository = "https://github.com/xmip-io/xmip-core-test-system-test"
 description = "The Xmip System Tests: spawns Development nodes as processes and exercises every transport and content contract through them, continuously."
 publish.workspace = true
 
