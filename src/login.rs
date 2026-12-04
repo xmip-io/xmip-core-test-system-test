@@ -6,13 +6,21 @@
 //! authenticator (open problem 59). Each password is minted here, with full
 //! entropy, and the far end keeps only its salted verifier; each key is
 //! enrolled for its one user.
+//!
+//! A far end of the MySQL family checks a login by the plugin's own module,
+//! as a node's far end does (ADR-0068, amendment 2026-12-04):
+//! `mysql_native_password`'s inward side, its claim proven by its
+//! authenticator ([`plugin_account`]).
 
 use std::sync::Arc;
 
+use authenticate::Authenticator;
+use authenticate::admit::{Admit, Gated, Inward, Proving};
 use authenticate::store::CredentialStore;
 use authenticate_password::PasswordAuthenticator;
 use authenticate_ssh_key::{AuthorizedKey, Verifier};
 use net::login::{Check, Offer};
+use xmip_authenticate_mysql_native_password::{NativeAuthenticator, NativeInward};
 
 /// The iterations a minted password's verifier is derived with: one. A
 /// secret of full entropy needs no stretching against a guess, and a login
@@ -40,6 +48,30 @@ pub fn checking<'a>(
         Offer::Key(offered) => key.admits(offered.user, offered.key),
     })
 }
+
+/// What a far end of the MySQL family checks a login by: `user`, an
+/// account without a password, in `mysql_native_password`, the plugin every
+/// server of the family speaks.
+#[must_use]
+pub fn plugin_account(user: &str) -> Arc<dyn Admit> {
+    let mut accounts = NativeAuthenticator::new();
+    accounts.insert(user, "");
+    proving(vec![Arc::new(NativeInward)], vec![Arc::new(accounts)])
+}
+
+/// The mechanisms' inward sides `inward`, each claim proven by the one of
+/// `authenticators` that checks its mechanism (`admit::Proving`): the gates
+/// as far as a far end standing in for a database server goes.
+#[must_use]
+pub fn proving(
+    inward: Vec<Arc<dyn Inward>>,
+    authenticators: Vec<Arc<dyn Authenticator>>,
+) -> Arc<dyn Admit> {
+    Arc::new(Gated::new(inward, Arc::new(Proving(authenticators))))
+}
+
+#[cfg(test)]
+mod mysql_family;
 
 #[cfg(test)]
 mod tests {
@@ -83,6 +115,33 @@ mod tests {
         assert!(
             !checking([], Vec::new())(&offered("from-a", &blob)),
             "none enrolled"
+        );
+    }
+
+    #[test]
+    fn a_mysql_far_end_admits_its_account_without_a_password_alone() {
+        use authenticate::admit::{Answer, Opening};
+        use authenticate::present::Channel;
+        let admit = plugin_account("xmip");
+        assert_eq!(admit.mechanisms(), ["mysql_native_password"]);
+        let nonce = [b'n'; 20];
+        let step = |user: &str, said: &[u8]| {
+            let opening = Opening::on(Channel::clear())
+                .for_user(user)
+                .with_nonce(&nonce);
+            let mut exchange = admit
+                .exchange("mysql_native_password", &opening)
+                .expect("offered");
+            exchange.step(said)
+        };
+        assert!(matches!(step("xmip", b""), Answer::Admitted { .. }));
+        assert!(
+            matches!(step("xmip", &[7; 20]), Answer::Refused(_)),
+            "a password"
+        );
+        assert!(
+            matches!(step("nobody", b""), Answer::Refused(_)),
+            "another user"
         );
     }
 }

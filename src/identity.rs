@@ -17,9 +17,9 @@
 mod gates;
 pub mod verdicts;
 
+use authenticate::mechanism;
 use authorize::Action;
 use identify::Presented;
-use xcore::mechanism;
 
 use crate::fault::{STEADY, fires_keyed};
 use crate::parties::Parties;

@@ -27,6 +27,7 @@ use std::time::Duration;
 
 use authorize_party::PartyPolicy;
 
+use authenticate::mechanism;
 use node::{Capability, Scope, Stage};
 use observe::{Health, Snapshot};
 use party::{Identity, Party, PartyKind};
@@ -34,7 +35,7 @@ use runtime::parties::Parties;
 use xaudit::program_audit::ProgramAudit;
 use xcluster::delivery::hub::{EventSubscription, Hub};
 use xcluster::delivery::listener::Listener;
-use xcore::{PartyId, mechanism};
+use xcore::PartyId;
 use xevent::Event;
 use xevent::filter::Filter;
 use xevent::outcome::Outcome;

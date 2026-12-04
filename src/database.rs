@@ -115,8 +115,9 @@ pub struct MariaDbCabinet;
 
 impl MariaDbCabinet {
     fn serve(listener: &TcpListener) -> transport::Result<()> {
-        use library_mariadb::{Answer, Expecting, NativePassword, Session};
-        let expecting = Expecting::new("xmip", "", &NativePassword);
+        use library_mariadb::{Answer, Expecting, Session};
+        let verification = transport::sql::plugins::Admitted(crate::login::plugin_account("xmip"));
+        let expecting = Expecting::new(&verification);
         let accept = || -> transport::Result<Session> {
             let (stream, _) = transport::socket::accept_tcp(listener, Some(TIMEOUT))?;
             Ok(Session::accept(stream, &expecting)?)

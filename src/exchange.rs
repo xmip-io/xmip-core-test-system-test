@@ -230,13 +230,27 @@ fn cloud() -> Vec<Box<dyn RoundTrip>> {
     ]
 }
 
+/// What a MySQL-family wire's far end checks its probe's login by: the
+/// probe's user, an account without a password, in the plugin's own
+/// module.
+fn probe_account<W: transport::sql::Wire>() -> std::sync::Arc<dyn transport::admit::Admit> {
+    crate::login::plugin_account(W::PROBE.user)
+}
+
 /// The database wires, each against an in-process listener.
 fn databases() -> Vec<Box<dyn RoundTrip>> {
+    use transport_mariadb::{MariaDb, MariaDbTransport};
+    use transport_mysql::{MySql, MySqlTransport};
     vec![
         Box::new(Looped(transport_postgresql::PostgresTransport::loopback())),
         Box::new(Looped(transport_mssql::MssqlTransport::loopback())),
-        Box::new(Looped(transport_mariadb::MariaDbTransport::loopback())),
-        Box::new(Looped(transport_mysql::MySqlTransport::loopback())),
+        Box::new(Looped(MariaDbTransport::loopback().with_wire(
+            MariaDb::default().admitting(probe_account::<MariaDb>()),
+        ))),
+        Box::new(Looped(
+            MySqlTransport::loopback()
+                .with_wire(MySql::default().admitting(probe_account::<MySql>())),
+        )),
         Box::new(Looped(transport_oracle::OracleTransport::loopback())),
         Box::new(Looped(transport_db2::Db2Transport::loopback())),
     ]

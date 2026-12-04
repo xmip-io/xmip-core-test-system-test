@@ -20,14 +20,23 @@ use archive_aws_s3::S3Archive;
 use archive_azure_blob::AzureBlobArchive;
 use archive_google_cloud_storage::GcsArchive;
 use archive_postgresql::PostgreSql;
+use authenticate::present::{Form, Presenter};
 use library_postgresql::{Answer, Session};
 use sql::Delimiter;
+use transport::Presenting;
 use transport::error::protocol_error;
 use transport::loopback::{both_ends, poke};
+use transport::secured::{Kept, Secured};
 use transport::socket;
+use xcore::SecretKind;
+use xmip_authenticate_aws_sigv4::{SigV4Authenticator, SigV4Inward, SigV4Presenter};
+use xmip_authenticate_azure_shared_key::{
+    SharedKeyAuthenticator, SharedKeyInward, SharedKeyPresenter,
+};
 
 use crate::cabinet::{Cabinet, Filed, file_through};
 use crate::exchange::TIMEOUT;
+use crate::login::proving;
 
 /// The bucket or container every object cabinet files into, and the prefix
 /// its items are laid out under.
@@ -42,6 +51,24 @@ const ACCESS_KEY: &str = "AKIDPROBE";
 const SECRET_KEY: &str = "probe";
 const ACCOUNT_KEY: &str = "cHJvYmU=";
 const TOKEN: &str = "ya29.probe";
+
+/// The names the S3 secret key and the Azure account key are held under.
+const SECRET_KEY_NAME: &str = "probe.aws-s3";
+const ACCOUNT_KEY_NAME: &str = "probe.azure-blob";
+
+/// The secret `value`, held in memory as `name`: the one value the near end
+/// signs with and the far end checks a signature against.
+fn held(name: &str, value: &str) -> Secured {
+    let kept = Arc::new(Kept::default());
+    kept.set(name, SecretKind::Password, value);
+    kept.secured(name)
+}
+
+/// The near end's own secret `value`, signed with by `presenter` in `form`,
+/// the mechanism's own module, as a node's Send Location presents it.
+fn presenting(name: &str, value: &str, presenter: Arc<dyn Presenter>, form: Form) -> Presenting {
+    Presenting::own(held(name, value), vec![(presenter, form)])
+}
 
 /// An archive is two requests — the metadata, which claims the name, then
 /// the bytes — and a restore is the same two back, the metadata first
@@ -155,14 +182,18 @@ impl Cabinet for PostgresqlCabinet {
     }
 }
 
-/// S3: bind a session holding the access key, serve the two puts and the
-/// two gets of one filing from a client signing as that key.
+/// S3: bind a session admitting the access key through Signature Version 4's
+/// own module, serve the two puts and the two gets of one filing from a
+/// client signing as that key by the same module's presenter.
 pub struct S3Cabinet;
 
 impl S3Cabinet {
     fn serve(listener: &TcpListener) -> transport::Result<()> {
-        let mut session = transport_aws_s3::Session::new(REGION, ACCESS_KEY, SECRET_KEY)
-            .timing_out_after(TIMEOUT);
+        let secret = held(SECRET_KEY_NAME, SECRET_KEY).secret()?;
+        let authenticator = SigV4Authenticator::new().holding(ACCESS_KEY, secret);
+        let admit = proving(vec![Arc::new(SigV4Inward)], vec![Arc::new(authenticator)]);
+        let mut session =
+            transport_aws_s3::Session::new(REGION, Some(admit)).timing_out_after(TIMEOUT);
         for _ in 0..OBJECT_REQUESTS {
             if let transport_aws_s3::Event::Refused(code) = session.serve_one(listener)? {
                 return Err(protocol_error(format!("the session refused: {code}")));
@@ -183,8 +214,15 @@ impl Cabinet for S3Cabinet {
             Err(error) => return Filed::Failed(format!("bind failed: {error}")),
         };
         serve_filing(listener, &address, Self::serve, |address| {
+            let signing = presenting(
+                SECRET_KEY_NAME,
+                SECRET_KEY,
+                Arc::new(SigV4Presenter),
+                xmip_authenticate_aws_sigv4::present::AUTHORIZATION,
+            );
             let store = S3Archive::new(format!("http://{address}"), REGION, STORE)
-                .with_credentials(ACCESS_KEY, SECRET_KEY)
+                .with_access_key(ACCESS_KEY)
+                .presenting(signing)
                 .with_prefix(PREFIX)
                 .timing_out_after(TIMEOUT);
             file_through(&store, item)
@@ -192,14 +230,21 @@ impl Cabinet for S3Cabinet {
     }
 }
 
-/// Azure Blob Storage: bind a session holding the account key, serve the two
-/// puts and the two gets of one filing from a client signing with that key.
+/// Azure Blob Storage: bind a session admitting the account key through
+/// Shared Key's own module, serve the two puts and the two gets of one
+/// filing from a client signing with that key by the same module's
+/// presenter.
 pub struct AzureBlobCabinet;
 
 impl AzureBlobCabinet {
     fn serve(listener: &TcpListener) -> transport::Result<()> {
-        let mut session =
-            transport_azure_blob::Session::new(STORE, ACCOUNT_KEY)?.timing_out_after(TIMEOUT);
+        let secret = held(ACCOUNT_KEY_NAME, ACCOUNT_KEY).secret()?;
+        let authenticator = SharedKeyAuthenticator::new().holding(STORE, secret);
+        let admit = proving(
+            vec![Arc::new(SharedKeyInward)],
+            vec![Arc::new(authenticator)],
+        );
+        let mut session = transport_azure_blob::Session::new(Some(admit)).timing_out_after(TIMEOUT);
         for _ in 0..OBJECT_REQUESTS {
             if let transport_azure_blob::Event::Refused(code) = session.serve_one(listener)? {
                 return Err(protocol_error(format!("the session refused: {code}")));
@@ -220,10 +265,16 @@ impl Cabinet for AzureBlobCabinet {
             Err(error) => return Filed::Failed(format!("bind failed: {error}")),
         };
         serve_filing(listener, &address, Self::serve, |address| {
-            let store =
-                AzureBlobArchive::new(format!("http://{address}"), STORE, ACCOUNT_KEY, STORE)
-                    .with_prefix(PREFIX)
-                    .timing_out_after(TIMEOUT);
+            let signing = presenting(
+                ACCOUNT_KEY_NAME,
+                ACCOUNT_KEY,
+                Arc::new(SharedKeyPresenter),
+                xmip_authenticate_azure_shared_key::present::AUTHORIZATION,
+            );
+            let store = AzureBlobArchive::new(format!("http://{address}"), STORE, STORE)
+                .presenting(signing)
+                .with_prefix(PREFIX)
+                .timing_out_after(TIMEOUT);
             file_through(&store, item)
         })
     }
@@ -259,7 +310,8 @@ impl Cabinet for GcsCabinet {
             Err(error) => return Filed::Failed(format!("bind failed: {error}")),
         };
         serve_filing(listener, &address, Self::serve, |address| {
-            let store = GcsArchive::new(format!("http://{address}"), TOKEN, STORE)
+            let authorization = transport_google_cloud_storage::session::bearer(TOKEN);
+            let store = GcsArchive::new(format!("http://{address}"), authorization, STORE)
                 .with_prefix(PREFIX)
                 .timing_out_after(TIMEOUT);
             file_through(&store, item)

@@ -62,7 +62,12 @@ xaudit = { workspace = true }
 # below (ADR-0062, amendment 2026-11-19).
 audit-file = { workspace = true }
 observe = { workspace = true }
-transport = { workspace = true }
+# With the MySQL family's login seams (`mariadb`): what a far end the
+# archive cabinet binds checks a login by (`transport::sql::plugins`). With
+# its secrets held in memory (`transport::secured::Kept`, test-support): the
+# key an object cabinet's near end signs with (`remote.rs`); the System
+# Tests are a test, never in a node.
+transport = { workspace = true, features = ["mariadb", "test-support"] }
 # The Events a node raises and the filters its subscriptions ask by
 # (ADR-0065, amendment 2026-09-29).
 xevent = { workspace = true }
@@ -245,6 +250,16 @@ authenticate-password = { workspace = true }
 # The gate that says whether a key, its signature verified by the SSH
 # server, is the user's: the far ends' check for a key (`login`).
 authenticate-ssh-key = { workspace = true }
+# The MySQL family's far ends check a login by `mysql_native_password`'s own
+# module, its inward side and its authenticator (`login`; ADR-0068,
+# amendment 2026-12-04).
+xmip-authenticate-mysql-native-password = { workspace = true }
+# The object cabinets sign and check a request by the mechanism's own
+# module, Signature Version 4's for S3 and Shared Key's for Azure Blob: its
+# presenter at the near end, its inward side and authenticator at the far
+# end (`remote.rs`; ADR-0068, amendment 2026-12-04).
+xmip-authenticate-aws-sigv4 = { workspace = true }
+xmip-authenticate-azure-shared-key = { workspace = true }
 authorize = { workspace = true }
 # The policy each node hands its hub, allowing its two Parties to subscribe.
 authorize-party = { workspace = true }
@@ -347,6 +362,14 @@ xcore = { workspace = true, features = ["test-support"] }
 # audit's keeper kept their records (`audit_file::temporary`; ADR-0065,
 # amendment 2026-11-20). Test-only.
 audit-file = { workspace = true, features = ["test-support"] }
+# The MySQL family's logins over a real loopback connection (`login`): the
+# secret a near end presents, held in memory (`transport::secured::Kept`);
+# the certificate its TLS is checked by (`tls::fixture`); and
+# `caching_sha2_password`'s own module, its presenter, its inward side, its
+# cache and the server's RSA key. Test-only.
+transport = { workspace = true, features = ["test-support"] }
+tls = { workspace = true, features = ["test-support"] }
+xmip-authenticate-caching-sha2-password = { workspace = true }
 
 [lints]
 workspace = true

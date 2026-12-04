@@ -3,13 +3,14 @@
 //! arrival, a certificate proven or refused, the subject resolved through
 //! the configuration's Parties, and a Location's policy.
 
+use authenticate::mechanism;
 use authenticate::{
     Acceptance, AuthenticateError, Authenticator, PartyRegistry, Refusal, authenticate,
 };
 use authorize::{Action, Attempt, Authorizer, Decision, authorize};
 use context::{Alignment, AuthenticatedIdentity, IdentityFacts, Minimum, OnMisalignment, Verified};
 use identify::{IdentifyError, Presented, StreamArrival, TransportIdentifier, identify_transport};
-use xcore::{Arriving, Clock as _, Layer, Mechanism, PartyId, Purpose, SystemClock, mechanism};
+use xcore::{Arriving, Clock as _, Layer, Mechanism, PartyId, Purpose, SystemClock};
 
 use super::Facing;
 use crate::parties::Parties;
