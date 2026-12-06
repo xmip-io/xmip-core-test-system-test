@@ -514,7 +514,7 @@ mod tests {
         let routed =
             |subscribing: &Subscribing, round| subscribing.route(&pair(round)).expect("published");
         assert!(routed(&subscribing, 1), "picked up");
-        subscribing.act(&id, Act::Pause, "ilian").expect("paused");
+        subscribing.act(&id, Act::Pause, "alice").expect("paused");
         assert!(!routed(&subscribing, same[0]), "held");
         assert!(!routed(&subscribing, same[1]), "held");
         assert!(routed(&subscribing, other), "another Subscription's");
@@ -529,7 +529,7 @@ mod tests {
             .expect("configured");
         assert_eq!((held.state, held.held), (observe::PauseState::Paused, 2));
 
-        again.act(&id, Act::Resume, "ilian").expect("resumed");
+        again.act(&id, Act::Resume, "alice").expect("resumed");
         let released = again.released();
         let rounds: Vec<u64> = released.iter().map(|one| one.handoff.round).collect();
         assert_eq!(rounds, same, "oldest first, nothing lost");
@@ -558,7 +558,7 @@ mod tests {
             .expect("configured");
         assert_eq!(held.held, 1, "what was not handed on stays held");
         assert!(again.released().is_empty(), "Failed: not tried by itself");
-        assert!(again.act(&id, Act::Remove, "ilian").is_err());
+        assert!(again.act(&id, Act::Remove, "alice").is_err());
         drop(again);
     }
 }

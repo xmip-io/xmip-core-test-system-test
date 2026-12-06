@@ -229,7 +229,7 @@ mod tests {
         assert_eq!(failures.delivered, 1, "the failure was raised and drained");
 
         let hub = Hub::process();
-        hub.act(failures.id, Act::Pause, "ilian").expect("paused");
+        hub.act(failures.id, Act::Pause, "alice").expect("paused");
         let mut second = Snapshot::new();
         second.record_health(record(&format!("{node}/receive/tcp/json"), Health::Done));
         second.record_health(record(&format!("{node}/receive/tcp/xml"), Health::Done));
@@ -245,7 +245,7 @@ mod tests {
             "queued, not handed over"
         );
 
-        hub.act(failures.id, Act::Remove, "ilian").expect("removed");
+        hub.act(failures.id, Act::Remove, "alice").expect("removed");
         let mut third = Snapshot::new();
         eventing.round(&mut third);
         assert!(
