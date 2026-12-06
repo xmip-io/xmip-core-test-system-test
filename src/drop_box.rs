@@ -225,6 +225,19 @@ mod tests {
         let [first, second, ..] = declaring(&cluster, "sending")[..] else {
             panic!("the test cluster has two nodes of a kind at least");
         };
+        // The nodes read before anything is dropped, as in a roll, each
+        // file directory there for them: a file's time is from its drop to
+        // its take, not the other drops' too.
+        for name in parties.names() {
+            std::fs::create_dir_all(dropping.drop_box.location(name)).expect("a directory");
+        }
+        let racing: Vec<(String, Taker)> = [first, second]
+            .map(|name| {
+                let node = format!("{}/node/{name}", cluster_root());
+                let taker = Taker::new(name, &node, &dropping.drop_box, parties);
+                (node, taker)
+            })
+            .into();
         // The first round drops over every protocol, the second over file
         // alone: the servers' bursts are paced.
         let dropped = dropping.drop_burst(parties, 1).expect("dropped")
@@ -233,13 +246,6 @@ mod tests {
         assert_eq!(dropped, (PROTOCOLS.len() + 1) * per_protocol);
         assert!(bursts_every("ftp") > 1 && bursts_every("file") == 1);
 
-        let racing: Vec<(String, Taker)> = [first, second]
-            .map(|name| {
-                let node = format!("{}/node/{name}", cluster_root());
-                let taker = Taker::new(name, &node, &dropping.drop_box, parties);
-                (node, taker)
-            })
-            .into();
         let took = || {
             racing
                 .iter()
