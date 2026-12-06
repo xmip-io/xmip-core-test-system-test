@@ -16,10 +16,15 @@
 //!
 //! On Windows a process name is the **image file's** name, and a running
 //! process cannot be renamed, so a name per instance is a file per instance.
-//! The bytes are not copied where they need not be: a hard link costs a
-//! directory entry, and the node binary is twenty-one megabytes, which forty
-//! nodes would turn into eight hundred. A copy is the fallback where a link
-//! cannot be made — another volume, a file system without them.
+//! What Windows shows beside the name — the description, the icon — is the
+//! image's own resources, so there each instance's image is a copy stamped
+//! with the words and the badge that say which instance it is: `Xmip test
+//! node <node>, cluster <cluster>` (the owner, 2026-12-06: *The processes
+//! that Xmip starts needs a name and a relevant description*; ADR-0053,
+//! amendment 2026-12-06). Elsewhere nothing lists a process by its image's resources,
+//! and the bytes are not copied where they need not be: a hard link costs
+//! a directory entry, and a copy is the fallback where a link cannot be
+//! made — another volume, a file system without them.
 //!
 //! The images are device-local and live where `XMIP_SYSTEM_TEST_IMAGES` says,
 //! which `Start-XmipTest` sets under `.local-work/` (`CONTRIBUTING.md`:
@@ -29,6 +34,8 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
+
+use node::executable::Described;
 
 use crate::environment::image_directory;
 
@@ -91,9 +98,11 @@ pub fn shaped(name: &str) -> bool {
             .all(|letter| letter.is_ascii_alphanumeric() || letter == '-')
 }
 
-/// The image the instance called `what` of `cluster` runs: a hard link to
-/// `base` under the directory `XMIP_SYSTEM_TEST_IMAGES` names, a copy where a
-/// link cannot be made, and `base` itself where no directory was named.
+/// The image the instance called `what` of `cluster` runs, saying `said`
+/// where Windows lists it: under the directory `XMIP_SYSTEM_TEST_IMAGES`
+/// names, a copy of `base` on Windows stamped with `said`'s words and icon
+/// ([`laid`]), a hard link to it elsewhere, and `base` itself where no
+/// directory was named.
 ///
 /// An image already there is used as it is, so a node the cluster restarts
 /// runs the image it was started from rather than failing to replace a file
@@ -101,9 +110,8 @@ pub fn shaped(name: &str) -> bool {
 ///
 /// # Errors
 ///
-/// When the directory cannot be made, or the bytes can be neither linked nor
-/// copied.
-pub fn of(base: &Path, cluster: &str, what: &str) -> io::Result<PathBuf> {
+/// When the directory cannot be made, or the image cannot be laid down.
+pub fn of(base: &Path, (cluster, what): (&str, &str), said: &Described) -> io::Result<PathBuf> {
     let Some(directory) = image_directory() else {
         return Ok(base.to_path_buf());
     };
@@ -116,9 +124,7 @@ pub fn of(base: &Path, cluster: &str, what: &str) -> io::Result<PathBuf> {
     if image.is_file() {
         return Ok(image);
     }
-    if std::fs::hard_link(base, &image).is_err() {
-        std::fs::copy(base, &image)?;
-    }
+    laid(base, &image, said)?;
     Ok(image)
 }
 
@@ -128,8 +134,79 @@ pub fn of(base: &Path, cluster: &str, what: &str) -> io::Result<PathBuf> {
 /// # Errors
 ///
 /// As [`of`].
-pub fn of_node(base: &Path, cluster: &str, name: &str) -> io::Result<PathBuf> {
-    of(base, cluster, &marked(name))
+pub fn of_node(
+    base: &Path,
+    (cluster, name): (&str, &str),
+    said: &Described,
+) -> io::Result<PathBuf> {
+    of(base, (cluster, &marked(name)), said)
+}
+
+/// `image` laid down from `base` on Windows: copied, since what Windows lists
+/// a process by is its image's own resources and a hard link shares them,
+/// then stamped with `said`'s words and its purpose's icon, the version
+/// `base` was built at ([`built_at`]), and `base`'s name as the file it was
+/// (ADR-0053, amendment 2026-12-06). A copy of the node's binary costs its
+/// bytes where a link cost a directory entry: measured in the amendment,
+/// clause 10.
+///
+/// # Errors
+///
+/// The copy, or Windows refusing the stamp, as it said.
+#[cfg(windows)]
+fn laid(base: &Path, image: &Path, said: &Described) -> io::Result<()> {
+    std::fs::copy(base, image)?;
+    let original = base
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or(SUITE);
+    let resources = node::executable::resources(
+        original,
+        &said.description,
+        &built_at(base),
+        icon(said.icon),
+    )
+    .map_err(io::Error::other)?;
+    runtime::ffi::stamped::stamp(image, &resources)
+}
+
+/// The version `base` says it was built at, as its own version resource
+/// holds it — `xmip-service` is the root package's, not this crate's — and
+/// this crate's where it holds none.
+#[cfg(windows)]
+fn built_at(base: &Path) -> String {
+    runtime::ffi::stamped::version(base)
+        .and_then(|block| codec::version::strings(&block).ok())
+        .and_then(|said| said.into_iter().find(|(key, _)| key == "FileVersion"))
+        .map_or_else(|| env!("CARGO_PKG_VERSION").to_string(), |(_, built)| built)
+}
+
+/// `image` laid down from `base` where an executable carries no description
+/// to stamp: a hard link, which costs a directory entry, and a copy where a
+/// link cannot be made — another volume, a file system without them.
+///
+/// # Errors
+///
+/// The bytes could be neither linked nor copied.
+#[cfg(not(windows))]
+fn laid(base: &Path, image: &Path, _said: &Described) -> io::Result<()> {
+    if std::fs::hard_link(base, image).is_err() {
+        std::fs::copy(base, image)?;
+    }
+    Ok(())
+}
+
+/// The icon of the purpose an image is stamped with, as `Sync-XmipEstate
+/// -Brand` copies it to `src/icon`: the four the System Tests' images show.
+#[cfg(windows)]
+fn icon(purpose: &str) -> Option<&'static [u8]> {
+    match purpose {
+        "test-cluster" => Some(include_bytes!("icon/xmip-x-test-cluster.ico")),
+        "test-node" => Some(include_bytes!("icon/xmip-x-test-node.ico")),
+        "far-end-sender" => Some(include_bytes!("icon/xmip-x-far-end-sender.ico")),
+        "far-end-receiver" => Some(include_bytes!("icon/xmip-x-far-end-receiver.ico")),
+        _ => None,
+    }
 }
 
 /// What this process is called: the stem of the image it is running, which is
@@ -219,10 +296,37 @@ mod tests {
     fn no_image_directory_is_the_binary_itself() {
         let base = Path::new("target/debug/xmip-system-test-node");
         let cluster = test_cluster();
+        let name = &cluster.node(0).name;
+        let said = node::executable::node(name, &cluster.name, node::Purpose::Test);
         assert_eq!(
-            of_node(base, &cluster.name, &cluster.node(0).name).expect("nothing to do"),
+            of_node(base, (&cluster.name, name), &said).expect("nothing to do"),
             base.to_path_buf()
         );
+    }
+
+    /// On Windows an instance's image is a copy that says which instance it
+    /// is where Task Manager lists it: this test's own executable laid as a
+    /// test node's image carries the node's words, Xmip as its product and
+    /// maker, and its badge's icon (ADR-0053, amendment 2026-12-06).
+    #[cfg(windows)]
+    #[test]
+    fn an_image_on_windows_says_which_instance_it_is() {
+        let base = std::env::current_exe().expect("a test has an image");
+        let folder = crate::support::scratch("image");
+        let image = folder.join("xmip-system-test-image.exe");
+        let cluster = test_cluster();
+        let name = &cluster.node(0).name;
+        let said = node::executable::node(name, &cluster.name, node::Purpose::Test);
+        laid(&base, &image, &said).expect("laid");
+        let block = runtime::ffi::stamped::version(&image).expect("a version resource");
+        let strings = codec::version::strings(&block).expect("its strings");
+        assert!(
+            strings.contains(&("FileDescription".into(), said.description.clone())),
+            "{strings:?}"
+        );
+        assert!(strings.contains(&("ProductName".into(), "Xmip".into())));
+        assert!(strings.contains(&("CompanyName".into(), "Xmip".into())));
+        assert_eq!(said.icon, "test-node");
     }
 
     /// A process declares the name it goes by, and the name it goes by is its

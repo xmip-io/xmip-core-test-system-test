@@ -323,7 +323,9 @@ pub fn install(name: &str, folder: &Path) -> Result<String, String> {
     let configuration = folder.display().to_string();
     let service = ServiceDefinition {
         name: node_service_name(name),
-        display_name: format!("Xmip System Tests far end ({name})"),
+        display_name: node::executable::SYSTEM_TEST_EXTERNAL
+            .instance(name, None)
+            .description,
         description: format!(
             "The System Tests' far end {name}: serves the roll's sessions on port \
              {CONTROL_PORT}, and a receiver's Send Ports on {FAR_END_PORT}."

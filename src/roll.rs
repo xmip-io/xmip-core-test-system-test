@@ -115,12 +115,16 @@ pub fn drawn(
 /// What this process says of itself while it runs (ADR-0053): the roll is
 /// the test over the cluster it starts, and everything the System Tests run
 /// is test. Every record from here carries the same location, so a reader
-/// knows whose it is (ADR-0062, amendment 2026-09-29). The declaration
-/// stays while what this answers is held.
+/// knows whose it is (ADR-0062, amendment 2026-09-29). It says in words
+/// that it is the roll of `cluster` (amendment 2026-12-06). The
+/// declaration stays while what this answers is held.
 #[must_use]
-pub fn declared(audit: &ProgramAudit, called: String, root: &str) -> impl Sized {
+pub fn declared(audit: &ProgramAudit, called: String, (cluster, root): (&str, &str)) -> impl Sized {
     audit.locate(root);
+    let said =
+        ::node::executable::in_cluster(::node::executable::SYSTEM_TEST_ROLL.description, cluster);
     ::node::Declaration::new(called, root, ::node::Purpose::Test)
+        .map(|declaration| declaration.described(said))
         .and_then(|declaration| process_audit::declared(&declaration))
         .map_err(|error| {
             let problem = format!("roll: could not declare itself: {error}");
