@@ -236,14 +236,18 @@ fn main() -> ExitCode {
 /// The node's `start` record: its scope and everything it was told.
 /// The node's declaration: its name, its scope and its purpose, and the
 /// flags it runs by, each under the key a reader of the declaration takes it
-/// by (ADR-0053).
+/// by (ADR-0053), and in words which node of which cluster it is (amendment
+/// 2026-12-06).
 fn declaration(
     called: String,
     node: &str,
     arguments: &Arguments,
 ) -> Result<::node::Declaration, String> {
     let interval = arguments.interval.as_millis().to_string();
+    let cluster = cluster_name().unwrap_or_default();
+    let described = ::node::executable::SYSTEM_TEST_NODE.instance(&arguments.name, Some(&cluster));
     let said = [
+        (::node::declaration::DESCRIPTION, described.description),
         ("node", arguments.name.clone()),
         ("shared", arguments.shared.display().to_string()),
         ("stress", arguments.stress.name().to_string()),

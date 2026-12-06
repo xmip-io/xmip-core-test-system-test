@@ -155,8 +155,10 @@ impl Cluster {
 
         let orders = &self.orders;
         // One image per node, so the operating system's list says which node
-        // of which cluster each row is (ADR-0053, amendment 2026-09-20).
-        let image = crate::image::of_node(&self.binary, &orders.cluster, name)?;
+        // of which cluster each row is (ADR-0053, amendment 2026-09-20), and
+        // on Windows its description too (amendment 2026-12-06).
+        let said = node::executable::SYSTEM_TEST_NODE.instance(name, Some(&orders.cluster));
+        let image = crate::image::of_node(&self.binary, (&orders.cluster, name), &said)?;
         Command::new(image)
             // The cluster the node's scope root is, said rather than
             // inherited.

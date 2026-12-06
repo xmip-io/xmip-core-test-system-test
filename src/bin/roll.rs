@@ -145,7 +145,7 @@ fn main() {
 
     let (cluster, root, base) = or_refuse(&audit, this_cluster());
     let root = root.as_str();
-    let _declared = declared(&audit, called, root);
+    let _declared = declared(&audit, called, (&cluster, root));
     let stress = Stress::from_env();
     let chosen = or_refuse(&audit, environment::scenarios());
     let Nodes {
