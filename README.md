@@ -9,33 +9,34 @@ Schedule, and never stops. Each round folds into a running tally per pair, so a
 pair is judged by its record over time — one failure among thousands stays
 visible until a round passes again. Every pair rolls up to one state at
 `xmip:///<node>/exercise`, so an operator sees one green or the one pair that
-broke. ADR-0028.
+broke (architecture decision record ADR-0028).
 
 RoundTrip is the scenario, not a protocol; the transport is what varies under
 it. Xmip's own transports are both ends, so nothing external is stood up.
 
 ## The scenarios
 
-Moved here from ADR-0028 on 2026-09-12; the record keeps the decisions.
-
+ADR-0028 keeps the decisions; this section is where the scenarios are
+described.
 
 RoundTrip is the first test, not the only one. Each scenario asks a different
 question of the same estate over the same [`RoundTrip`] adapters, and publishes
 under its own subtree of `xmip:///<cluster>`, merged into one snapshot so the
 rollup covers them all and an operator drills scenario → detail → the failing
-leaf. 2026-09-19, the owner: the old scenario wording is replaced by the test
-names everywhere; the scope segment is the name in kebab case (`round-trip`,
-`low-latency`, `heavy-load`, `retention`, `filing`, `exclusive-claim`,
-`daily-backlog`):
+leaf. A test is called by its name everywhere (the owner, 2026-09-19), and its
+scope segment is that name in kebab case (`round-trip`, `low-latency`,
+`heavy-load`, `retention`, `filing`, `exclusive-claim`, `daily-backlog`):
 
 - **RoundTrip** — did it arrive whole and hold its contract, across the stages.
 - **LowLatency** — did it arrive in time: round-trip latency against a per-transport
-  budget, judged on the p50/p99 of recent rounds (cold-start rounds skipped).
+  budget, judged on the median and the 99th percentile (p50, p99) of recent
+  rounds (cold-start rounds skipped).
 - **HeavyLoad** — a large payload per pair (a megabyte by default, **gigabytes** on
   demand): did it arrive byte-for-byte and, below a parse ceiling, still validate
   at size; and at what throughput. Above the ceiling the structural contract is
   not parsed — a gigabyte parse allocates a second copy and proves nothing the
-  byte check does not — so the claim is byte integrity at scale. A UDP datagram
+  byte check does not — so the claim is byte integrity at scale. A User
+  Datagram Protocol (UDP) datagram
   cannot hold a megabyte, and that real ceiling shows as red with no injection.
   Peak memory is roughly twice the size per pair, pairs run one at a time; true
   multi-gigabyte without that doubling wants a streaming round trip, queued.
@@ -67,15 +68,16 @@ names everywhere; the scope segment is the name in kebab case (`round-trip`,
   dropped and a second reader takes the same item — a `Contended` red, the
   duplicate-pickup bug. It runs over the file substrate; **no protocol is named
   in the code** (the owner's rule) — any other pollable transport joins by adding
-  a `RoundTrip` adapter. FTP, FTPS and SFTP race for one server's files in the
-  drop box instead (below).
+  a `RoundTrip` adapter. The File Transfer Protocol (FTP), FTP Secure (FTPS)
+  and the Secure Shell File Transfer Protocol (SFTP) race for one server's
+  files in the drop box instead (below).
 - **DailyBacklog** — a day's backlog drained as fast as possible: many files arrive at
   once and a node clears what its capacity allows. When arrivals outpace it the
   backlog climbs and the scenario escalates as an operator would — first a
   **tweak** (raise the node's concurrency), then, if that only slows the rise,
   **add a node** to share the backlog through the claim. The board shows the
   backlog climb, names the action taken, and shows it fall. The backlog is real
-  files on disk, so the queue depth is a real count.
+  files in a folder, so the queue depth is a real count.
 
 Each injects its own pressure (faults, latency spikes, dropped transfers, missed
 sweeps, dropped claims) so the board is realistic rather than uniformly green;
@@ -113,7 +115,7 @@ each of those up together, and every scenario takes the level rather than its
 own idea of hard: the faults (none; the fault every fifty seconds alone; that
 and the realistic table tripled; that and the table at the ceiling of nine
 rounds in ten — see *Parties* below), the payload sizes (a few bytes; then the sizes protocols
-break on — a datagram's MTU either side, the UDP maximum, sixty-four kibibytes
+break on — a datagram's maximum transmission unit (MTU) either side, the UDP maximum, sixty-four kibibytes
 plus one, a mebibyte), how many pairs run at once (one, one, four, every core),
 how many rounds a test drives, and how many node processes a roll spawns (one,
 three, ten, forty). `realistic` is what the runner ran at before the axis
@@ -149,7 +151,8 @@ EX1 processing, EX2 executing, TX1 to TX3 sending, OP1 operational and
 monitoring, DS1 and DS2 storage (ADR-0028 and ADR-0056, amendments
 2026-11-22) — the Node capabilities two of them declare, EX1 Order
 approval's module installed, `order-approval-module`, and EX2 Party-D's and
-Party-E's firewall openings and a direct link to the ERP, which the work
+Party-E's firewall openings and a direct link to the enterprise resource
+planning (ERP) system, which the work
 placed on them requires (amendments 2026-11-24) —
 where each that stores nothing reaches the Storage nodes, by name, where
 every node is operated from, with its certificate's paths relative to its
@@ -215,11 +218,13 @@ by the stage each serves — a Work Process on every node serving its
 stage — work no node of the run satisfies refused in words, as
 `xmip-service --slice --bind` refuses it (ADR-0056, amendment
 2026-11-13). DS1 and DS2 keep Xmip Storage, the primary
-and its standby; every other node reaches them over Xmip's mutual TLS. The
+and its standby; every other node reaches them over Xmip's mutual Transport
+Layer Security (TLS). The
 roll reads each at its local endpoint, `xmip-<cluster>-<node>`, as a real
 node, and **drives them** (`src/carried.rs`): the rig is the Parties and
 the company's ERP, and each round drops into each bound Receive Location
-the next of that Location's own documents — real UN/EDIFACT D.24A
+the next of that Location's own documents — real United Nations Electronic
+Data Interchange for Administration, Commerce and Transport (UN/EDIFACT) D.24A
 interchanges in `documents/<Location>/` (`src/documents.rs`), named
 `<document>-<number>.edi`, each stamped as it is dropped: its interchange
 control reference, `UNB`'s fifth element and `UNZ`'s second, set to the
@@ -274,8 +279,8 @@ certificate checked for its name, and tells it the same lines as a local
 process is told. In containers each far end is its container's own
 process, `xmip-system-test-external --serve`, its port 7423 reached where
 it is published on this computer, and each Receive Location is pushed to at
-its node's container address. The nodes' Receive Locations listen over
-HTTP on their nodes, as `xmip-service --slice --bind --listen` binds them,
+its node's container address. The nodes' Receive Locations listen over the
+Hypertext Transfer Protocol (HTTP) on their nodes, as `xmip-service --slice --bind --listen` binds them,
 and each round the sender whose turn it is pushes to each, so every sender
 reaches every node that receives; each Send Port puts over SFTP on the
 receiver of its turn, `configure::placed::far_ends::far_end_of`, a user of
@@ -320,10 +325,6 @@ it reads what it needs beyond a roll's surface through `test-support`:
 cargo test --features test-support --test spawned
 ```
 
-Until 2026-11-04 they were unit tests that built the binaries themselves,
-with features that differed from the test's, so each rebuilt the runtime
-and a landing stopped on a test that waited minutes.
-
 ### The tests use half of what is free when they start, 2026-09-11
 
 The stress level sized `brutal` to every core and to forty node processes,
@@ -343,7 +344,7 @@ budget beside each round.
 
 ### The far end moved into the transport, 2026-09-11
 
-Clause 5 and *Every transport declares its ceiling* above are read through
+ADR-0028's decision 5 and *Every transport declares its ceiling* above are read through
 ADR-0051 since 2026-09-11: the dance that makes a transport its own far end,
 its ceiling and its refusals are written in the technology's crate as the
 capability's `Loopback`, and the System Tests drive every transport through
@@ -356,20 +357,17 @@ The library's own tests spawn those binaries too, and build them first:
 once for the whole test process, both in one cargo call, made by the first
 test that needs them while the others wait (`cluster/binary.rs`, a
 once-guard), with `CARGO_BUILD_JOBS` where the run sets it and two jobs
-else. Until 2026-10-23 each test built its own, four builds ran at once on
-every core, and a timing test beside them,
-`low_latency::tests::spikes_push_a_pair_over_its_budget`, failed under a
-landing for the load alone. It failed so again on 2026-11-08 beside the
-other library tests, and what it held to a time — `file` within its budget,
-a clean run green — is the timing program's since
+else, so no build runs beside a timing test. What a test holds to a time —
+`file` within its budget, a clean run green — is the timing program's
 (`tests/measured/low_latency.rs`), run alone after every other test. There
 LowLatency also runs with large traffic beside it — a HeavyLoad carrying
-16 MiB at a time over file and TCP on a thread of its own the whole while —
+16 MiB at a time over file and the Transmission Control Protocol (TCP) on a
+thread of its own the whole while —
 and holds every budget: there is no latency switch (ADR-0018, amendment
 2026-12-03; open problem 256).
 
-Decision 2 said nodes run as System Processes, and until this day no scenario
-spawned one. The **cluster** does (`cluster.rs`): `node`, a second binary, is
+ADR-0028's decision 2 has nodes run as System Processes. The **cluster**
+spawns them (`cluster.rs`): `node`, a second binary, is
 one emulated node that runs its part of the tests over a directory the whole
 cluster shares and publishes its own snapshot under
 `xmip:///<cluster>/node/<name>`; the cluster spawns one per name, or the level's
@@ -395,8 +393,7 @@ alive, exited, restarted — is at `node/<name>/system-process`.
 
 ### Even clusters are spawned as processes, 2026-09-19
 
-The owner: *even clusters have to be spawned as processes during tests.* Until
-this day `xmip-system-test-roll` was both the test and the cluster. Now the
+The owner: *even clusters have to be spawned as processes during tests.* The
 tree is three deep, and each of the three declares its name, location and
 purpose Test where it starts (ADR-0053):
 
@@ -411,8 +408,8 @@ xmip-system-test-roll                   the test: chooses scenarios, sets stress
 The **roll** keeps what a test driver owns: the scenarios that stay in its own
 process (LowLatency, HeavyLoad, Retention, Filing, and RoundTrip when there
 are no nodes declaring a stage), the board, the history, the activity, and
-`<cluster>-snapshot.xmip` — the one file the prompt, the CLI and the web GUI
-read, at the same path and in the same shape as before. It spawns exactly one
+`<cluster>-snapshot.xmip` — the one file the prompt, the command line and
+the web operations tool read, at the same path and in the same shape as before. It spawns exactly one
 cluster process when nodes are named, merges the file that cluster publishes
 into its own each round, and stops it when the rounds run out.
 
@@ -433,9 +430,7 @@ Each program in `src/bin` keeps its `main`, and its parts are the library's:
 the cluster's in `cluster.rs`, the roll's in `roll.rs` (the run's nodes, as
 it sorts them, in `roll/nodes.rs`; each round, assembled, in
 `roll/round.rs`), and a node's command line in
-`node_arguments.rs`. The style gate reads `src/bin` as it reads the rest
-since 2026-11-11; until then it skipped every directory called `bin` as
-.NET's output, and the roll and the node had grown past 400 lines unread.
+`node_arguments.rs`.
 
 `stop` in the shared directory stops the whole tree: a node leaves between
 rounds, and so does its cluster, which stops its own nodes before it goes.
@@ -664,8 +659,7 @@ are the schedule's own (`schedule/ledger.rs`), not a copy; each count sits at
 the stage and transport that took it, `<node>/<stage>/<transport>` — Streams at receive, Journeys at
 process, Messages and Bytes at send, Failed at each — and the roll publishes
 every count where it was recorded, so a surface sums a node, a stage or the
-cluster from one file (until 2026-09-26 the roll wrote only its sums and
-every node and stage read a dash). When any node
+cluster from one file. When any node
 declares a stage and RoundTrip was chosen the roll does not also run it
 in-process; when a stage of the path is declared by nobody the roll is REFUSED
 at the start, naming the **role** that went undeclared, and
@@ -716,7 +710,8 @@ Party's endpoints, and its evidence names that leaf's transport.
 The owner, watching a run: *You have not Implemented more Parties than
 Party-X. It is better, but not good enough.* The Parties are
 `configuration/Xmip-reference-environment.xmip`'s `[[parties]]` — `Party-A` to `Party-E` as
-shipped, each with its id, a UUIDv7 written once with it, and the
+shipped, each with its id, a universally unique identifier (UUID) of
+version 7 written once with it, and the
 certificate subject it presents as a `mutual-tls` identity for `receive`
 (the owner, 2026-10-19) — read by `configure`'s one reading of them;
 nothing in the code names one, so a Party is renamed there, and a verified
@@ -781,7 +776,7 @@ and Done.
 
 **The run says what it was started with** (`run.rs` fills `observe::Run`): the snapshot carries a
 `[run]` table — `cluster`, `tests`, `nodes`, `roles`, `capabilities`, `stress` —
-that a reader which does not know it skips, and the web GUI shows as one line
+that a reader which does not know it skips, and the web operations tool shows as one line
 on every view. `roles` is what each node was started with, `RX1=receiving` or
 `PX1=processing+sending`, a node that declared nothing listed by name alone;
 `capabilities` is each node's Node capabilities, `RX1=online+erp-direct`, a
@@ -795,8 +790,8 @@ Nothing here starts on its own. Xmip provides its tests as suites, and the
 System Tests are the first: a person starts a run of them (a roll), a set of
 emulated nodes or the web monitor, sees what is running, and stops it — Start,
 Get and Stop for each, from the estate's PowerShell module. The commands and
-what each one does are the estate's `README.md` (*Beginners*, *Operators* and
-*The estate module*), and `Get-Help Start-XmipTest -Full` documents every
+what each one does are the estate's [README](../../../README.md) (*Beginner*,
+*Operator* and *The estate module*), and `Get-Help Start-XmipTest -Full` documents every
 parameter; this document does not repeat them, but walks a first roll
 (*A first roll, watched*, below). A suite is named
 `<Provider>.<Name>` (ADR-0011, ADR-0059), and a bare name is Xmip's own
@@ -804,8 +799,9 @@ because `core` is the reserved provider. This crate runs two of them
 (ADR-0028, amendment 2026-11-23): `Core.System`, the System Tests — the
 default, and `System` names the same suite — and `Core.Systems`, the
 Systems Tests, started by its name alone; each as local processes on this
-computer, `-Process`, or on the virtual machines `Deploy-XmipEnvironment`
-deployed, `-VirtualMachine` (ADR-0028, amendment 2026-11-25). `-Suite` takes wildcards as `-Test` does: `-Suite *` is every
+computer, `-Process`, on the virtual machines `Deploy-XmipEnvironment`
+deployed, `-VirtualMachine`, or in containers, `-Container` (ADR-0028,
+amendment 2026-11-25). `-Suite` takes wildcards as `-Test` does: `-Suite *` is every
 suite this estate knows but those started by name. A
 provider's suite joins by a declaration in `test/suite`, never by an edit to
 Xmip.
@@ -815,7 +811,7 @@ roll publishes under: RoundTrip is `round-trip`, LowLatency is `low-latency`,
 HeavyLoad is `heavy-load`, Retention is `retention`, Filing is `filing`,
 ExclusiveClaim is `exclusive-claim`, DailyBacklog is `daily-backlog`. `-Test`
 tab-completes them, and the estate's Pester files when the suite is
-`Estate`. Omit `-Test` and the whole suite runs, and `-Test *` says the
+`Core.Estate`. Omit `-Test` and the whole suite runs, and `-Test *` says the
 same; `-Test Round*` is RoundTrip. Wildcards, not regular expressions
 (ADR-0059), and a pattern that matches nothing is refused before the roll
 starts.
@@ -963,14 +959,16 @@ and its log beside it under `.local-work/demo`, and its parts in order:
 | --- | --- | --- |
 | roll | rolls the Reference Environment from this tree at `-Stress` as `Start-XmipTest -Suite Core.System` does | the build ended, `<cluster>-snapshot.xmip` is published within ten minutes of the roll's spawn, and then every node the run record declares runs |
 | web | `Start-XmipOperationWeb` over that snapshot with `-Tester` | its address answers https with a certificate that reaches the System Tests' authority's anchor, within a minute |
-| desktop | `dotnet build` of the Desktop operations app for `net11.0-windows10.0.19041.0`; its deployed `gui.toml`, beside the executable and never the source, rewritten to `Surface = "snapshot"` and that `Snapshot` | the app stays up for a minute and declares it reads that snapshot: its process declaration's location, by the one rule both hosts declare by (ADR-0028, amendment 2026-11-21) |
-| extension | `Build-XmipService -Extension VsCode`, and `xmip-lsp` built by cargo in the extension's crate, in the estate's one workspace, whose crates depend on each other by path, each built from its working tree | the VSIX and the server exist, and the server answers `initialize` over stdio with its capabilities |
+| desktop | `Start-XmipOperationWeb -Desktop` over that snapshot, as an operator starts it: it builds the Desktop operations app, writes the `gui.toml` deployed beside its executable, never the source, naming the snapshot and, over a roll, `Directory = "tester"`, and starts it | the deployed `gui.toml` names the tester directory, and the app stays up for a minute and declares it reads that snapshot: its process declaration's location, by the one rule both hosts declare by (ADR-0028, amendments 2026-11-21 and 2026-12-05) |
+| extension | `Build-XmipService -Extension VsCode`; `xmip-lsp` built by cargo in the extension's crate, in the estate's one workspace; and the runtime library the server loads, built from this tree by `Build-XmipRuntimeLibrary -Fresh` | the extension package (VSIX) exists, and the server, told that library, answers `initialize` over standard input and output with its capabilities, then validates the Reference Environment through that library |
 | stop | ends its own roll, the web host and the desktop app, each only while it is still what the run started, and gives the deployed `gui.toml` back as the build deploys it | every one is stopped; one that is not is FAILED and the rest are still stopped |
 
 `web` and `desktop` are SKIPPED where the roll did not pass, with the roll's
 reason; `extension` is tried whatever the roll did. The run is OK only where
 every part is OK, and a run that breaks off is FAILED. `-Stress` omitted is
-`Realistic`, the stress the demo runs at. Refused before anything starts: any other switch,
+`Realistic`, the stress the demo runs at. At most one of `-Process`,
+`-VirtualMachine` and `-Container` says where its roll runs, as for the
+System Tests. Refused before anything starts: any other switch,
 a run of the check still running, and a cluster that already rolls or
 builds — the check proves the roll it builds itself and never follows one;
 stop that roll first.
@@ -980,6 +978,7 @@ it, since it builds and opens the desktop app and holds the web host's
 address. A run whose `pwsh` was killed before its stop part ran is listed
 FAILED, and `Stop-XmipTest -Id <its pid>` — or the next start of the check —
 stops what its record says it started. Not covered: the runtime's native
-library the web host and the desktop app load is not built by the check; they
-load the one `XMIP_RUNTIME_LIBRARY`, their configuration or their own folder
+library the web host and the desktop app load. The check builds that
+library for the extension part alone, after both have started; they load
+the one `XMIP_RUNTIME_LIBRARY`, their configuration or their own folder
 names.

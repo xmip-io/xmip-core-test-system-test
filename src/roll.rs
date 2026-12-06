@@ -89,8 +89,10 @@ pub fn leave(
 /// to the other nodes — is merged in, the node owning what is beneath it
 /// but for a mood the roll's snapshot holds worse, a Location's delivery
 /// verdict among them (`observe::Topology::merge`; ADR-0052, amendment
-/// 2026-11-11). What moved — each link's rate, each drawn thing's activity
-/// — is stated by `window`, the one the roll keeps over its rounds
+/// 2026-11-11), and what a Storage node measured is carried on the
+/// hand-overs (`observe::topology::relate::carried`; amendment 2026-12-05).
+/// What moved — each link's rate, each drawn thing's activity — is stated
+/// by `window`, the one the roll keeps over its rounds
 /// (`observe::topology::window`; ADR-0052, amendment 2026-11-10).
 #[must_use]
 pub fn drawn(
@@ -107,6 +109,7 @@ pub fn drawn(
         for (name, drawing) in drawings {
             drawn.merge(name, drawing);
         }
+        observe::topology::relate::carried(&mut drawn);
         window.state(&mut drawn, snapshot);
         drawn
     })
