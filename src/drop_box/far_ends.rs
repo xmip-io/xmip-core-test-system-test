@@ -50,8 +50,9 @@ const HOST_SEED: [u8; 32] = [0x5e; 32];
 pub type Speaking = Box<dyn Transport + Send + Sync>;
 
 /// Whether `protocol` reaches its far end over a socket, each transfer a
-/// connection of its own for FTP: its bursts and its listings are paced, so
-/// the machine's ports are never spent.
+/// connection of its own for FTP: its bursts are paced, and a node lists it
+/// no oftener than its poll interval (`taker.rs`), so the machine's ports
+/// are never spent.
 #[must_use]
 pub fn remote(protocol: &str) -> bool {
     protocol != "file"
@@ -62,14 +63,6 @@ pub fn remote(protocol: &str) -> bool {
 #[must_use]
 pub fn bursts_every(protocol: &str) -> u64 {
     if remote(protocol) { 5 } else { 1 }
-}
-
-/// Every how many rounds a receiving node lists `protocol`'s directories:
-/// every second over FTP and FTPS, whose every listing is a data
-/// connection of its own, and so a local port held a while after it.
-#[must_use]
-pub fn listed_every(protocol: &str) -> u64 {
-    if protocol.starts_with("ftp") { 2 } else { 1 }
 }
 
 /// The far ends the roll stands up; dropped, they stop accepting.

@@ -10,11 +10,13 @@
 //! drops a burst of [`BURST`] files for each Party over each protocol,
 //! through that transport's own send. Every node that declared receive
 //! reads every Party's directories through the same transports' receive,
-//! whose claim is the file family's turn and rename (ADR-0024, amendments
-//! 2026-09-26 and 2026-10-13): whichever node's rename succeeds has the
-//! file, and no other can. The winner accepts it — the file is consumed —
-//! and signs it, `won/<protocol>/<party>/<file>/<node>`. The roll judges
-//! every file once its [`GRACE`] has passed (`judged.rs`), per protocol.
+//! each on a thread of its own at a node's pace (`taker.rs`), whose claim is
+//! the file family's turn and rename (ADR-0024, amendments 2026-09-26 and
+//! 2026-10-13): whichever node's rename succeeds has the file, and no other
+//! can. The winner accepts it — the file is consumed — and signs it,
+//! `won/<protocol>/<party>/<file>/<node>`. The roll judges every file once
+//! its [`GRACE`] has passed and a node signed it, or once [`LONGEST`] has
+//! passed and none did (`judged.rs`), per protocol.
 //!
 //! What is dropped is the roll's record, `dropped/<protocol>/<party>/<file>`;
 //! what a node took is its own count, `<node>/drop-box/<protocol>/<party>`,
@@ -23,26 +25,32 @@
 
 mod far_ends;
 mod judged;
+mod taker;
 
 use std::collections::BTreeMap;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use observe::{Count, Counted, Health, Snapshot};
-use transport::{NodeLocation, NodeStart, Verdict};
+use observe::{Health, Snapshot};
 
 pub use far_ends::{FarEnds, PROTOCOLS};
-use far_ends::{Speaking, bursts_every, listed_every, transport};
+use far_ends::{Speaking, bursts_every, transport};
 pub use judged::Judged;
+pub use taker::Taker;
 
 use crate::parties::Parties;
 
 /// Files each Party drops at once, over each protocol.
 pub const BURST: usize = 8;
 
-/// How long a dropped file may wait to be taken before it is judged.
+/// How long a dropped file may wait to be taken in time: ample beside the
+/// rest a node takes between two polls of a Location, whose second listing
+/// takes a finished file (`taker.rs`; `schedule::pace::RECEIVE_POLL`).
 pub const GRACE: Duration = Duration::from_secs(10);
+
+/// How long a dropped file no node has taken is waited for before it is
+/// judged never taken: a file taken before is late.
+pub const LONGEST: Duration = Duration::from_secs(60);
 
 /// The drop box under a cluster's shared directory.
 #[derive(Clone, Debug)]
@@ -193,117 +201,16 @@ impl Dropping {
     }
 }
 
-/// One Party's directory over one protocol, as a receiving node reads it.
-struct Location {
-    protocol: &'static str,
-    party: String,
-    /// Built once its far end says where it listens.
-    transport: Option<Speaking>,
-    taken: u64,
-}
-
-/// One receiving node reading every Party's directories: the transport of
-/// each, kept so its listing's stability check spans rounds, and what the
-/// node has taken from each.
-pub struct Taker {
-    name: String,
-    /// The node and this start of it, which every Location's claims name.
-    node: NodeStart,
-    drop_box: DropBox,
-    locations: Vec<Location>,
-    round: u64,
-}
-
-impl Taker {
-    /// The node called `name`, at `node`, reading the drop box every Party
-    /// drops into, on a start of its own, drawn as a node draws one
-    /// (`runtime::membership::process`).
-    #[must_use]
-    pub fn new(name: &str, node: &str, drop_box: DropBox, parties: &Parties) -> Self {
-        let locations = PROTOCOLS
-            .into_iter()
-            .flat_map(|protocol| {
-                parties.names().into_iter().map(move |party| Location {
-                    protocol,
-                    party: party.to_string(),
-                    transport: None,
-                    taken: 0,
-                })
-            })
-            .collect();
-        Self {
-            name: name.to_string(),
-            node: NodeStart::new(NodeLocation::new(node), runtime::membership::process()),
-            drop_box,
-            locations,
-            round: 0,
-        }
-    }
-
-    /// Take what this node's claims win, accept and sign each, and record
-    /// at `<node>/drop-box/<protocol>/<party>` the Streams it has taken
-    /// from each.
-    pub fn take(&mut self, node: &str, snapshot: &mut Snapshot, now: i64) {
-        self.round += 1;
-        for location in &mut self.locations {
-            if self.round.is_multiple_of(listed_every(location.protocol)) {
-                take_from(location, (&self.drop_box, &self.node, &self.name));
-            }
-            snapshot.record_count(Count {
-                scope: format!("{node}/drop-box/{}/{}", location.protocol, location.party),
-                counted: Counted::Streams,
-                value: location.taken,
-                window_start_unix_nanos: now,
-                window_end_unix_nanos: now,
-                observed_unix_nanos: now,
-            });
-        }
-    }
-}
-
-/// What `location` hands this node now, each accepted and signed as `name`.
-fn take_from(location: &mut Location, taker: (&DropBox, &NodeStart, &str)) {
-    let (drop_box, node, name) = taker;
-    if location.transport.is_none() {
-        location.transport = transport(drop_box, location.protocol, &location.party, Some(node))
-            .and_then(Result::ok);
-    }
-    let Some(Ok(arrived)) = location.transport.as_ref().map(|one| one.receive()) else {
-        return;
-    };
-    for one in arrived {
-        let (origin, mut body, acknowledgement) = one.into_parts();
-        let file = origin
-            .split('?')
-            .next()
-            .and_then(|path| path.rsplit('/').next())
-            .unwrap_or_default()
-            .to_string();
-        let mut bytes = Vec::new();
-        let read = body.read_to_end(&mut bytes).is_ok();
-        drop(body);
-        let verdict = if read {
-            Verdict::Accepted
-        } else {
-            Verdict::Failed
-        };
-        if acknowledgement.acknowledge(verdict).is_ok() && read {
-            let signed = drop_box.won(location.protocol, &location.party, &file);
-            let _ = std::fs::create_dir_all(&signed);
-            let _ = std::fs::write(signed.join(name), b"");
-            location.taken += 1;
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::support::{cluster_root, declaring, scratch, test_cluster};
+    use observe::Counted;
+    use std::time::Instant;
 
     /// Two receiving nodes race for every Party's bursts over every
-    /// protocol, each on its own thread, until each is drained; every file
-    /// has one winner.
+    /// protocol, every Location of each on a thread of its own, until every
+    /// file is taken; every file has one winner, taken in its grace.
     #[test]
     fn two_receivers_racing_take_every_file_exactly_once_over_every_protocol() {
         let shared = scratch("drop-box");
@@ -326,34 +233,38 @@ mod tests {
         assert_eq!(dropped, (PROTOCOLS.len() + 1) * per_protocol);
         assert!(bursts_every("ftp") > 1 && bursts_every("file") == 1);
 
-        let drop_box = dropping.drop_box.clone();
-        let race = |name: &str| {
-            let node = format!("{}/node/{name}", cluster_root());
-            let mut taker = Taker::new(name, &node, drop_box.clone(), parties);
-            let mut snapshot = Snapshot::new();
-            for _ in 0..24 {
-                taker.take(&node, &mut snapshot, 1);
-            }
-            (node, snapshot)
+        let racing: Vec<(String, Taker)> = [first, second]
+            .map(|name| {
+                let node = format!("{}/node/{name}", cluster_root());
+                let taker = Taker::new(name, &node, &dropping.drop_box, parties);
+                (node, taker)
+            })
+            .into();
+        let took = || {
+            racing
+                .iter()
+                .map(|(node, taker)| {
+                    let mut snapshot = Snapshot::new();
+                    taker.take(node, &mut snapshot, 1);
+                    snapshot
+                        .measure(&format!("{node}/drop-box"), Counted::Streams)
+                        .map_or(0, |count| count.value)
+                })
+                .sum::<u64>()
         };
-        let (one, two) = std::thread::scope(|scope| {
-            let one = scope.spawn(|| race(first));
-            let two = scope.spawn(|| race(second));
-            (one.join().expect("first"), two.join().expect("second"))
-        });
-        let took = |(node, snapshot): &(String, Snapshot)| {
-            snapshot
-                .measure(&format!("{node}/drop-box"), Counted::Streams)
-                .map_or(0, |count| count.value)
-        };
-        assert_eq!(took(&one) + took(&two), dropped as u64);
+        let until = Instant::now() + GRACE;
+        while took() < dropped as u64 && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert_eq!(took(), dropped as u64);
+        drop(racing);
 
         let later = SystemTime::now() + 2 * GRACE;
         let mut files = 0;
         for protocol in PROTOCOLS {
             let mut judged = Judged::default();
-            judged.judge(&drop_box, protocol, parties, later);
-            assert!(judged.held(), "{protocol}: {}", judged.words());
+            judged.judge(&dropping.drop_box, protocol, parties, later);
+            assert!(judged.in_time(), "{protocol}: {}", judged.words());
             assert!(
                 judged
                     .words()

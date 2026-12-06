@@ -78,6 +78,10 @@ party = { workspace = true }
 # route's one publish, paused and resumed through the runtime's pickup
 # (ADR-0013, amendment 2026-09-30).
 runtime = { workspace = true }
+# How a Receive Location rests between two receives, the one rule a node's
+# own takes (`schedule::pace`): the drop box's receiving node rests by it
+# too (`src/drop_box/taker.rs`).
+schedule = { workspace = true }
 # The run's roster as the cluster's membership, which the runtime's one
 # gatherer follows the nodes it reads by (`real.rs`; ADR-0028, amendment
 # 2026-11-13); and its `delivery`, the hub each node's subscriptions are

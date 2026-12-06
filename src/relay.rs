@@ -111,7 +111,7 @@ impl Relay {
         let spread = spread_over(&transports);
         let node = node.into();
         let taker = (stage == Stage::Receive)
-            .then(|| Taker::new(name, &node, DropBox::at(shared), Parties::configured()));
+            .then(|| Taker::new(name, &node, &DropBox::at(shared), Parties::configured()));
         Some(Self {
             name: name.to_string(),
             stage,
@@ -251,7 +251,7 @@ impl Relay {
         }
         self.hand_on_released(now);
         self.ledger.close(&mut snapshot, now);
-        if let Some(taker) = self.taker.as_mut() {
+        if let Some(taker) = self.taker.as_ref() {
             taker.take(self.ledger.node(), &mut snapshot, now);
         }
         let inbox = (self.stage != Stage::Receive).then(|| (self.inbox.waiting(), self.unreadable));

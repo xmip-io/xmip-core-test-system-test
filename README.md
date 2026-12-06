@@ -757,15 +757,26 @@ Party with, minted as it starts and checked by the password gate, no key
 enrolled (`src/login.rs`; ADR-0019, amendment 2026-11-01). The roll drops a burst of eight files for each
 Party over each protocol through that transport's send — every round over
 file, every fifth over the servers, since each FTP transfer and listing
-spends a local port — and every node that declared receive reads every
-Party's directories through the same transports' receive, FTP and FTPS every
-second round. Their claim is the file family's turn and rename (ADR-0024,
+spends a local port — and every node that declared receive reads each
+Party's directory over each protocol through the same transport's receive,
+on a thread of its own (`src/drop_box/taker.rs`), resting between two
+receives as a node's Receive Location rests where its `[tuning]` says
+nothing (`schedule::pace`): not at all after a receive that took something,
+a second after one that found nothing, five after one that failed. None
+waits on the node's round or on another directory: until 2026-12-06 a node
+read them all once a round, FTP and FTPS every second, and on a test
+computer of four processors a burst waited past its ten seconds (open
+problem 285). Their claim is the file family's turn and rename (ADR-0024,
 amendment 2026-10-13), so one node's rename wins each file. The winner signs
 it, each node counts what it took at `<node>/drop-box/<protocol>/<party>`,
-and the roll judges every file ten seconds after its drop:
-`<root>/drop-box/<protocol>` and the roll's `stop` record say, per protocol,
-*every file taken by exactly one receiving node* with the split between the
-nodes, or name each file taken twice and by whom and each never taken.
+and the roll judges every file from ten seconds after its drop, by when its
+signature was written: `<root>/drop-box/<protocol>` and the roll's `stop`
+record say, per protocol, *every file taken by exactly one receiving node*
+with the split between the nodes and the slowest take, Fine where every
+file was taken within the ten seconds; a file taken later is *taken late*,
+with how late, and one not taken yet *waits*, both Stressed; and one taken
+twice, or not taken a minute after its drop, is named, with who took it,
+and Done.
 
 
 **The run says what it was started with** (`run.rs` fills `observe::Run`): the snapshot carries a
