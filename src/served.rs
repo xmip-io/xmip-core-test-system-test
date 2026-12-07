@@ -1,5 +1,7 @@
 //! Every node of a run that is neither real nor simulated: started by the
-//! run as `xmip-service`, a process of the assembled service, on this
+//! run as `xmip-service`, a process of the assembled service, from an image
+//! named for the node, `xmip-system-test-<cluster>-node-<name>` (ADR-0053
+//! clause 4), on this
 //! computer — test level 1 with nodes the same code runs as on machines of
 //! their own (ADR-0028, amendment 2026-10-22). The run is their environment
 //! and gives each what an environment gives a machine's node: its slice of
@@ -23,7 +25,7 @@
 mod given;
 
 use std::io::{BufRead, BufReader, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
@@ -113,8 +115,11 @@ impl Served {
             let mut waiting = Vec::new();
             for node in group {
                 let (name, stores) = (&node.0, keeps_storage(node));
-                let spawning = configured(&text, (cluster, name), &area)
-                    .and_then(|configuration| spawned(service, &configuration, &area));
+                let spawning =
+                    configured(&text, (cluster, name), &area).and_then(|configuration| {
+                        let image = imaged(service, (cluster, name))?;
+                        spawned(&image, &configuration, &area)
+                    });
                 match spawning {
                     Ok((child, said)) => {
                         started.push(Started { stores, child });
@@ -197,6 +202,23 @@ pub(crate) fn exited(child: &mut Child, within: Duration) -> bool {
             _ => return false,
         }
     }
+}
+
+/// The image the node `name` of `cluster` runs `service` as:
+/// `xmip-system-test-<cluster>-node-<name>`, the name ADR-0053 clause 4 gives
+/// every System Tests node, saying on Windows that it is a test node, which
+/// one and of which cluster. From 2026-10-22, when the run first started
+/// nodes of the assembled service (ADR-0028, amendment 2026-10-22), until
+/// 2026-12-06 they ran as `xmip-service` itself, eleven rows of one name
+/// (ADR-0053, amendment 2026-12-06).
+///
+/// # Errors
+///
+/// The image could not be laid down, in words.
+fn imaged(service: &Path, (cluster, name): (&str, &str)) -> Result<PathBuf, String> {
+    let said = node::executable::node(name, cluster, node::Purpose::Test);
+    crate::image::of_node(service, (cluster, name), &said)
+        .map_err(|error| format!("its image: {error}"))
 }
 
 /// `service` started over `configuration` in a console of its own, its

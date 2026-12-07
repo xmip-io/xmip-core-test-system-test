@@ -6,6 +6,9 @@ license.workspace = true
 repository = "https://github.com/xmip-io/xmip-core-test-system-test"
 description = "The Xmip System Tests: spawns Development nodes as processes and exercises every transport and content contract through them, continuously."
 publish.workspace = true
+# Links into each of the four executables on Windows what it says it is:
+# its icon and its version resource (ADR-0053, amendment 2026-12-06).
+build = "build.rs"
 
 [lib]
 path = "src/lib.rs"
@@ -355,6 +358,13 @@ name = "measured"
 path = "tests/measured/main.rs"
 test = false
 required-features = ["test-support"]
+
+# What each executable says it is, linked into it by `build.rs`: its words
+# and the bytes of its resource file are xmip-core-node's `executable`, the
+# file written and linked by xmip-core-library-file's `linked`.
+[build-dependencies]
+node = { workspace = true }
+file = { workspace = true }
 
 [dev-dependencies]
 # The test cluster's names, from its `cluster.xmip` (`configure::fixture`).

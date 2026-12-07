@@ -64,8 +64,10 @@ impl Spawned {
         std::fs::create_dir_all(shared)?;
         // The image says which cluster this is: xmip-system-test-<cluster>-cluster
         // rather than one more xmip-system-test-cluster row (ADR-0053,
-        // amendment 2026-09-20).
-        let image = crate::image::of(binary, cluster, "cluster")?;
+        // amendment 2026-09-20), and on Windows its description says so too
+        // (amendment 2026-12-06).
+        let said = node::executable::SYSTEM_TEST_CLUSTER.instance(cluster, None);
+        let image = crate::image::of(binary, (cluster, "cluster"), &said)?;
         let mut command = Command::new(image);
         command
             .env("XMIP_SYSTEM_TEST_CLUSTER", cluster)

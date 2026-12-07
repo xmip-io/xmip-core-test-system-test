@@ -24,7 +24,7 @@ use xaudit::program_audit::ProgramAudit;
 use xmip_core_test_system_test::external::command::{Does, Program};
 use xmip_core_test_system_test::external::program;
 use xmip_core_test_system_test::external::serving;
-use xmip_core_test_system_test::{cluster_root, image, process_audit};
+use xmip_core_test_system_test::{cluster_name, cluster_root, image, process_audit};
 
 const USAGE: &str = "\
 usage: xmip-system-test-external --name TX1 --sender
@@ -77,7 +77,16 @@ fn main() -> ExitCode {
     let scope = format!("{}/external/{}", cluster_root(), started.name);
     audit.locate(&scope);
     let declaring = Instant::now();
+    // In words: which far end, which way it carries, of which cluster, as
+    // its image says it on Windows (ADR-0053, amendment 2026-12-06).
+    let cluster = cluster_name().unwrap_or_default();
+    let said = match started.does {
+        Does::Sends => node::executable::far_end(&started.name, &cluster, true),
+        Does::Receives { .. } => node::executable::far_end(&started.name, &cluster, false),
+        _ => node::executable::SYSTEM_TEST_EXTERNAL.instance(&started.name, Some(&cluster)),
+    };
     let _declared = node::Declaration::new(called, &scope, node::Purpose::Test)
+        .map(|declaration| declaration.described(said.description))
         .and_then(|declaration| declaration.with("does", started.does.word()))
         .and_then(|declaration| process_audit::declared(&declaration))
         .map_err(|error| {

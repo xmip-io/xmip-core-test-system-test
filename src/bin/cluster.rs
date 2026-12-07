@@ -119,9 +119,12 @@ fn main() -> ExitCode {
 
     // What this process says of itself while it runs (ADR-0053): the cluster
     // is the scope it is, and everything the System Tests run is test. Every
-    // record from here carries it (ADR-0062, amendment 2026-09-29).
+    // record from here carries it (ADR-0062, amendment 2026-09-29). It says
+    // in words which cluster it is (amendment 2026-12-06).
     audit.locate(&root);
+    let said = ::node::executable::SYSTEM_TEST_CLUSTER.instance(&arguments.name, None);
     let _declared = ::node::Declaration::new(called, &root, ::node::Purpose::Test)
+        .map(|declaration| declaration.described(said.description))
         .and_then(|declaration| process_audit::declared(&declaration))
         .map_err(|error| {
             let problem = format!("cluster {root}: could not declare itself: {error}");
