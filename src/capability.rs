@@ -41,14 +41,14 @@ mod tests {
     #[test]
     fn the_flags_say_the_roles_and_the_node_capabilities() {
         let words = [node::ONLINE.to_string(), "erp-direct".to_string()];
-        let capability = Capability::of(&[NodeRole::Processing])
+        let capability = Capability::of(&[NodeRole::WorkProcessing])
             .with_declared(&words)
             .expect("two words");
         assert_eq!(
             flags(&capability),
             [
                 "--role",
-                "processing",
+                "work-processing",
                 "--capabilities",
                 "online+erp-direct"
             ]

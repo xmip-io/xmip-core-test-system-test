@@ -147,10 +147,11 @@ that file, the Reference Environment, Xmip's one definition of an environment (A
 amendments 2026-10-21 and 2026-11-26). It declares the cluster's eleven
 nodes and their roles, as the owner's node plan of 2026-11-22 lays them out
 — RX1 to RX3 receiving,
-EX1 processing, EX2 executing, TX1 to TX3 sending, OP1 operational and
-monitoring, DS1 and DS2 storage (ADR-0028 and ADR-0056, amendments
-2026-11-22) — the Node capabilities two of them declare, EX1 Order
-approval's module installed, `order-approval-module`, and EX2 Party-D's and
+WP1 work-processing, WP2 receiving, work-processing and sending, TX1 to TX3
+sending, OP1 operational and monitoring, DS1 and DS2 storage (ADR-0028 and
+ADR-0056, amendments 2026-11-22 and 2026-12-08) — the Node capabilities two
+of them declare, WP1 Order
+approval's module installed, `order-approval-module`, and WP2 Party-D's and
 Party-E's firewall openings and a direct link to the enterprise resource
 planning (ERP) system, which the work
 placed on them requires (amendments 2026-11-24) —
@@ -401,7 +402,7 @@ purpose Test where it starts (ADR-0053):
 xmip-system-test-roll                   the test: chooses scenarios, sets stress, judges, draws
 └─ xmip-system-test-cluster <cluster>   the cluster: owns the shared store, spawns and watches
    ├─ xmip-system-test-node RX1         the nodes, one process each
-   ├─ xmip-system-test-node PX1
+   ├─ xmip-system-test-node WP1
    └─ xmip-system-test-node TX1
 ```
 
@@ -448,14 +449,14 @@ node's own reader, never from its command line (ADR-0053, amendment
 amendment 2026-09-20). The owner, reading eleven identical rows: *these
 process names do not tell an operator or developer much. … Cluster, Node
 and test suite shall be incorporated in the process name.* So a roll of
-the cluster `<cluster>`, the name its file declares, over nodes `RX1`, `PX1`
+the cluster `<cluster>`, the name its file declares, over nodes `RX1`, `WP1`
 and `TX1`, names the tester chose — none of which mean anything to Xmip — is
 
 ```text
 xmip-system-test-<cluster>-cluster
-xmip-system-test-<cluster>-node-PX1
 xmip-system-test-<cluster>-node-RX1
 xmip-system-test-<cluster>-node-TX1
+xmip-system-test-<cluster>-node-WP1
 xmip-system-test-<cluster>-roll
 ```
 
@@ -525,7 +526,7 @@ each Location's transport, which the operation tools show (the owner,
 ERP is in the flows too, two Receive Locations of its documents and five
 Send Ports to it, and each Subscription picks up one kind of document by its
 message type and recipient, so every document is picked up once; what a
-processing node publishes for a relayed pair is the round's document
+work-processing node publishes for a relayed pair is the round's document
 itself, routed by its own bytes, the pair's bytes riding beside it to the
 send stage unchanged (`src/documents.rs`, `src/subscribing.rs`). Since
 2026-11-21 every sales order passes a Work Process on its way to the ERP:
@@ -583,11 +584,13 @@ see cluster, nodes, receive, process, send.* What the System Tests spawn is a
 cluster and its nodes, and the word it used until then is retired (ADR-0028).
 
 **A node declares its roles** (`node::Capability`, `roster.rs`; ADR-0056,
-amendment 2026-10-01). A node is started with its roles — `--role receiving`,
-`--role processing,sending`, `--role executing` — and serves the stages of
-the message path its roles serve, no more and no fewer: receiving, processing
-and sending one each, executing all three in one process, the low-latency
-choice, which keeps each pair it received to the end with no process hop. A
+amendments 2026-10-01 and 2026-12-08). A node is started with its roles —
+`--role receiving`, `--role work-processing,sending`,
+`--role receiving,work-processing,sending` — and serves the stages of the
+message path its roles serve, no more and no fewer: receiving,
+work-processing and sending one each, and a node declaring all three serves
+them in one process, the low-latency choice, which keeps each pair it
+received to the end with no process hop. A
 node serving no stage behaves as every node did before: it runs the
 shared-directory tests whole and no part of RoundTrip. Two of ADR-0056's four
 kinds are modeled here, the roles and the Node capabilities, `online` among
@@ -618,8 +621,8 @@ node given none declares none, and `Start-XmipTest` says so in words before it
 spawns anything. Omit `-Nodes` and the Reference Environment,
 `Xmip-reference-environment.xmip`, declares them. What leaves PowerShell is a cluster
 file, `[nodes.RX1] roles = "receiving"` — a declaration, not a name.
-The examples here name nodes `RX1`, `PX1`, `TX1`, as the owner names them
-(ADR-0056, amendment 2026-11-12), and write the cluster `<cluster>`, the
+The examples here name nodes `RX1`, `WP1`, `TX1`, as the owner names them
+(ADR-0056, amendments 2026-11-12 and 2026-12-08), and write the cluster `<cluster>`, the
 name its file declares: the letters remind the person, and the declaration
 beside it is all Xmip reads.
 
@@ -778,7 +781,7 @@ and Done.
 `[run]` table — `cluster`, `tests`, `nodes`, `roles`, `capabilities`, `stress` —
 that a reader which does not know it skips, and the web operations tool shows as one line
 on every view. `roles` is what each node was started with, `RX1=receiving` or
-`PX1=processing+sending`, a node that declared nothing listed by name alone;
+`WP1=work-processing+sending`, a node that declared nothing listed by name alone;
 `capabilities` is each node's Node capabilities, `RX1=online+erp-direct`, a
 node declaring none left out (ADR-0056, amendment 2026-11-24).
 
@@ -871,15 +874,15 @@ send. Its name is the short name the Reference Environment declares,
 `[service] short_name`, written `<cluster>` here.
 
 ```powershell
-Start-XmipTest -Suite Core.System -Test RoundTrip -Nodes RX1, PX1, TX1 `
-    -NodeRole @{ RX1 = 'receiving'; PX1 = 'processing'; TX1 = 'sending' } `
+Start-XmipTest -Suite Core.System -Test RoundTrip -Nodes RX1, WP1, TX1 `
+    -NodeRole @{ RX1 = 'receiving'; WP1 = 'work-processing'; TX1 = 'sending' } `
     -NodeCapability @{ RX1 = 'online' }
 Get-XmipTestStatus
 ```
 
-`-NodeRole` states each node's roles — receiving, processing and sending one
-stage each, or `executing` for all three in one process, the low-latency
-choice ([ADR-0056](../../../doc/decision/ADR-0056-a-node-declares-what-it-can-do.md)).
+`-NodeRole` states each node's roles — receiving, work-processing and
+sending one stage each, or `receiving,work-processing,sending` for all three
+in one process, the low-latency choice ([ADR-0056](../../../doc/decision/ADR-0056-a-node-declares-what-it-can-do.md)).
 A node named with no `-NodeRole` takes the roles the Reference Environment
 declares for it; a node given no role declares none and runs the
 shared-directory tests whole, which `Start-XmipTest` says in words before it

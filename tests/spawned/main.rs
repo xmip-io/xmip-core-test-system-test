@@ -50,17 +50,17 @@ fn scratch(name: &str) -> Folder {
     Folder::new(&format!("system-test-spawned-{name}"))
 }
 
-/// The test cluster's receiving, processing and sending node, a
+/// The test cluster's receiving, work processing and sending node, a
 /// `RoundTrip`'s whole path, in that order.
 fn path(cluster: &TestCluster) -> [&str; 3] {
-    ["receiving", "processing", "sending"].map(|role| cluster.with_role(role).name.as_str())
+    ["receiving", "work-processing", "sending"].map(|role| cluster.with_role(role).name.as_str())
 }
 
 /// The roster of the test cluster's whole path, each node declaring its
 /// part of it.
 fn path_roster(cluster: &TestCluster) -> String {
     let [receiving, processing, sending] = path(cluster);
-    format!("{receiving}=receiving,{processing}=processing,{sending}=sending")
+    format!("{receiving}=receiving,{processing}=work-processing,{sending}=sending")
 }
 
 /// `from` merged into `into`.

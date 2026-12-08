@@ -402,7 +402,7 @@ mod tests {
     use crate::verdict::Contract;
     use audit_file::FileSink;
 
-    /// The test cluster's processing node, which takes up the Subscriptions.
+    /// The test cluster's work processing node, which takes up the Subscriptions.
     fn started(shared: &Path, audit: &ProgramAudit) -> Subscribing {
         let cluster = test_cluster();
         let [_, processing, _] = path(&cluster);

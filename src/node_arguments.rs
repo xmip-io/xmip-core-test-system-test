@@ -38,7 +38,7 @@ pub struct Arguments {
 /// example.
 pub const USAGE: &str = "usage: node --name <name> --shared <dir> --stress <level> --rounds <n> \
      --snapshot <path> [--interval-ms <ms>] [--beat-ms <ms>] [--capabilities online+...] \
-     [--role receiving,processing] [--nodes <name[=role+role],...>] \
+     [--role receiving,work-processing] [--nodes <name[=role+role],...>] \
      [--scenarios <scenarios>]\n\
      example: node --name RX1 --shared shared --stress calm --rounds 0 \
      --snapshot RX1.xmip --role receiving\n\
@@ -110,10 +110,10 @@ mod tests {
     use super::*;
     use configure::fixture::test_cluster;
 
-    /// The test cluster's receiving, processing and sending node.
+    /// The test cluster's receiving, work processing and sending node.
     fn path() -> [String; 3] {
         let cluster = test_cluster();
-        ["receiving", "processing", "sending"].map(|role| cluster.with_role(role).name.clone())
+        ["receiving", "work-processing", "sending"].map(|role| cluster.with_role(role).name.clone())
     }
 
     fn arguments(extra: &[&str]) -> Result<Arguments, String> {
@@ -149,7 +149,8 @@ mod tests {
         );
 
         let [receiving, processing, sending] = path();
-        let nodes = format!("{receiving}=receiving, {processing}=processing,{sending}=sending");
+        let nodes =
+            format!("{receiving}=receiving, {processing}=work-processing,{sending}=sending");
         let told = arguments(&[
             "--scenarios",
             "Round-Trip",
@@ -197,7 +198,8 @@ mod tests {
                 .unwrap_or_else(|| panic!("{extra:?}"));
             assert!(refusal.starts_with("REFUSED"), "{refusal}");
             assert!(
-                refusal.contains("relay") && refusal.contains("receiving, processing, sending"),
+                refusal.contains("relay")
+                    && refusal.contains("receiving, work-processing, sending"),
                 "{refusal}"
             );
         }

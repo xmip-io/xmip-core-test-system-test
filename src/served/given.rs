@@ -290,17 +290,18 @@ mod tests {
     #[test]
     fn two_runs_issue_their_nodes_under_the_one_system_test_authority() {
         // A node that keeps Xmip Storage, one covering every stage beside it
-        // (ADR-0056, amendment 2026-11-22), and the processing node, which
-        // alone declares what Order approval requires (amendment
+        // (ADR-0056, amendment 2026-11-22), and the work processing node,
+        // which alone declares what Order approval requires (amendment
         // 2026-11-24), as the System Tests' own file declares them, and the
         // test cluster's name.
         let roles = configure::cluster::capabilities(CLUSTER).expect("the file's roles");
         let storage = |node: &&(String, Capability)| node.1.roles().contains(&NodeRole::Storage);
-        let processing =
-            |node: &&(String, Capability)| node.1.roles().contains(&NodeRole::Processing);
+        let processing = |node: &&(String, Capability)| {
+            node.1.roles().contains(&NodeRole::WorkProcessing) && !node.1.serves_every_stage()
+        };
         let declared: Vec<(String, Capability)> = [
             roles.iter().find(storage),
-            roles.iter().find(|node| node.1.executes()),
+            roles.iter().find(|node| node.1.serves_every_stage()),
             roles.iter().find(processing),
         ]
         .into_iter()
@@ -456,11 +457,12 @@ mod tests {
     /// The owner's node plan, 2026-11-22, held over the System Tests' own
     /// files as a run places them, every node found by what it declares:
     /// every node serving a stage takes work; the Work Process runs on every
-    /// processing node; an executing node receives documents and sends them
-    /// on itself, no Work Process between; other documents go from a
-    /// receiving node to a sending one; every sender reaches every node that
-    /// receives within as many rounds as there are senders; and each receiver
-    /// is reached by an executing node and a sending one.
+    /// work processing node; a node serving every stage receives documents
+    /// and sends them on itself, no Work Process between; other documents go
+    /// from a receiving node to a sending one; every sender reaches every
+    /// node that receives within as many rounds as there are senders; and
+    /// each receiver is reached by a node serving every stage and a sending
+    /// one.
     #[test]
     fn the_system_test_files_put_every_node_and_far_end_of_the_plan_to_work() {
         use crate::external::{named, sender};
@@ -479,9 +481,9 @@ mod tests {
             assert_eq!(works, serves, "{node} takes work where it serves a stage");
         }
         let running: Vec<&str> = of(Placed::Process).map(|one| one.node.as_str()).collect();
-        let processing = declared
-            .iter()
-            .filter(|(_, declares)| declares.roles().contains(&NodeRole::Processing));
+        let processing = declared.iter().filter(|(_, declares)| {
+            declares.roles().contains(&NodeRole::WorkProcessing) && !declares.serves_every_stage()
+        });
         for (node, _) in processing {
             assert!(
                 running.contains(&node.as_str()),
@@ -514,8 +516,8 @@ mod tests {
         assert!(
             in_one
                 .iter()
-                .any(|node| roles(node).contains(&NodeRole::Executing)),
-            "an executing node receives and sends a route itself: {in_one:?}"
+                .any(|node| NodeRole::serve_every_stage(&roles(node))),
+            "a node serving every stage receives and sends a route itself: {in_one:?}"
         );
         assert!(
             across
@@ -549,20 +551,21 @@ mod tests {
                 .filter(|(at, _)| far_end_of(*at, far.receivers.len()) == turn)
                 .map(|(_, one)| roles(&one.node))
                 .collect();
-            for role in [NodeRole::Executing, NodeRole::Sending] {
+            for whole in [true, false] {
                 assert!(
-                    from.iter().any(|roles| roles.contains(&role)),
-                    "the receiver {} is reached by a node declaring {}",
-                    far.receivers[turn],
-                    role.name()
+                    from.iter().any(|roles| roles.contains(&NodeRole::Sending)
+                        && NodeRole::serve_every_stage(roles) == whole),
+                    "the receiver {} is reached by a sending node serving every stage: {whole}",
+                    far.receivers[turn]
                 );
             }
         }
     }
 
     /// The plan's work runs where the file says its environment is: the
-    /// Work Process where its module is installed, on the processing node
-    /// alone and on no executing node, and each piece of work only on a node
+    /// Work Process where its module is installed, on the work processing
+    /// node alone and on no node serving every stage, and each piece of work
+    /// only on a node
     /// declaring every Node capability it requires (ADR-0056, amendment
     /// 2026-11-24).
     #[test]
@@ -620,10 +623,13 @@ mod tests {
         for placement in running {
             let node = of(&placement.node);
             assert!(
-                node.roles().contains(&NodeRole::Processing),
+                node.roles().contains(&NodeRole::WorkProcessing),
                 "{placement:?}"
             );
-            assert!(!node.executes(), "no executing node runs it: {placement:?}");
+            assert!(
+                !node.serves_every_stage(),
+                "no node serving every stage runs it: {placement:?}"
+            );
         }
     }
 
