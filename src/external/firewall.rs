@@ -61,10 +61,9 @@ impl<'a> Guard<'a> {
         self.firewall
             .let_through(from, to, &place)
             .map(|_| ())
-            .map_err(|refused| {
+            .inspect_err(|refused| {
                 let crossing = [("from", from), ("to", to), ("path", path)];
-                process_audit::refused(self.audit, REFUSED, &refused, &crossing);
-                refused
+                process_audit::refused(self.audit, REFUSED, refused, &crossing);
             })
     }
 }
@@ -72,6 +71,7 @@ impl<'a> Guard<'a> {
 #[cfg(test)]
 mod tests {
     use audit_file::FileSink;
+    use configure::firewall::{Direction, Opening};
     use xaudit::audit_query::AuditQuery;
     use xaudit::audit_store;
 
@@ -88,47 +88,70 @@ mod tests {
         }
     }
 
-    /// EXTTX2 carries Party-C's documents into RX2 and RX3, and reaches RX1
-    /// nowhere: its drop there is refused in the firewall's sentence and
-    /// audited with what was refused; RX2 takes it.
+    /// An opening in `direction` at a path, and another at a path that the
+    /// first one's far end has no opening to: what the firewall lets through
+    /// and what it refuses, read from what it declares.
+    fn crossings(firewall: &Firewall, direction: Direction) -> (&Opening, &Opening) {
+        let at_a_path =
+            |one: &&Opening| one.direction == direction && matches!(one.place, Place::Path(_));
+        let all = firewall.openings();
+        let opened = all.iter().find(at_a_path).expect("an opening at a path");
+        let through = |one: &Opening| match direction {
+            Direction::Inbound => firewall.let_through(&opened.from, &one.to, &one.place),
+            Direction::Outbound => firewall.let_through(&one.from, &opened.to, &one.place),
+        };
+        let closed = all
+            .iter()
+            .filter(at_a_path)
+            .find(|one| through(one).is_err())
+            .expect("a crossing no opening lets through");
+        (opened, closed)
+    }
+
+    /// A sender the firewall lets into one node's Location and not into
+    /// another's is let through the one, and refused at the other in the
+    /// firewall's sentence and audited with what was refused; a receiver
+    /// likewise for what it takes.
     #[test]
     fn a_far_end_is_let_through_its_opening_and_refused_and_audited_elsewhere() {
         let base = scratch("firewall-guard");
         let audit = ProgramAudit::new("xmip-system-test-external", FileSink::stated(Some(&base)));
-        let guard = Guard::new("EXTTX2", &audit).expect("the firewall reads");
-        guard
-            .dropping(&order("RX2", "sales-orders-from-party-c"))
-            .expect("its opening");
-        let refused = guard
-            .dropping(&order("RX1", "sales-orders-from-party-a"))
-            .expect_err("no opening");
+        let firewall = crate::reference_environment::firewall().expect("the firewall reads");
+        let (opened, closed) = crossings(&firewall, Direction::Inbound);
+        let guard = Guard::new(&opened.from, &audit).expect("the firewall reads");
+        let into = |one: &Opening| order(&one.to, &one.place.to_string());
+        guard.dropping(&into(opened)).expect("its opening");
+        let refused = guard.dropping(&into(closed)).expect_err("no opening");
         assert!(refused.starts_with("REFUSED by the firewall"), "{refused}");
-        let receiver = Guard::new("EXTRX1", &audit).expect("the firewall reads");
-        let port = |node: &str, path: &str| Port {
-            name: path.to_string(),
-            folder: base.join(path),
-            node: node.to_string(),
-            path: path.to_string(),
+        let (taken, kept) = crossings(&firewall, Direction::Outbound);
+        let receiver = Guard::new(&taken.to, &audit).expect("the firewall reads");
+        let port = |one: &Opening| Port {
+            name: one.place.to_string(),
+            folder: base.join(one.place.to_string()),
+            node: one.from.clone(),
+            path: one.place.to_string(),
         };
-        receiver
-            .taking(&port("TX1", "order-responses-to-party-a"))
-            .expect("its opening");
-        assert!(
-            receiver
-                .taking(&port("WP2", "item-master-to-party-d"))
-                .is_err()
-        );
+        receiver.taking(&port(taken)).expect("its opening");
+        assert!(receiver.taking(&port(kept)).is_err());
         let file = audit_store::stated(Some(&base)).expect("a file");
         let query = AuditQuery::from_pairs([("action", REFUSED)]).expect("a query");
         let page = audit_store::ask(&file, &query).expect("read");
-        assert_eq!(page.matched, 2);
-        let first = &page.records[0];
-        assert_eq!(
-            (
-                first.properties["from"].as_str(),
-                first.properties["to"].as_str()
-            ),
-            ("EXTTX2", "RX1")
-        );
+        let mut audited: Vec<(&str, &str)> = page
+            .records
+            .iter()
+            .map(|one| {
+                (
+                    one.properties["from"].as_str(),
+                    one.properties["to"].as_str(),
+                )
+            })
+            .collect();
+        audited.sort_unstable();
+        let mut crossed = [
+            (opened.from.as_str(), closed.to.as_str()),
+            (kept.from.as_str(), taken.to.as_str()),
+        ];
+        crossed.sort_unstable();
+        assert_eq!(audited, crossed, "each refusal audited, from and to");
     }
 }

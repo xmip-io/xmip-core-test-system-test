@@ -3,7 +3,7 @@
 //! ships it: its text, its file, the firewall it names, and how a roll names
 //! its cluster from it.
 
-use configure::firewall::{self, Firewall};
+use configure::firewall::Firewall;
 
 /// The Reference Environment's file, from this repository's root: written
 /// once, for [`CLUSTER`] and [`FILE`] alike.

@@ -14,15 +14,60 @@ use std::process::{Command, Stdio};
 use std::sync::PoisonError;
 use std::time::{Duration, Instant};
 
+use configure::firewall::{Direction, Place};
 use configure::placed::{Placed, Placement};
 use xaudit::audit_store;
 use xmip_core_test_system_test::carried::{Binding, Carried, Spot};
 use xmip_core_test_system_test::external::{Externals, named, program};
-use xmip_core_test_system_test::reference_environment::CLUSTER;
+use xmip_core_test_system_test::reference_environment::{self, CLUSTER};
 
 /// The far ends' program cargo built for this program.
 fn external_binary() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_xmip-system-test-external"))
+}
+
+/// The node the Reference Environment's firewall opens at `path`,
+/// `direction` as the node meets it: where a Location there is placed.
+fn opened_at(direction: Direction, path: &str) -> String {
+    let firewall = reference_environment::firewall().expect("the firewall reads");
+    let place = Place::Path(path.to_string());
+    firewall
+        .openings()
+        .iter()
+        .find(|one| one.direction == direction && one.place == place)
+        .map_or_else(
+            || panic!("the firewall opens nothing at {path}"),
+            |one| one.node().to_string(),
+        )
+}
+
+/// Party-A's sales orders: the Receive Location dropped into at `dropping`
+/// and the Send Port to the ERP delivering at `out`, each placed on the node
+/// the firewall opens at its path.
+fn sales_orders(dropping: &Path, out: &Path) -> [Binding; 2] {
+    let bound = |placed, name: &str, (direction, path), folder: &Path| Binding {
+        placement: Placement {
+            placed,
+            application: "Order to cash".to_string(),
+            name: name.to_string(),
+            node: opened_at(direction, path),
+        },
+        spot: Spot::Folder(folder.to_path_buf()),
+    };
+    [
+        bound(
+            Placed::Receive,
+            "Sales orders from Party-A",
+            (Direction::Inbound, "sales-orders-from-party-a"),
+            dropping,
+        ),
+        bound(
+            Placed::Send,
+            "Sales orders to ERP",
+            (Direction::Outbound, "sales-orders-to-erp"),
+            out,
+        ),
+    ]
 }
 
 #[test]
@@ -30,27 +75,11 @@ fn each_far_end_is_a_process_behind_the_firewall_through_its_openings_alone() {
     let _alone = super::alone();
     let base = super::scratch("external");
     let cluster = configure::fixture::test_cluster();
-    let bound = |placed, name: &str, node: &str, folder: &Path| Binding {
-        placement: Placement {
-            placed,
-            application: "Order to cash".to_string(),
-            name: name.to_string(),
-            node: node.to_string(),
-        },
-        spot: Spot::Folder(folder.to_path_buf()),
-    };
     let (dropping, out) = (base.join("drop"), base.join("out"));
     std::fs::create_dir_all(&dropping).expect("the Receive Location's folder");
-    let port = "Sales orders to ERP";
-    let bindings = [
-        bound(
-            Placed::Receive,
-            "Sales orders from Party-A",
-            "RX1",
-            &dropping,
-        ),
-        bound(Placed::Send, port, "WP2", &out),
-    ];
+    let bindings = sales_orders(&dropping, &out);
+    let [receiving, sending] = bindings.each_ref().map(|one| one.placement.node.as_str());
+    let port = bindings[1].placement.name.as_str();
     let arrived = Carried::arrivals();
     let (mut far, judged) = Externals::start(
         external_binary(),
@@ -93,7 +122,11 @@ fn each_far_end_is_a_process_behind_the_firewall_through_its_openings_alone() {
         let trial = far.tried(&by, binding);
         let words = trial.refused.unwrap_or_else(|problem| panic!("{problem}"));
         assert!(words.contains("REFUSED by the firewall"), "{words}");
-        assert!(!dropping.join(format!("refused-{by}-RX1.edi")).exists());
+        assert!(
+            !dropping
+                .join(format!("refused-{by}-{receiving}.edi"))
+                .exists()
+        );
     }
 
     // Delivered at the Send Port's folder: its receiver takes it and tells.
@@ -128,7 +161,7 @@ fn each_far_end_is_a_process_behind_the_firewall_through_its_openings_alone() {
         .iter()
         .map(|trial| (trial.from.as_str(), trial.to.as_str()))
         .collect();
-    assert_eq!(tried, [("WP2", "EXTRX1"), ("WP2", "EXTRX2")]);
+    assert_eq!(tried, [(sending, "EXTRX1"), (sending, "EXTRX2")]);
     for trial in &outbound {
         let words = trial
             .refused
@@ -204,7 +237,7 @@ fn a_far_end_that_ends_unready_is_refused_naming_its_last_words() {
             placed: Placed::Send,
             application: "Order to cash".to_string(),
             name: "Sales orders to ERP".to_string(),
-            node: "WP2".to_string(),
+            node: opened_at(Direction::Outbound, "sales-orders-to-erp"),
         },
         spot: Spot::Folder(blocker.join("out")),
     }];

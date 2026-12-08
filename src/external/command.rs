@@ -145,8 +145,12 @@ mod tests {
             said("--name a --sender").expect("a sender").does,
             Does::Sends
         );
-        let receiver = said("--name b --receiver --into in --port p out TX1 p --firewall")
-            .expect("a receiver");
+        let cluster = crate::support::test_cluster();
+        let sending = &cluster.with_role("sending").name;
+        let receiver = said(&format!(
+            "--name b --receiver --into in --port p out {sending} p --firewall"
+        ))
+        .expect("a receiver");
         assert_eq!(
             receiver.does,
             Does::Receives {
@@ -154,7 +158,7 @@ mod tests {
                 ports: vec![Port {
                     name: "p".to_string(),
                     folder: PathBuf::from("out"),
-                    node: "TX1".to_string(),
+                    node: sending.clone(),
                     path: "p".to_string(),
                 }],
             }

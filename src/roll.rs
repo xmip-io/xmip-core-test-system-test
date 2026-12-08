@@ -182,6 +182,34 @@ pub fn the_publication(told: &[String]) -> Result<String, String> {
     ))
 }
 
+/// The run of `cluster`'s own scratch directory: emptied as its roll
+/// starts, so a second cluster beside it neither wipes nor shares this
+/// one's, and taken away as it ends.
+#[must_use]
+pub fn base(cluster: &str) -> PathBuf {
+    std::env::temp_dir().join("system-test").join(cluster)
+}
+
+/// The Send Port's folder a run of `cluster` left unwritable, where its roll
+/// was stopped in a strike, made writable again (`crate::unwritable`):
+/// what was given back, in words. The cluster is the argument; the
+/// environment is not read.
+///
+/// # Errors
+///
+/// REFUSED where it was not told exactly a cluster, or the folder cannot be
+/// given back.
+pub fn the_writable(told: &[String]) -> Result<String, String> {
+    let [cluster] = told else {
+        return Err("REFUSED: --writable takes a cluster.".to_string());
+    };
+    let record = base(cluster).join(crate::unwritable::RECORD);
+    Ok(crate::unwritable::lifted(&record)?.map_or_else(
+        || "nothing left unwritable".to_string(),
+        |folder| format!("{} writable again", folder.display()),
+    ))
+}
+
 /// Whether `RoundTrip` runs across the cluster's nodes rather than in this
 /// process: it was chosen, and some node's roles serve a stage of the path.
 /// A stage no node serves is REFUSED before anything is spawned, naming the
@@ -525,6 +553,25 @@ mod tests {
             )
         );
         let refused = the_publication(&names(&[&cluster])).expect_err("no area");
+        assert!(refused.starts_with("REFUSED"), "{refused}");
+    }
+
+    /// What a roll stopped in a strike left unwritable is given back by
+    /// `--writable`, from the record beneath the run's directory alone.
+    #[test]
+    fn writable_gives_back_the_folder_a_stopped_roll_left_unwritable() {
+        let cluster = format!("writable-{}", std::process::id());
+        let base = base(&cluster);
+        let folder = base.join("out").join("sales-orders-to-erp");
+        std::fs::create_dir_all(&folder).expect("the Send Port's folder");
+        let record = base.join(crate::unwritable::RECORD);
+        std::mem::forget(crate::unwritable::Unwritable::made(&folder, &record).expect("struck"));
+        let said = the_writable(&names(&[&cluster])).expect("given back");
+        assert_eq!(said, format!("{} writable again", folder.display()));
+        let again = the_writable(&names(&[&cluster])).expect("nothing recorded");
+        assert_eq!(again, "nothing left unwritable");
+        std::fs::remove_dir_all(&base).expect("the run's directory taken away");
+        let refused = the_writable(&[]).expect_err("no cluster");
         assert!(refused.starts_with("REFUSED"), "{refused}");
     }
 }

@@ -268,24 +268,21 @@ impl Externals {
         bytes: &[u8],
         (to, name): (&str, &str),
     ) -> Result<(&str, Instant), String> {
-        let turn = match &self.firewall {
-            Some(firewall) => {
-                let place = Place::Path(placement.folded());
-                let opened = firewall.far_end_at(&placement.node, Direction::Inbound, &place);
-                opened
-                    .and_then(|named| self.senders.iter().position(|one| one.name == named))
-                    .ok_or_else(|| {
-                        format!(
-                            "no opening of the firewall lets a sender reach {} on {}",
-                            placement.name, placement.node
-                        )
-                    })?
-            }
-            None => {
-                let turn = far_end_of(self.turn, self.senders.len());
-                self.turn += 1;
-                turn
-            }
+        let turn = if let Some(firewall) = &self.firewall {
+            let place = Place::Path(placement.folded());
+            let opened = firewall.far_end_at(&placement.node, Direction::Inbound, &place);
+            opened
+                .and_then(|named| self.senders.iter().position(|one| one.name == named))
+                .ok_or_else(|| {
+                    format!(
+                        "no opening of the firewall lets a sender reach {} on {}",
+                        placement.name, placement.node
+                    )
+                })?
+        } else {
+            let turn = far_end_of(self.turn, self.senders.len());
+            self.turn += 1;
+            turn
         };
         let order = Order {
             bytes: bytes.to_vec(),

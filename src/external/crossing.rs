@@ -47,6 +47,7 @@ impl Externals {
     /// placed on that the firewall opens nothing from the sender to, that
     /// node's first such binding, in the order given; none with no
     /// firewall.
+    #[must_use]
     pub fn refused_inbound<'b>(&self, bindings: &[&'b Binding]) -> Vec<(String, &'b Binding)> {
         let mut pairs = Vec::new();
         let Some(firewall) = &self.firewall else {

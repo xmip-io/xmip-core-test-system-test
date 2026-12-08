@@ -103,6 +103,7 @@ pub mod subscribing;
 mod support;
 pub mod switch;
 pub mod topology;
+pub mod unwritable;
 pub mod verdict;
 
 pub use board::{redraw, summarize};

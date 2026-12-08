@@ -240,7 +240,21 @@ arrived whole where their route sends them, how long each took, and Done
 for one lost, at another Send Port or with other bytes. At Realistic stress
 every fifty seconds one Receive Location's Party also sends a document no
 Subscription takes (`documents/unrouted/`); the node keeps it in its Dead
-Message Queue, and that Location's verdict is Stressed for the strike. A
+Message Queue, and that Location's verdict is Stressed for the strike. As
+local processes the same turn makes one placed Send Port's folder, chosen by
+the turn alone, unwritable to the run's account for the same ten seconds
+(`src/unwritable.rs`, `src/carried/struck.rs`; ADR-0028, amendment
+2026-12-08): on Windows an entry denying everyone the folder's writes, on
+Linux and macOS mode 0555, then the mode it had. The node's writes into it
+are refused by the operating system, which the file transport counts
+retryable, and the Send Port tries each again after its backoff, the
+Reference Environment's `retry = { attempts = 8, backoff = "2s" }`, longer
+than the strike; a file sent to it in the strike is held, said so, never
+Stressed, and judged Delivered once it arrives. The folder is made writable
+again as the ten seconds end and as the roll ends; while it holds, the strike
+is recorded beneath the run's directory, `unwritable.toml`, so a roll stopped
+in a strike is given back by `xmip-system-test-roll --writable <cluster>`,
+which `Stop-XmipTest` asks, and by the cluster's next roll as it starts. A
 run of such nodes runs nothing else: no scenario in the roll's own process,
 `[run] tests` says only Carried, a test named for it is REFUSED, and so is
 such a run with no Receive Location placed on its nodes; the 86-transport
@@ -752,6 +766,8 @@ delivered to, with a transport, addressing or contract fault. At
 `harsh` and `brutal` add the realistic table scaled to the level. The
 turn is the clock's, so every node agrees on it, and the target is the
 turn's alone, so a test asserts it. `file` carries no fault at any level.
+Where Carried drives nodes as local processes, the same turn also makes one
+placed Send Port's folder unwritable for its ten seconds, as Carried says.
 
 **The drop box** (`src/drop_box.rs`). The owner, 2026-10-13: *induce
 multiple files for FILE and (S)FTP(S) so I can see that it holds up*, and

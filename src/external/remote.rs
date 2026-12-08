@@ -328,7 +328,7 @@ mod tests {
             bytes: b"UNB+UNOC:3+A+B+261122:1900+X'".to_vec(),
             to: dropping.display().to_string(),
             name: "orders-0.edi".to_string(),
-            node: "RX1".to_string(),
+            node: test_cluster().with_role("receiving").name.clone(),
             path: "drop".to_string(),
         };
         let input = sender.input.as_mut().expect("its connection");
@@ -355,7 +355,6 @@ mod tests {
             password: "a password".to_string(),
             port: "Sales orders to ERP".to_string(),
         };
-        let said = [RECEIVER.to_string(), user.line(), SERVE.to_string()];
         let receiving = Told {
             arrived: Some(&arrived),
             into: Some(into.clone()),
@@ -363,7 +362,7 @@ mod tests {
         let receiver = told_at(
             ("EXTRX1", "localhost", control),
             &roll,
-            &said,
+            &[RECEIVER.to_string(), user.line(), SERVE.to_string()],
             Some(receiving),
         )
         .expect("ready");

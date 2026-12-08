@@ -352,15 +352,21 @@ impl<W: Write> Taking<W> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::support::scratch;
+    use crate::support::{scratch, test_cluster};
+
+    /// The test cluster's node declaring `role` alone.
+    fn node(role: &str) -> String {
+        test_cluster().with_role(role).name.clone()
+    }
 
     #[test]
     fn each_line_reads_back_as_written_and_a_stranger_reads_as_nothing() {
+        let receiving = node("receiving");
         let order = Order {
             bytes: b"UNB+UNOC:3+A+B+261111:0905+R0001'\n".to_vec(),
             to: "drop/sales".to_string(),
             name: "orders-1-7.edi".to_string(),
-            node: "RX1".to_string(),
+            node: receiving.clone(),
             path: "sales".to_string(),
         };
         assert_eq!(Order::read(&order.line().expect("a line")), Some(order));
@@ -386,7 +392,7 @@ mod tests {
         assert_eq!(Answer::read("arrived\ta\tb\t1"), None);
         let tabbed = Order {
             name: "a\tb".to_string(),
-            ..Order::read("VU5C\tf\tn\tRX1\tp").expect("an order")
+            ..Order::read(&format!("VU5C\tf\tn\t{receiving}\tp")).expect("an order")
         };
         assert!(tabbed.line().is_err(), "no part carries a tab");
         assert_eq!(
@@ -409,7 +415,7 @@ mod tests {
             bytes: b"UNA:+.? 'UNB+UNOC:3".to_vec(),
             to: dropping.display().to_string(),
             name: "orders-0.edi".to_string(),
-            node: "RX1".to_string(),
+            node: node("receiving"),
             path: "drop".to_string(),
         };
         let mut answered = Vec::new();
@@ -437,7 +443,7 @@ mod tests {
         let ports = vec![Port {
             name: "Sales orders to ERP".to_string(),
             folder: out.clone(),
-            node: "TX1".to_string(),
+            node: node("sending"),
             path: "sales-orders-to-erp".to_string(),
         }];
         let (into_too, said_too) = (into.clone(), Arc::clone(&said));

@@ -20,9 +20,9 @@ pub const KEPT: usize = 600;
 #[derive(Default)]
 pub struct Judged {
     locations: BTreeMap<usize, Judgment>,
-    /// Every file routed and not yet arrived, with its Location and how
-    /// long it has waited.
-    waiting: Vec<(String, usize, Duration)>,
+    /// Every file routed and not yet arrived, with its Location, how long
+    /// it has waited, and the Send Port a strike holds it for, if one does.
+    waiting: Vec<(String, usize, Duration, Option<String>)>,
 }
 
 /// One Location's files: how long each whole one took, where they went,
@@ -65,11 +65,17 @@ impl Judged {
         }
     }
 
-    /// The files routed and not yet arrived, each with its Location and how
-    /// long it has waited: what overdue and lost are told from.
-    pub fn waiting<'a>(&mut self, files: impl Iterator<Item = (&'a str, usize, Duration)>) {
+    /// The files routed and not yet arrived, each with its Location, how
+    /// long it has waited, and the Send Port the fault every fifty seconds
+    /// holds it for, if it does: what overdue and lost are told from.
+    pub fn waiting<'a>(
+        &mut self,
+        files: impl Iterator<Item = (&'a str, usize, Duration, Option<&'a str>)>,
+    ) {
         self.waiting = files
-            .map(|(name, location, waited)| (name.to_string(), location, waited))
+            .map(|(name, location, waited, held)| {
+                (name.to_string(), location, waited, held.map(str::to_string))
+            })
             .collect();
     }
 
@@ -89,7 +95,8 @@ impl Judged {
     /// was not dropped, `problems`, arrived elsewhere or broken, or is
     /// lost; Stressed while `unrouted` names a document no Subscription
     /// takes that was dropped there this turn, or a file is overdue; Fine
-    /// otherwise, saying how long its files took and where they went.
+    /// otherwise, saying how long its files took and where they went, and
+    /// which a Send Port's strike holds.
     #[must_use]
     pub fn record(
         &self,
@@ -145,7 +152,18 @@ impl Judged {
                 format!("{overdue} overdue past {GRACE:?}: {carried}"),
             )
         } else {
-            (Health::Fine, carried)
+            let held: BTreeSet<&str> = mine().filter_map(|one| one.3.as_deref()).collect();
+            let count = mine().filter(|one| one.3.is_some()).count();
+            let evidence = if held.is_empty() {
+                carried
+            } else {
+                format!(
+                    "{count} held while the fault every fifty seconds keeps the folder of {} \
+                     unwritable, each sent again after its backoff: {carried}",
+                    held.into_iter().collect::<Vec<_>>().join(", ")
+                )
+            };
+            (Health::Fine, evidence)
         };
         HealthRecord {
             scope: scope.to_string(),
@@ -268,12 +286,12 @@ mod tests {
     #[test]
     fn a_file_waiting_past_its_grace_is_stressed_and_past_lost_done() {
         let mut judged = Judged::default();
-        judged.waiting([("a-0.edi", 2, GRACE + Duration::from_secs(1))].into_iter());
+        judged.waiting([("a-0.edi", 2, GRACE + Duration::from_secs(1), None)].into_iter());
         assert_eq!(
             judged.record(&scope(), 2, (&[], None), 1).health,
             Health::Stressed
         );
-        judged.waiting([("a-0.edi", 2, LOST)].into_iter());
+        judged.waiting([("a-0.edi", 2, LOST, None)].into_iter());
         let lost = judged.record(&scope(), 2, (&[], None), 2);
         assert_eq!(lost.health, Health::Done);
         assert!(
@@ -286,5 +304,34 @@ mod tests {
             Health::Fine,
             "another Location's file is not this one's"
         );
+    }
+
+    /// A file the Send Port strike holds is Fine, said held, never
+    /// Stressed, and once it arrives it is delivered like any other.
+    #[test]
+    fn a_file_a_struck_send_port_holds_is_fine_and_delivered_after() {
+        let mut judged = Judged::default();
+        let port = "Sales orders to ERP";
+        judged.waiting([("a-0.edi", 4, Duration::ZERO, Some(port))].into_iter());
+        let held = judged.record(&scope(), 4, (&[], None), 1);
+        assert_eq!(held.health, Health::Fine, "{}", held.evidence);
+        assert!(
+            held.evidence
+                .contains("1 held while the fault every fifty seconds keeps the folder of"),
+            "{}",
+            held.evidence
+        );
+        assert!(held.evidence.contains(port), "{}", held.evidence);
+
+        judged.arrived("a-0.edi", 4, (Some(port), port), (true, GRACE * 3));
+        judged.waiting(std::iter::empty());
+        let delivered = judged.record(&scope(), 4, (&[], None), 2);
+        assert_eq!(delivered.health, Health::Fine, "{}", delivered.evidence);
+        assert!(
+            delivered.evidence.contains("1 document(s) delivered whole"),
+            "{}",
+            delivered.evidence
+        );
+        assert_eq!(judged.tally(), (1, 1));
     }
 }

@@ -296,26 +296,35 @@ receive_port = "Order to cash documents from ERP"
 depth = "light"
 requires = ["firewall-erp"]
 
+# Every Send Port tries a refused send again, eight times two seconds apart:
+# longer than the ten seconds the fault every fifty seconds keeps a placed
+# Send Port's folder unwritable in a run as local processes, so each file
+# held arrives once the strike ends (ADR-0028, amendment 2026-12-08).
 [[xmip_applications.send_ports]]
 name = "Remittance advices to ERP"
+retry = { attempts = 8, backoff = "2s" }
 requires = ["erp-direct"]
 
 [[xmip_applications.send_ports]]
 name = "Sales orders to ERP"
+retry = { attempts = 8, backoff = "2s" }
 requires = ["firewall-erp"]
 
 [[xmip_applications.send_ports]]
 name = "Order responses to Party-A"
+retry = { attempts = 8, backoff = "2s" }
 requires = ["firewall-party-a"]
 
 [[xmip_applications.send_ports]]
 name = "Dispatch advices to Party-A"
+retry = { attempts = 8, backoff = "2s" }
 requires = ["firewall-party-a"]
 
 # A second Location for failover: the next is tried when the first has
 # failed its retries.
 [[xmip_applications.send_ports]]
 name = "Invoices to Party-A"
+retry = { attempts = 8, backoff = "2s" }
 requires = ["firewall-party-a"]
 send_locations = ["Invoices to Party-A", "Invoices to Party-A, failover"]
 failover = "next"
@@ -403,26 +412,32 @@ requires = ["firewall-erp"]
 
 [[xmip_applications.send_ports]]
 name = "Purchase order responses to ERP"
+retry = { attempts = 8, backoff = "2s" }
 requires = ["firewall-erp"]
 
 [[xmip_applications.send_ports]]
 name = "Goods receipts to ERP"
+retry = { attempts = 8, backoff = "2s" }
 requires = ["firewall-erp"]
 
 [[xmip_applications.send_ports]]
 name = "Purchase orders to Party-B"
+retry = { attempts = 8, backoff = "2s" }
 requires = ["firewall-party-b"]
 
 [[xmip_applications.send_ports]]
 name = "Inventory reports to ERP"
+retry = { attempts = 8, backoff = "2s" }
 requires = ["erp-direct"]
 
 [[xmip_applications.send_ports]]
 name = "Item master to Party-D"
+retry = { attempts = 8, backoff = "2s" }
 requires = ["firewall-party-d"]
 
 [[xmip_applications.send_ports]]
 name = "Payments to Party-E"
+retry = { attempts = 8, backoff = "2s" }
 requires = ["firewall-party-e", "online"]
 
 [[xmip_applications.subscriptions]]

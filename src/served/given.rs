@@ -289,24 +289,12 @@ mod tests {
 
     #[test]
     fn two_runs_issue_their_nodes_under_the_one_system_test_authority() {
-        // A node that keeps Xmip Storage, one covering every stage beside it
-        // (ADR-0056, amendment 2026-11-22), and the work processing node,
-        // which alone declares what Order approval requires (amendment
-        // 2026-11-24), as the System Tests' own file declares them, and the
-        // test cluster's name.
-        let roles = configure::cluster::capabilities(CLUSTER).expect("the file's roles");
-        let storage = |node: &&(String, Capability)| node.1.roles().contains(&NodeRole::Storage);
-        let processing = |node: &&(String, Capability)| {
-            node.1.roles().contains(&NodeRole::WorkProcessing) && !node.1.serves_every_stage()
-        };
-        let declared: Vec<(String, Capability)> = [
-            roles.iter().find(storage),
-            roles.iter().find(|node| node.1.serves_every_stage()),
-            roles.iter().find(processing),
-        ]
-        .into_iter()
-        .map(|node| node.expect("a node of each kind").clone())
-        .collect();
+        // Every node the System Tests' own file declares, as it declares
+        // them: a Location is placed by the Node capabilities a node
+        // declares, the firewall's among them, so no fewer place the work
+        // (ADR-0028 and ADR-0056, amendments 2026-12-08 and 2026-11-24); and
+        // the test cluster's name.
+        let declared = configure::cluster::capabilities(CLUSTER).expect("the file's roles");
         let cluster = crate::cluster_name().expect("the test cluster is named");
         let base = crate::support::scratch("given");
         let now = observe::now_unix_nanos() / 1_000_000_000;
