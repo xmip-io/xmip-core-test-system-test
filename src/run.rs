@@ -142,7 +142,7 @@ mod tests {
         let [first, second, bare] = path(&cluster);
         let roles = [
             format!("{first}=receiving"),
-            format!("{second}=processing+sending"),
+            format!("{second}=work-processing+sending"),
             bare.to_string(),
         ];
         let roster = Roster::parse(&roles.join(","))

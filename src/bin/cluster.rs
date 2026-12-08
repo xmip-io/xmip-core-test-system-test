@@ -10,7 +10,7 @@
 //! ```
 //!
 //! `--nodes` carries what each node is **declared** with — `<node>=receiving`,
-//! `<node>=processing+sending`, or a bare name for a node that declares no
+//! `<node>=work-processing+sending`, or a bare name for a node that declares no
 //! role — and the cluster passes each node's own to it as `--role`
 //! (ADR-0056, amendment 2026-10-01). A role word is lowercase exactly, and
 //! any other word is REFUSED (`node::NodeRole::declared`). `--capabilities`
@@ -88,7 +88,8 @@ const USAGE: &str = "usage: cluster --name <cluster> --shared <dir> \
      --nodes <a[=role+role],b,...> --stress <level> --rounds <n> \
      --snapshot <path> [--capabilities <a=online+...,b=...>] [--scenarios <a,b>] \
      [--interval-ms <ms>]\n\
-     example: cluster --name CL1 --shared shared --nodes RX1=receiving,PX1=processing,TX1=sending \
+     example: cluster --name CL1 --shared shared \
+     --nodes RX1=receiving,WP1=work-processing,TX1=sending \
      --stress calm --rounds 0 --snapshot CL1-snapshot.xmip\n\
      The names are the tester's and mean nothing to Xmip; each node's roles are \
      what follows its =.";
@@ -249,7 +250,7 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Arguments, String> {
     }
 
     let nodes: Roster = nodes.ok_or(
-        "REFUSED: --nodes is required; --nodes <node>=receiving,<node>=processing,\
+        "REFUSED: --nodes is required; --nodes <node>=receiving,<node>=work-processing,\
          <node>=sending names them and what each declares",
     )?;
     Ok(Arguments {
@@ -307,18 +308,18 @@ mod tests {
     use super::*;
     use configure::fixture::test_cluster;
 
-    /// The test cluster's name, and its receiving, processing and sending
-    /// node.
+    /// The test cluster's name, and its receiving, work processing and
+    /// sending node.
     fn named() -> (String, [String; 3]) {
         let cluster = test_cluster();
-        let path =
-            ["receiving", "processing", "sending"].map(|role| cluster.with_role(role).name.clone());
+        let path = ["receiving", "work-processing", "sending"]
+            .map(|role| cluster.with_role(role).name.clone());
         (cluster.name, path)
     }
 
     fn arguments(extra: &[&str]) -> Result<Arguments, String> {
         let (cluster, [receiving, processing, sending]) = named();
-        let nodes = format!("{receiving}=receiving,{processing}=processing,{sending}=sending");
+        let nodes = format!("{receiving}=receiving,{processing}=work-processing,{sending}=sending");
         let snapshot = format!("{cluster}-cluster.xmip");
         let required = [
             "--name",
@@ -346,7 +347,10 @@ mod tests {
             bare.nodes.names(),
             [receiving.as_str(), processing.as_str(), sending.as_str()]
         );
-        assert_eq!(bare.nodes.capability(&processing).words(), "processing");
+        assert_eq!(
+            bare.nodes.capability(&processing).words(),
+            "work-processing"
+        );
         assert_eq!(bare.stress, Stress::Calm);
         assert_eq!(bare.interval, Duration::from_millis(250));
         assert!(bare.nodes.capabilities_text().is_empty() && bare.scenarios.is_empty());
@@ -389,7 +393,7 @@ mod tests {
             (
                 ["--nodes", relaying.as_str()],
                 "relay",
-                "receiving, processing, sending",
+                "receiving, work-processing, sending",
             ),
             (["--wobble", "yes"], "--wobble", "the flags are"),
         ] {

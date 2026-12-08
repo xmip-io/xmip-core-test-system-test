@@ -10,12 +10,12 @@
 //! so each decides alone and all agree: which pairs of the matrix a receiving
 //! node takes (its index modulo the count of nodes that can receive), and
 //! which node a pair is handed to next (a stable hash of the stage and the
-//! pair over the nodes serving it — or the handing node itself when it is
-//! executing, whose Message takes no process hop).
+//! pair over the nodes serving it — or the handing node itself when it
+//! serves every stage, whose Message takes no process hop).
 //!
 //! A roster is written as the `--nodes` flag takes it: `name`, or
 //! `name=role`, or `name=role+role`, comma separated —
-//! `<node>=receiving,<node>=processing,<node>=sending`, or `<node>,<node>`
+//! `<node>=receiving,<node>=work-processing,<node>=sending`, or `<node>,<node>`
 //! where neither declares a role.
 
 use node::{Capability, NodeRole, Stage};
@@ -267,8 +267,9 @@ impl Roster {
     }
 
     /// Why `RoundTrip` cannot run across these nodes, if it cannot: the path
-    /// needs receiving, processing and sending declared somewhere — executing
-    /// is all three — and the message names the role nobody declared — not a
+    /// needs receiving, work-processing and sending declared somewhere — one
+    /// node may declare all three — and the message names the role nobody
+    /// declared — not a
     /// letter, because a name is no criterion (ADR-0056). `None` when no node
     /// serves a stage at all, or every stage is covered.
     #[must_use]
@@ -285,8 +286,8 @@ impl Roster {
             return None;
         }
         Some(format!(
-            "REFUSED. RoundTrip across nodes needs the receiving, processing and sending \
-             roles declared, or executing; no node declares {}.",
+            "REFUSED. RoundTrip across nodes needs the receiving, work-processing and \
+             sending roles declared; no node declares {}.",
             missing.join(" or ")
         ))
     }
@@ -303,9 +304,9 @@ impl Roster {
     }
 
     /// The node `from` hands a pair on to for `stage`: `from` itself when it
-    /// is executing, so its Message takes no process hop (ADR-0018 clause
-    /// 10a; the owner, 2026-10-01: *Executing would be used for Low
-    /// Latency*); otherwise a stable hash of the stage and the pair over the
+    /// serves every stage, so its Message takes no process hop (ADR-0018
+    /// clause 10a, the low-latency choice); otherwise a stable hash of the
+    /// stage and the pair over the
     /// nodes serving it, so every sender picks the same one.
     #[must_use]
     pub fn target<'a>(
@@ -315,7 +316,7 @@ impl Roster {
         transport: &str,
         contract: Contract,
     ) -> Option<&'a str> {
-        if self.capability(from).executes() {
+        if self.capability(from).serves_every_stage() {
             return Some(from);
         }
         let nodes = self.with(stage);
@@ -369,7 +370,9 @@ mod tests {
     #[test]
     fn a_node_serves_what_it_declared_and_a_name_decides_nothing() {
         let [a, b, c, bare] = names();
-        let declared = roster(&format!("{a}=receiving,{b}=processing,{c}=sending,{bare}"));
+        let declared = roster(&format!(
+            "{a}=receiving,{b}=work-processing,{c}=sending,{bare}"
+        ));
         assert_eq!(declared.with(Stage::Receive), [a.as_str()]);
         assert_eq!(declared.with(Stage::Send), [c.as_str()]);
         assert!(declared.capability(&bare).declares_no_stage());
@@ -382,10 +385,10 @@ mod tests {
         // starts it with, which is not what the test cluster gives it.
         let cluster = test_cluster();
         let receiver = cluster.with_role("receiving").name.as_str();
-        let processor = cluster.with_role("processing").name.as_str();
+        let processor = cluster.with_role("work-processing").name.as_str();
         let sender = cluster.with_role("sending").name.as_str();
         let misleading = roster(&format!(
-            "{receiver}=sending,{processor},{sender}=receiving+processing"
+            "{receiver}=sending,{processor},{sender}=receiving+work-processing"
         ));
         assert_eq!(misleading.with(Stage::Receive), [sender]);
         assert_eq!(misleading.with(Stage::Process), [sender]);
@@ -399,7 +402,10 @@ mod tests {
         let [a, b, c, bare] = names();
         assert_eq!(Roster::of(std::slice::from_ref(&bare)).refusal(), None);
         assert_eq!(
-            roster(&format!("{a}=receiving,{b}=processing,{c}=sending,{bare}")).refusal(),
+            roster(&format!(
+                "{a}=receiving,{b}=work-processing,{c}=sending,{bare}"
+            ))
+            .refusal(),
             None
         );
         let refusal = roster(&format!("{a}=receiving,{b}=receiving,{c}=sending"))
@@ -407,18 +413,21 @@ mod tests {
             .expect("nobody processes");
         assert!(refusal.starts_with("REFUSED"), "{refusal}");
         assert!(
-            refusal.ends_with("no node declares processing."),
+            refusal.ends_with("no node declares work-processing."),
             "{refusal}"
         );
         let refusal = roster(&format!("{a}=receiving"))
             .refusal()
             .expect("two missing");
         assert!(
-            refusal.ends_with("declares processing or sending."),
+            refusal.ends_with("declares work-processing or sending."),
             "{refusal}"
         );
         assert_eq!(
-            roster(&format!("{a}=executing,{b}=receiving")).refusal(),
+            roster(&format!(
+                "{a}=receiving+work-processing+sending,{b}=receiving"
+            ))
+            .refusal(),
             None
         );
     }
@@ -426,7 +435,7 @@ mod tests {
     #[test]
     fn a_roster_is_written_read_back_and_a_node_has_the_last_word_on_itself() {
         let [a, b, c, bare] = names();
-        let text = format!("{a}=receiving,{b}=processing+sending,{bare}");
+        let text = format!("{a}=receiving,{b}=work-processing+sending,{bare}");
         assert_eq!(roster(&text).text(), text);
         let two = [a.clone(), b.clone()];
         assert_eq!(Roster::of(&two).text(), format!("{a},{b}"));
@@ -449,8 +458,8 @@ mod tests {
     fn every_pair_has_one_receiver_and_one_stable_target_per_stage() {
         let [in_a, in_b, process_a, process_b, out_a, out_b, bare] = names();
         let roster = roster(&format!(
-            "{in_a}=receiving,{in_b}=receiving,{process_a}=processing,\
-             {process_b}=processing,{out_a}=sending,{out_b}=sending,{bare}"
+            "{in_a}=receiving,{in_b}=receiving,{process_a}=work-processing,\
+             {process_b}=work-processing,{out_a}=sending,{out_b}=sending,{bare}"
         ));
         for index in 0..40 {
             let takers = [&in_a, &in_b, &process_a, &bare]
@@ -485,10 +494,10 @@ mod tests {
     }
 
     #[test]
-    fn an_executing_node_keeps_its_journey_and_the_rest_hand_on() {
+    fn a_node_serving_every_stage_keeps_its_journey_and_the_rest_hand_on() {
         let [e, r, p, s] = names();
         let roster = roster(&format!(
-            "{e}=executing,{r}=receiving,{p}=processing,{s}=sending"
+            "{e}=receiving+work-processing+sending,{r}=receiving,{p}=work-processing,{s}=sending"
         ));
         for contract in CONTRACTS {
             for stage in [Stage::Process, Stage::Send] {
@@ -563,10 +572,12 @@ mod tests {
     #[test]
     fn a_roster_says_how_many_nodes_and_what_each_stage_has() {
         let [r, p, s, bare] = names();
-        let path = roster(&format!("{r}=receiving,{p}=processing,{s}=sending,{bare}"));
+        let path = roster(&format!(
+            "{r}=receiving,{p}=work-processing,{s}=sending,{bare}"
+        ));
         assert_eq!(
             path.describe(),
-            "4 nodes, 1 receiving, 1 processing, 1 sending"
+            "4 nodes, 1 receiving, 1 work-processing, 1 sending"
         );
         assert_eq!(
             roster(&r).describe(),

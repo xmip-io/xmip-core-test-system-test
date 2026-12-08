@@ -57,11 +57,12 @@
 //! counted or numbered.
 //!
 //! **A node declares its roles** (ADR-0056, amendment 2026-10-01) —
-//! `receiving`, `processing+sending`, or `executing` for all
-//! three in one process — and every node runs its part of the scenarios
-//! named. Where a node's roles serve a stage, `RoundTrip` is the nodes' —
-//! each pair handed receive to process to send between the processes, or
-//! kept in an executing node's one process — and the roll does not also run
+//! `receiving`, `work-processing+sending`, or
+//! `receiving+work-processing+sending` for all three in one process — and
+//! every node runs its part of the scenarios named. Where a node's roles
+//! serve a stage, `RoundTrip` is the nodes' — each pair handed receive to
+//! process to send between the processes, or kept in the one process of a
+//! node serving every stage — and the roll does not also run
 //! it in-process; a stage no node serves is REFUSED at the start, naming the
 //! role. A node serving no stage runs the shared-directory tests whole, as
 //! before. A node's name decides none of this.

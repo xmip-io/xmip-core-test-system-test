@@ -85,7 +85,7 @@ impl Orders {
         if self.roster.is_empty() {
             return Some(
                 "REFUSED: a cluster supervises nodes and none was named; \
-                 --nodes <node>=receiving,<node>=processing,<node>=sending names them."
+                 --nodes <node>=receiving,<node>=work-processing,<node>=sending names them."
                     .to_string(),
             );
         }
@@ -185,7 +185,7 @@ mod tests {
             .refusal()
             .expect("nobody processes");
         assert!(
-            missing.ends_with("no node declares processing."),
+            missing.ends_with("no node declares work-processing."),
             "{missing}"
         );
 
@@ -206,7 +206,7 @@ mod tests {
     fn a_node_whose_name_cannot_be_an_image_is_refused_before_anything_spawns() {
         let cluster = test_cluster();
         let [receiving, _, sending] = path(&cluster);
-        let unfit = roster_text(&[(receiving, "receiving"), ("9lives", "processing")]);
+        let unfit = roster_text(&[(receiving, "receiving"), ("9lives", "work-processing")]);
         let wrong = Orders::of(Stress::Calm, roster(&unfit), 0)
             .refusal()
             .expect("no file is called 9lives here");
@@ -218,7 +218,7 @@ mod tests {
         // The tree's own words, `roll` and `cluster`, as nodes' names.
         let words = roster_text(&[
             ("roll", "receiving"),
-            ("cluster", "processing"),
+            ("cluster", "work-processing"),
             (sending, "sending"),
         ]);
         assert_eq!(

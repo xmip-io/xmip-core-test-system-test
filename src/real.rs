@@ -216,7 +216,7 @@ impl RealNode {
     pub fn set_password(&self, name: &str, value: &str) -> Result<(), String> {
         let refused = |why: &str| format!("REFUSED: the secret '{name}' on {}: {why}", self.name);
         // Named by its scope, as the node keeps its Storage by it: the bare
-        // name was refused, "no node at EX1 runs in this process"
+        // name was refused, "no node at <node> runs in this process"
         // (2026-11-21, the first real node driven).
         match self
             .remote

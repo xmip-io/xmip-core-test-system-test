@@ -408,7 +408,7 @@ mod tests {
         let roster = roster_text(&[
             (receiving, "receiving"),
             (second, "receiving"),
-            (processing, "processing"),
+            (processing, "work-processing"),
             (sending, "sending"),
         ]);
         let root = cluster_root();

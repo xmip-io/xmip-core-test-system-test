@@ -3,13 +3,13 @@
 //! ```text
 //! node --name <name> --shared <dir> --stress <level> --rounds <n> --snapshot <path>
 //!      [--interval-ms <ms>] [--beat-ms <ms>] [--capabilities online+...]
-//!      [--role receiving,processing] [--nodes <name[=role+role],...>]
+//!      [--role receiving,work-processing] [--nodes <name[=role+role],...>]
 //!      [--scenarios <scenario,...>]
 //! ```
 //!
 //! **A node declares its roles** (ADR-0056, amendment 2026-10-01). `--role`
-//! says what this node is for — `receiving`, `processing`, `sending`, or
-//! `executing`, their sum in one process, among the seven roles — in
+//! says what this node is for — `receiving`, `work-processing`, `sending`,
+//! or all three in one process, among the seven roles — in
 //! lowercase exactly (`Sending` is no role; the owner's rule of 2026-09-24),
 //! and its roles say which stages of the message path it serves; `--nodes`
 //! says the same for every node of the cluster, so this one finds the others
@@ -26,8 +26,8 @@
 //!   - **`RoundTrip`**, for each stage its roles serve, when `--nodes` covers
 //!     the whole path: that stage of the message path, handing each pair on
 //!     to a node serving the next through the inboxes under
-//!     `<shared>/handoff/` (`relay.rs`) — to itself when it is executing,
-//!     whose Message takes no process hop. A node serving no stage runs no
+//!     `<shared>/handoff/` (`relay.rs`) — to itself when it serves every
+//!     stage, whose Message takes no process hop. A node serving no stage runs no
 //!     part of it; the roll runs it whole.
 //!   - **`ExclusiveClaim`** and **`DailyBacklog`**, over a directory the whole
 //!     cluster shares — `<shared>/exclusive-claim` and

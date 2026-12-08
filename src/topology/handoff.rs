@@ -19,7 +19,7 @@ type Pair = (String, Stage, String, Stage);
 ///
 /// What is configured is the roster — who declared receive, process and send
 /// (ADR-0056) — when the run drives `RoundTrip` over the stages: a receiving
-/// node may hand to any node that declared process, and a processing node to
+/// node may hand to any node that declared process, and a work processing node to
 /// any that declared send, since the roster picks one by a hash of the pair
 /// (`Roster::target`). What is observed is the hops. A pair configured and
 /// handed over is both; configured and not yet handed over is drawn as

@@ -379,9 +379,9 @@ mod tests {
     fn round_trip_is_the_nodes_when_any_declares_a_stage_and_it_was_chosen() {
         let cluster = test_cluster();
         let [receiving, processing, sending] =
-            ["receiving", "processing", "sending"].map(|role| &cluster.with_role(role).name);
+            ["receiving", "work-processing", "sending"].map(|role| &cluster.with_role(role).name);
         let path = roster(&format!(
-            "{receiving}=receiving,{processing}=processing,{sending}=sending"
+            "{receiving}=receiving,{processing}=work-processing,{sending}=sending"
         ));
         assert_eq!(relayed(&[], &path), Ok(true));
         assert_eq!(relayed(&names(&["round-trip"]), &path), Ok(true));

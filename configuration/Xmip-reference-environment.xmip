@@ -73,11 +73,12 @@ anchors = "tls/anchors.pem"
 
 # The nodes, named as the owner names them (ADR-0056, amendment 2026-11-12),
 # as his node plan of 2026-11-22 lays them out: RX1 to RX3 receive, TX1 to
-# TX3 send, EX1 works between them, Order approval's module installed there,
-# EX2 receives, processes and sends in one node at low latency, OP1 operates
+# TX3 send, WP1 works between them, Order approval's module installed there,
+# WP2 receives, processes and sends in one node at low latency, OP1 operates
 # and monitors, DS1 and DS2 keep Xmip Storage. One node covering every role
-# works too; receiving, executing and sending nodes are split as security,
-# firewall and load need (ADR-0056, amendment 2026-11-22). What each does is
+# works too; receiving, work-processing and sending nodes are split as
+# security, firewall and load need (ADR-0056, amendments 2026-11-22 and
+# 2026-12-08). What each does is
 # its roles, never its letters. Beside its roles, which are Xmip's, a node
 # declares its Node capabilities, `capabilities`: what its environment gives
 # it, a firewall opening, software installed, a system it reaches, in words
@@ -97,14 +98,14 @@ roles = "receiving"
 roles = "receiving"
 
 # Order approval's module is installed here.
-[nodes.EX1]
-roles = "processing"
+[nodes.WP1]
+roles = "work-processing"
 capabilities = ["order-approval-module"]
 
 # Party-D's and Party-E's firewall openings reach this node, and it reaches
 # the ERP directly.
-[nodes.EX2]
-roles = "executing"
+[nodes.WP2]
+roles = "receiving, work-processing, sending"
 capabilities = ["firewall-party-d", "firewall-party-e", "erp-direct"]
 
 [nodes.TX1]
@@ -238,8 +239,8 @@ offline = true
 # 2026-11-24).
 # So the remittance advices and the inventory reports, which come in through
 # Party-E's and Party-D's firewall openings and go to the ERP directly, are
-# received and sent on in one node, the executing one; the sales orders pass
-# Order approval where its module is installed, on the processing node
+# received and sent on in one node, WP2, which serves all three stages; the
+# sales orders pass Order approval where its module is installed, on WP1
 # alone; every other document goes round the nodes serving its stage; and
 # every node of the plan takes work (ADR-0028, amendment 2026-11-24). The
 # Subscriptions filter on what a document holds, never on a node.
@@ -530,13 +531,13 @@ os = "WindowsServer2025"
 memory_gb = 1
 disk_gb = 64
 
-[environment.machines.EX1]
+[environment.machines.WP1]
 os = "WindowsServer2025"
 memory_gb = 1
 dynamic_memory = { minimum_gb = 0.5, maximum_gb = 4 }
 disk_gb = 64
 
-[environment.machines.EX2]
+[environment.machines.WP2]
 dynamic_memory = { minimum_gb = 0.5, maximum_gb = 4 }
 
 [environment.machines.TX1]

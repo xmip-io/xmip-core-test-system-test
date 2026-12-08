@@ -83,7 +83,7 @@ pub(super) fn configured(
             (*one == sends).then_some(NodeRole::Sending),
             processing
                 .contains(&one.as_str())
-                .then_some(NodeRole::Processing),
+                .then_some(NodeRole::WorkProcessing),
         ]
         .into_iter()
         .flatten()

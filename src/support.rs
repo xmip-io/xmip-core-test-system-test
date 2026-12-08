@@ -99,11 +99,11 @@ pub(crate) fn roster_text(declared: &[(&str, &str)]) -> String {
         .join(",")
 }
 
-/// The test cluster's receiving, processing and sending node, a
+/// The test cluster's receiving, work processing and sending node, a
 /// `RoundTrip`'s whole path, in that order.
 #[cfg(test)]
 pub(crate) fn path(cluster: &TestCluster) -> [&str; 3] {
-    ["receiving", "processing", "sending"].map(|role| cluster.with_role(role).name.as_str())
+    ["receiving", "work-processing", "sending"].map(|role| cluster.with_role(role).name.as_str())
 }
 
 /// The test cluster's nodes declaring `role`, in the order of their names.
@@ -117,14 +117,14 @@ pub(crate) fn declaring<'a>(cluster: &'a TestCluster, role: &str) -> Vec<&'a str
         .collect()
 }
 
-/// The roster of the test cluster's whole path: its receiving, processing
+/// The roster of the test cluster's whole path: its receiving, work processing
 /// and sending node, each declaring that.
 #[cfg(test)]
 pub(crate) fn path_roster(cluster: &TestCluster) -> String {
     let [receiving, processing, sending] = path(cluster);
     roster_text(&[
         (receiving, "receiving"),
-        (processing, "processing"),
+        (processing, "work-processing"),
         (sending, "sending"),
     ])
 }

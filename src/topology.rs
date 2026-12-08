@@ -123,7 +123,7 @@ mod tests {
         Count, Counted, Health, HealthRecord, NodeKind, Origin, Publication, Snapshot, TopologyNode,
     };
 
-    /// The test cluster's receiving, processing and two sending nodes: the
+    /// The test cluster's receiving, work processing and two sending nodes: the
     /// first sending node reports, the second has only declared.
     fn nodes() -> [String; 4] {
         let cluster = test_cluster();
@@ -193,7 +193,7 @@ mod tests {
         let mut snapshot = Snapshot::new();
         for (leaf, capability) in [
             ("<r>", "receiving"),
-            ("<p>", "processing"),
+            ("<p>", "work-processing"),
             ("<s>", "sending"),
             ("<z>", "sending"),
         ] {
@@ -237,7 +237,7 @@ mod tests {
     /// `<z>` send.
     fn roster() -> Roster {
         Roster::parse(&named(
-            "<r>=receiving,<p>=processing,<s>=sending,<z>=sending",
+            "<r>=receiving,<p>=work-processing,<s>=sending,<z>=sending",
         ))
         .expect("a roster")
     }
@@ -423,7 +423,7 @@ mod tests {
             .links
             .iter()
             .find(|link| link.to == named("node/<z>/send"))
-            .expect("the processing node to the idle one is configured and drawn");
+            .expect("the work processing node to the idle one is configured and drawn");
         assert_eq!((idle.origin, idle.volume), (Origin::Configured, 0));
         assert!(
             idle.evidence
