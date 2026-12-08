@@ -24,21 +24,36 @@ use std::time::{Duration, Instant};
 
 use runtime::directory_watch::DirectoryWatch;
 
+use super::firewall::Guard;
 use crate::carried::{Arrived, spot};
 
 /// One file a sender is to drop: its bytes, stamped by the rig
 /// (`crate::carried`), where it goes — a Receive Location's folder on this
-/// computer, or the address a Receive Location listens at on its node — and
-/// the name it goes by in a folder.
+/// computer, or the address a Receive Location listens at on its node — the
+/// name it goes by in a folder, and the node the Location is placed on and
+/// its path, which the firewall lets through or refuses
+/// (`crate::external::firewall`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Order {
     pub bytes: Vec<u8>,
     pub to: String,
     pub name: String,
+    pub node: String,
+    pub path: String,
+}
+
+/// One Send Port a receiver takes from: its name, its folder, and the node
+/// it is placed on and its path, which the firewall lets through or refuses.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Port {
+    pub name: String,
+    pub folder: PathBuf,
+    pub node: String,
+    pub path: String,
 }
 
 impl Order {
-    /// The order as one line: its three parts, tab-separated, the bytes in
+    /// The order as one line: its five parts, tab-separated, the bytes in
     /// Base64.
     ///
     /// # Errors
@@ -49,6 +64,8 @@ impl Order {
             codec::base64::encode(&self.bytes),
             self.to.clone(),
             self.name.clone(),
+            self.node.clone(),
+            self.path.clone(),
         ];
         if let Some(part) = parts.iter().find(|part| part.contains(['\t', '\n', '\r'])) {
             return Err(format!("{part} cannot be ordered on one line"));
@@ -61,11 +78,14 @@ impl Order {
     pub fn read(line: &str) -> Option<Self> {
         let mut parts = line.split('\t');
         let (bytes, to, name) = (parts.next()?, parts.next()?, parts.next()?);
+        let (node, path) = (parts.next()?, parts.next()?);
         let bytes = codec::base64::decode(bytes).ok()?;
         parts.next().is_none().then(|| Self {
             bytes,
             to: to.to_string(),
             name: name.to_string(),
+            node: node.to_string(),
+            path: path.to_string(),
         })
     }
 
@@ -203,8 +223,9 @@ pub fn instant_of(unix_nanos: i64) -> Instant {
 pub const READY: &str = "ready";
 
 /// A sender: [`READY`] said, then each [`Order`] read from `input` dropped
-/// and answered on `output`, until `input` ends; how many it dropped.
-pub fn sending(input: impl BufRead, output: &mut impl Write) -> u64 {
+/// and answered on `output`, until `input` ends; how many it dropped. Behind
+/// `guard`, an order the firewall refuses is answered failed in its words.
+pub fn sending(input: impl BufRead, output: &mut impl Write, guard: Option<&Guard<'_>>) -> u64 {
     let mut dropped = 0;
     if writeln!(output, "{READY}")
         .and_then(|()| output.flush())
@@ -216,7 +237,10 @@ pub fn sending(input: impl BufRead, output: &mut impl Write) -> u64 {
         let Some(order) = Order::read(&line) else {
             continue;
         };
-        let answer = match order.carried() {
+        let carried = guard
+            .map_or(Ok(()), |guard| guard.dropping(&order))
+            .and_then(|()| order.carried());
+        let answer = match carried {
             Ok(at) => {
                 dropped += 1;
                 Answer::Dropped(order.name, at)
@@ -236,22 +260,32 @@ pub fn sending(input: impl BufRead, output: &mut impl Write) -> u64 {
 /// A receiver: the folder of each of `ports` watched, then what each holds
 /// already taken and [`READY`] said, and each whole file that appears there
 /// moved into `into` and said as an [`Arrival`] on `output`, until `input`
-/// ends; how many it took.
+/// ends; how many it took. Behind `guard`, a port the firewall refuses is
+/// never watched, and said failed in its words once ready.
 ///
 /// # Errors
 ///
 /// Where a folder cannot be made or watched, in words.
 pub fn receiving(
     into: &Path,
-    ports: &[(String, PathBuf)],
+    ports: &[Port],
     input: impl BufRead,
     output: impl Write + Send + 'static,
+    guard: Option<&Guard<'_>>,
 ) -> Result<u64, String> {
     std::fs::create_dir_all(into).map_err(|error| format!("{}: {error}", into.display()))?;
     let output = Arc::new(Mutex::new(output));
     let taken = Arc::new(AtomicU64::new(0));
     let mut watching = Vec::new();
-    for (port, folder) in ports {
+    let mut refused = Vec::new();
+    for Port {
+        name: port, folder, ..
+    } in ports.iter().filter(|port| {
+        let taking = guard.map_or(Ok(()), |guard| guard.taking(port));
+        taking
+            .map_err(|said| refused.push(Answer::Failed(port.name.clone(), said)))
+            .is_ok()
+    }) {
         std::fs::create_dir_all(folder)
             .map_err(|error| format!("{}: {error}", folder.display()))?;
         let taking = Arc::new(Taking {
@@ -274,6 +308,11 @@ pub fn receiving(
         writeln!(said, "{READY}")
             .and_then(|()| said.flush())
             .map_err(|error| format!("could not say it is ready: {error}"))?;
+        for answer in &refused {
+            writeln!(said, "{}", answer.line())
+                .and_then(|()| said.flush())
+                .map_err(|error| format!("could not say what was refused: {error}"))?;
+        }
     }
     for _ in input.lines().map_while(Result::ok) {}
     drop(watching);
@@ -321,6 +360,8 @@ mod tests {
             bytes: b"UNB+UNOC:3+A+B+261111:0905+R0001'\n".to_vec(),
             to: "drop/sales".to_string(),
             name: "orders-1-7.edi".to_string(),
+            node: "RX1".to_string(),
+            path: "sales".to_string(),
         };
         assert_eq!(Order::read(&order.line().expect("a line")), Some(order));
         for answer in [
@@ -345,9 +386,14 @@ mod tests {
         assert_eq!(Answer::read("arrived\ta\tb\t1"), None);
         let tabbed = Order {
             name: "a\tb".to_string(),
-            ..Order::read("VU5C\tf\tn").expect("an order")
+            ..Order::read("VU5C\tf\tn\tRX1\tp").expect("an order")
         };
         assert!(tabbed.line().is_err(), "no part carries a tab");
+        assert_eq!(
+            Order::read("VU5C\tf\tn"),
+            None,
+            "an order names its node and path"
+        );
     }
 
     /// A sender drops what it is handed whole, a receiver takes it where it
@@ -363,11 +409,14 @@ mod tests {
             bytes: b"UNA:+.? 'UNB+UNOC:3".to_vec(),
             to: dropping.display().to_string(),
             name: "orders-0.edi".to_string(),
+            node: "RX1".to_string(),
+            path: "drop".to_string(),
         };
         let mut answered = Vec::new();
         let dropped = sending(
             format!("{}\n", order.line().expect("a line")).as_bytes(),
             &mut answered,
+            None,
         );
         assert_eq!(dropped, 1);
         let answered = String::from_utf8(answered).expect("text");
@@ -385,11 +434,16 @@ mod tests {
 
         let said = Arc::new(Mutex::new(Vec::new()));
         let (ending, ended) = std::sync::mpsc::channel::<()>();
-        let ports = vec![("Sales orders to ERP".to_string(), out.clone())];
+        let ports = vec![Port {
+            name: "Sales orders to ERP".to_string(),
+            folder: out.clone(),
+            node: "TX1".to_string(),
+            path: "sales-orders-to-erp".to_string(),
+        }];
         let (into_too, said_too) = (into.clone(), Arc::clone(&said));
         let receiver = std::thread::spawn(move || {
             let input = std::io::BufReader::new(Stopping(ended));
-            receiving(&into_too, &ports, input, Shared(said_too)).expect("receiving")
+            receiving(&into_too, &ports, input, Shared(said_too), None).expect("receiving")
         });
         let said_now = || String::from_utf8(said.lock().expect("said").clone()).expect("text");
         let deadline = Instant::now() + Duration::from_secs(5);

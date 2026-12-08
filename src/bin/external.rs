@@ -22,22 +22,26 @@ use std::time::{Duration, Instant};
 
 use xaudit::program_audit::ProgramAudit;
 use xmip_core_test_system_test::external::command::{Does, Program};
+use xmip_core_test_system_test::external::firewall::Guard;
 use xmip_core_test_system_test::external::program;
 use xmip_core_test_system_test::external::serving;
 use xmip_core_test_system_test::{cluster_name, cluster_root, image, process_audit};
 
 const USAGE: &str = "\
-usage: xmip-system-test-external --name TX1 --sender
-       xmip-system-test-external --name RX1 --receiver --into <folder>
-                                [--port <Send Port> <folder>]...
+usage: xmip-system-test-external --name EXTTX1 --sender [--firewall]
+       xmip-system-test-external --name EXTRX1 --receiver --into <folder>
+                                [--port <Send Port> <folder> <node> <path>]...
+                                [--firewall]
        xmip-system-test-external --name TX1 --serve --configuration <folder>
        xmip-system-test-external --name TX1 --install --configuration <folder>
        xmip-system-test-external --configuration <folder> --listening
 
 One far end outside the cluster, started by the roll for each the
 Reference Environment names in [environment.far_ends]. A sender reads, a line each,
-a document, where it goes and a name, tab-separated, drops it there and
-answers `dropped` or `failed`. A receiver moves each whole file a Send Port
+a document, where it goes, a name, and the node and path it crosses to,
+tab-separated, drops it there and answers `dropped` or `failed`. With
+--firewall, as local processes, the Reference Environment's firewall stands
+before it: what no opening lets through is refused and audited. A receiver moves each whole file a Send Port
 delivers into its folder and says `arrived`, the Send Port, the file and
 when. Each ends when its input does. On a machine of its own, --serve
 serves the roll's sessions over Xmip's mutual TLS on port 7423, its
@@ -107,6 +111,14 @@ fn main() -> ExitCode {
     );
     let ready = millis(began.elapsed());
 
+    let guard = match started.firewall.then(|| Guard::new(&started.name, &audit)) {
+        Some(Err(problem)) => {
+            process_audit::fail(&audit, "firewall", &format!("external: {problem}"));
+            return ExitCode::FAILURE;
+        }
+        Some(Ok(guard)) => Some(guard),
+        None => None,
+    };
     let input = std::io::stdin().lock();
     let carried = match &started.does {
         Does::Serves { folder } => return served(&audit, &started.name, folder),
@@ -125,9 +137,9 @@ fn main() -> ExitCode {
             };
         }
         Does::Listens => return ExitCode::SUCCESS,
-        Does::Sends => program::sending(input, &mut std::io::stdout().lock()),
+        Does::Sends => program::sending(input, &mut std::io::stdout().lock(), guard.as_ref()),
         Does::Receives { into, ports } => {
-            match program::receiving(into, ports, input, std::io::stdout()) {
+            match program::receiving(into, ports, input, std::io::stdout(), guard.as_ref()) {
                 Ok(taken) => taken,
                 Err(problem) => {
                     let problem = format!("external {}: {problem}", started.name);

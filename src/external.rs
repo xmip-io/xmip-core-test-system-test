@@ -9,13 +9,19 @@
 //! through its input; on a virtual machine of its own as the service it
 //! serves as there ([`serving`]), told over Xmip's mutual TLS ([`remote`]).
 //!
-//! **Who reaches what.** Each round, each Receive Location's document goes
-//! through the sender whose turn it is, one further every round
-//! ([`sender`]), so every sender reaches every node that receives. Each
-//! Send Port delivers to one receiver, round robin in the order the Send
-//! Ports are placed (`configure::placed::far_ends::far_end_of`, the rule
-//! the nodes on machines are bound by), so each receiver is reached by the
-//! nodes that send.
+//! **Who reaches what.** The Reference Environment's firewall says it
+//! (`configure::firewall`; ADR-0028, amendment 2026-12-08): each Receive
+//! Location's document goes through the sender its opening names, and each
+//! Send Port delivers to the receiver its opening names, the rule the nodes
+//! on machines are bound by too (`configure::placed::far_ends::bound`). As
+//! local processes each far end is started behind the firewall
+//! ([`firewall`]), and in the first round the roll tries every pair the
+//! firewall refuses, each far end refusing and auditing it ([`crossing`]).
+//! A run whose nodes are not the ones the firewall opens for — `-Nodes`
+//! naming its own — has none between: each Location's document goes through
+//! the next sender in turn, and each Send Port delivers to the receiver of
+//! its turn (`configure::placed::far_ends::far_end_of`), as before
+//! 2026-12-08.
 //!
 //! **What the roll does with them** ([`Externals`]): it hands a sender each
 //! file to drop and waits until the sender says it did; each receiver tells
@@ -25,6 +31,8 @@
 //! the roll with it, and audits what it carried ([`program`]).
 
 pub mod command;
+pub mod crossing;
+pub mod firewall;
 pub mod program;
 pub mod remote;
 mod running;
@@ -35,8 +43,9 @@ use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use configure::placed::Placed;
+use configure::firewall::{Direction, Firewall, Place};
 use configure::placed::far_ends::far_end_of;
+use configure::placed::{Placed, Placement};
 
 use crate::carried::{Arrived, Binding, Spot};
 use crate::reference_environment::CLUSTER;
@@ -111,38 +120,51 @@ pub fn named(text: &str) -> Result<Named, String> {
     Ok(named)
 }
 
-/// Which of `senders` drops into the Receive Location placed `location`-th
-/// in round `round`: one further each round, so over as many rounds as
-/// there are senders each has dropped into every Location.
-#[must_use]
-pub fn sender(location: usize, round: u64, senders: usize) -> usize {
-    let Some(count) = u64::try_from(senders).ok().filter(|count| *count > 0) else {
-        return 0;
-    };
-    let turn = usize::try_from(round % count).unwrap_or_default();
-    (location + turn) % senders
-}
-
 /// The far ends of a run, started.
 pub struct Externals {
     senders: Vec<Running>,
     receivers: Vec<Running>,
     /// Each Send Port, by name, and the receiver it delivers to.
     delivered_to: Vec<(String, String)>,
+    /// The firewall between them and the nodes; none where the run's nodes
+    /// are not the ones it opens for.
+    firewall: Option<Firewall>,
+    /// Each pair the firewall refuses outbound that a receiver was given
+    /// to try: the node, the receiver and the Send Port.
+    tried_out: Vec<(String, String, String)>,
+    /// With no firewall, the sender whose turn is next.
+    turn: usize,
+}
+
+/// Whether `placement` crosses an opening of `firewall`: a Receive Location
+/// from a sender, a Send Port to a receiver. A Work Process crosses none.
+fn crosses(firewall: &Firewall, placement: &Placement) -> bool {
+    let place = Place::Path(placement.folded());
+    match placement.placed {
+        Placed::Receive => firewall
+            .far_end_at(&placement.node, Direction::Inbound, &place)
+            .is_some(),
+        Placed::Send => firewall
+            .far_end_at(&placement.node, Direction::Outbound, &place)
+            .is_some(),
+        Placed::Process => true,
+    }
 }
 
 impl Externals {
     /// The far ends the Reference Environment names, each started as
-    /// `program` for the run of `cluster` over `bindings`: every sender, and
-    /// every receiver watching the Send Ports' folders it is given, taking
-    /// into a folder of its own beneath `area` and telling `arrived`. With them,
-    /// each Send Port's binding as Carried judges it: at its receiver's
-    /// folder.
+    /// `program` for the run of `cluster` over `bindings` behind its
+    /// firewall: every sender, and every receiver watching the folders of
+    /// the Send Ports its openings name, taking into a folder of its own
+    /// beneath `area` and telling `arrived`, and given one Send Port of each
+    /// sending node the firewall refuses it, to try. With them, each Send
+    /// Port's binding as Carried judges it: at its receiver's folder.
     ///
     /// # Errors
     ///
-    /// REFUSED, in words, where the file does not read, a folder cannot be
-    /// made, or a far end does not start; those already started are ended.
+    /// REFUSED, in words, where the file or its firewall does not read, a
+    /// folder cannot be made, or a far end does not start; those already
+    /// started are ended.
     pub fn start(
         program: &Path,
         (cluster, area): (&str, &Path),
@@ -150,13 +172,24 @@ impl Externals {
         arrived: &Arrived,
     ) -> Result<(Self, Vec<Binding>), String> {
         let named = named(CLUSTER)?;
+        let firewall = crate::reference_environment::firewall()?;
+        let behind = bindings
+            .iter()
+            .all(|one| crosses(&firewall, &one.placement));
         let mut started = Self {
             senders: Vec::new(),
             receivers: Vec::new(),
             delivered_to: Vec::new(),
+            firewall: behind.then_some(firewall),
+            tried_out: Vec::new(),
+            turn: 0,
         };
+        let guarded = || behind.then(|| "--firewall".to_string());
         for name in &named.senders {
-            let sending = ["--sender".to_string()];
+            let sending: Vec<String> = ["--sender".to_string()]
+                .into_iter()
+                .chain(guarded())
+                .collect();
             let running = Running::start(program, (cluster, name, area), &sending, None)?;
             started.senders.push(running);
         }
@@ -165,7 +198,7 @@ impl Externals {
             .filter(|one| one.placement.placed == Placed::Send)
             .collect();
         let mut judged = Vec::new();
-        for (at, name) in named.receivers.iter().enumerate() {
+        for (turn, name) in named.receivers.iter().enumerate() {
             let into = area.join("external").join(name);
             std::fs::create_dir_all(&into)
                 .map_err(|error| format!("REFUSED: {}: {error}", into.display()))?;
@@ -174,22 +207,41 @@ impl Externals {
                 "--into".to_string(),
                 into.display().to_string(),
             ];
-            for (place, port) in ports.iter().enumerate() {
+            arguments.extend(guarded());
+            for (at, port) in ports.iter().enumerate() {
                 let Spot::Folder(folder) = &port.spot else {
                     continue;
                 };
-                if far_end_of(place, named.receivers.len()) != at {
+                let placement = &port.placement;
+                let place = Place::Path(placement.folded());
+                let opened = started.firewall.as_ref().map_or_else(
+                    || far_end_of(at, named.receivers.len()) == turn,
+                    |firewall| {
+                        firewall.far_end_at(&placement.node, Direction::Outbound, &place)
+                            == Some(name.as_str())
+                    },
+                );
+                let tried = !opened && started.tries_out(placement, name);
+                if !opened && !tried {
                     continue;
                 }
-                let port_name = port.placement.name.clone();
                 arguments.extend([
                     "--port".to_string(),
-                    port_name.clone(),
+                    placement.name.clone(),
                     folder.display().to_string(),
+                    placement.node.clone(),
+                    placement.folded(),
                 ]);
-                started.delivered_to.push((port_name, name.clone()));
+                if tried {
+                    let pair = (placement.node.clone(), name.clone(), placement.name.clone());
+                    started.tried_out.push(pair);
+                    continue;
+                }
+                started
+                    .delivered_to
+                    .push((placement.name.clone(), name.clone()));
                 judged.push(Binding {
-                    placement: port.placement.clone(),
+                    placement: placement.clone(),
                     spot: Spot::Folder(into.clone()),
                 });
             }
@@ -200,53 +252,91 @@ impl Externals {
         Ok((started, judged))
     }
 
-    /// `bytes` dropped as `name` where the Receive Location takes them,
-    /// `to` — its folder, or the address it listens at on its node — by the
-    /// sender whose turn it is for the Location placed `location`-th in
-    /// round `round`, waited for until it says so: that sender's name, and
-    /// the instant it dropped them.
+    /// `bytes` dropped as `name` where the Receive Location `placement`
+    /// takes them, `to` — its folder, or the address it listens at on its
+    /// node — by the sender its opening names, or with no firewall the
+    /// sender whose turn is next, waited for until it says so: that
+    /// sender's name, and the instant it dropped them.
     ///
     /// # Errors
     ///
-    /// What went wrong, in words: the sender said it failed, said nothing in
-    /// time, or has ended.
+    /// What went wrong, in words: no opening names a sender for it, or the
+    /// sender said it failed, said nothing in time, or has ended.
     pub fn dropped(
         &mut self,
-        (location, round): (usize, u64),
+        placement: &Placement,
         bytes: &[u8],
         (to, name): (&str, &str),
     ) -> Result<(&str, Instant), String> {
-        let turn = sender(location, round, self.senders.len());
-        let sender = self.senders.get_mut(turn).ok_or("no sender is running")?;
+        let turn = match &self.firewall {
+            Some(firewall) => {
+                let place = Place::Path(placement.folded());
+                let opened = firewall.far_end_at(&placement.node, Direction::Inbound, &place);
+                opened
+                    .and_then(|named| self.senders.iter().position(|one| one.name == named))
+                    .ok_or_else(|| {
+                        format!(
+                            "no opening of the firewall lets a sender reach {} on {}",
+                            placement.name, placement.node
+                        )
+                    })?
+            }
+            None => {
+                let turn = far_end_of(self.turn, self.senders.len());
+                self.turn += 1;
+                turn
+            }
+        };
         let order = Order {
             bytes: bytes.to_vec(),
             to: to.to_string(),
             name: name.to_string(),
+            node: placement.node.clone(),
+            path: placement.folded(),
+        };
+        let answer = self.answered(turn, &order)?;
+        let sender = &self.senders[turn];
+        match answer {
+            Answer::Dropped(_, at) => {
+                sender.carried.fetch_add(1, Ordering::Relaxed);
+                Ok((&sender.name, program::instant_of(at)))
+            }
+            Answer::Failed(_, problem) => {
+                Err(format!("{} could not drop it: {problem}", sender.name))
+            }
         }
-        .line()?;
+    }
+
+    /// `order` handed to the sender at `turn`, and its answer waited for.
+    ///
+    /// # Errors
+    ///
+    /// The sender said nothing of it in time, or has ended, in words.
+    fn answered(&mut self, turn: usize, order: &Order) -> Result<Answer, String> {
+        let sender = self.senders.get_mut(turn).ok_or("no sender is running")?;
+        let line = order.line()?;
         let input = sender
             .input
             .as_mut()
             .ok_or_else(|| format!("{} has ended", sender.name))?;
-        writeln!(input, "{order}")
+        writeln!(input, "{line}")
             .and_then(|()| input.flush())
-            .map_err(|error| format!("{} was not told of {name}: {error}", sender.name))?;
+            .map_err(|error| format!("{} was not told of {}: {error}", sender.name, order.name))?;
         let deadline = Instant::now() + ANSWER;
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
-            let line = sender
-                .said
-                .recv_timeout(left)
-                .map_err(|_| format!("{} said nothing of {name} within {ANSWER:?}", sender.name))?;
-            match Answer::read(&line) {
-                Some(Answer::Dropped(of, at)) if of == name => {
-                    sender.carried.fetch_add(1, Ordering::Relaxed);
-                    return Ok((&sender.name, program::instant_of(at)));
-                }
-                Some(Answer::Failed(of, problem)) if of == name => {
-                    return Err(format!("{} could not drop it: {problem}", sender.name));
-                }
-                _ => {}
+            let said = sender.said.recv_timeout(left).map_err(|_| {
+                format!(
+                    "{} said nothing of {} within {ANSWER:?}",
+                    sender.name, order.name
+                )
+            })?;
+            let Some(answer) = Answer::read(&said) else {
+                continue;
+            };
+            let (Answer::Dropped(of, _) | Answer::Failed(of, _)) = &answer;
+            if *of == order.name {
+                return Ok(answer);
             }
         }
     }
@@ -302,51 +392,4 @@ impl Drop for Externals {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The far ends are the Reference Environment's, in its
-    /// `[environment.far_ends]`: no file of their own.
-    #[test]
-    fn the_cluster_file_names_three_senders_and_three_receivers() {
-        let named = named(CLUSTER).expect("the cluster file's far ends");
-        assert_eq!((named.senders.len(), named.receivers.len()), (3, 3));
-    }
-
-    #[test]
-    fn a_file_naming_none_twice_or_what_no_process_can_be_called_is_refused() {
-        let file = |senders: &str, receivers: &str| {
-            format!("[environment.far_ends]\nsenders = [{senders}]\nreceivers = [{receivers}]\n")
-        };
-        let refused = named(&file("", "\"a\"")).expect_err("no sender");
-        assert!(
-            refused.contains("cluster.xmip's [environment.far_ends] names no senders"),
-            "{refused}"
-        );
-        let twice = named(&file("\"a\"", "\"a\"")).expect_err("twice");
-        assert!(twice.contains("names a twice"), "{twice}");
-        let shapeless = named(&file("\"a b\"", "\"c\"")).expect_err("shape");
-        assert!(
-            shapeless.contains("letters, digits and hyphens"),
-            "{shapeless}"
-        );
-        let none = named("[nodes]\n").expect_err("a file naming no far end");
-        assert!(none.contains("names no senders"), "{none}");
-    }
-
-    /// Every sender reaches every Receive Location, one further each round,
-    /// and each Location is dropped into by one sender a round.
-    #[test]
-    fn over_as_many_rounds_as_senders_each_sender_drops_into_every_location() {
-        for (locations, senders) in [(8, 3), (2, 3), (4, 4), (1, 1)] {
-            for location in 0..locations {
-                let mut reached: Vec<usize> = (0..senders)
-                    .map(|round| sender(location, u64::try_from(round).expect("small"), senders))
-                    .collect();
-                reached.sort_unstable();
-                assert_eq!(reached, (0..senders).collect::<Vec<_>>(), "{location}");
-            }
-        }
-        assert_eq!(sender(3, 7, 0), 0, "no sender is no turn");
-    }
-}
+mod tests;

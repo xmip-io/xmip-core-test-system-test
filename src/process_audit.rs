@@ -75,6 +75,19 @@ pub fn fail(audit: &ProgramAudit, action: &str, problem: &str) {
     kept(audit.failed(action, problem));
 }
 
+/// Record that `action` was refused, as `said` says, with what was refused
+/// in `properties`: a warning, never a failure of the program, which went
+/// on (a firewall's drop, ADR-0028, amendment 2026-12-08).
+pub fn refused(audit: &ProgramAudit, action: &str, said: &str, properties: &[(&str, &str)]) {
+    kept(audit.record(
+        action,
+        ExecutionPhase::Failure,
+        Severity::Warning,
+        Some(said),
+        owned(properties),
+    ));
+}
+
 /// A record neither the sink nor the operating system's log kept is said on
 /// stderr, the last place left.
 fn kept<T>(outcome: Result<T, xaudit::AuditError>) {

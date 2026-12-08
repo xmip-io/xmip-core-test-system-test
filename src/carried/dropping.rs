@@ -1,16 +1,19 @@
 //! A document dropped into a Receive Location: stamped (`stamp.rs`), handed
-//! to the sender whose turn it is where far ends carry the files — into a
+//! to the sender the firewall's opening names where far ends carry the files — into a
 //! folder on this computer, or pushed to a Location listening on its node —
 //! or dropped by the rig itself, then recorded with the Send Port its route
 //! names and said as a recent item. Split from `carried.rs` on 2026-11-22.
+//! And, in a run's first round, every pair the firewall refuses tried, each
+//! judged as a health record of its own (ADR-0028, amendment 2026-12-08).
 
 use std::time::Instant;
 
-use observe::{Item, ItemKind};
+use observe::{Health, HealthRecord, Item, ItemKind, Snapshot};
 
 use super::spot::{self, located, placed_name};
 use super::{Carried, Dropped, Spot, stamp};
 use crate::documents::Document;
+use crate::external::crossing::Trial;
 
 impl Carried {
     /// `document` dropped into the Location at `location`, recorded with
@@ -34,13 +37,13 @@ impl Carried {
         let written = match (&binding.spot, self.far.as_mut()) {
             (Spot::Folder(folder), Some(far)) => far
                 .dropped(
-                    (location, self.rounds),
+                    &binding.placement,
                     &bytes,
                     (&folder.display().to_string(), &name),
                 )
                 .map(|(sender, at)| by = Some((sender.to_string(), at))),
             (Spot::Listening(address), Some(far)) => far
-                .dropped((location, self.rounds), &bytes, (address, &name))
+                .dropped(&binding.placement, &bytes, (address, &name))
                 .map(|(sender, at)| by = Some((sender.to_string(), at))),
             (Spot::Listening(address), None) => Err(format!(
                 "{address} listens for the far ends' push, and none is running"
@@ -78,5 +81,43 @@ impl Carried {
             },
         );
         Ok(())
+    }
+}
+
+impl Carried {
+    /// Every pair the firewall refuses tried once, inbound by a sender and
+    /// outbound by a receiver, each judged under `<root>/firewall/<from>/<to>`:
+    /// Fine where refused, as the firewall declares, and Done where let
+    /// through or never answered.
+    pub(super) fn refusals(&mut self, root: &str, snapshot: &mut Snapshot, now: i64) {
+        let Some(far) = self.far.as_mut() else {
+            return;
+        };
+        let bindings: Vec<&super::Binding> = self.drops.iter().map(|one| &one.binding).collect();
+        let mut trials: Vec<Trial> = far
+            .refused_inbound(&bindings)
+            .into_iter()
+            .map(|(sender, binding)| far.tried(&sender, binding))
+            .collect();
+        trials.extend(far.refused_outbound());
+        for trial in trials {
+            let (health, evidence) = match &trial.refused {
+                Ok(words) => (
+                    Health::Fine,
+                    format!(
+                        "{} tried {} on {}, refused as the firewall declares: {words}",
+                        trial.from, trial.location, trial.to
+                    ),
+                ),
+                Err(problem) => (Health::Done, problem.clone()),
+            };
+            snapshot.record_health(HealthRecord {
+                scope: format!("{root}/firewall/{}/{}", trial.from, trial.to),
+                health,
+                severity: if health == Health::Fine { 0 } else { 60 },
+                evidence,
+                observed_unix_nanos: now,
+            });
+        }
     }
 }

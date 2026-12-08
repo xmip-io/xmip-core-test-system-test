@@ -1,0 +1,195 @@
+# The firewall between the Reference Environment and its far ends (ADR-0028,
+# amendment 2026-12-08). It stands in for the network's own, so it is not
+# Xmip's configuration: the cluster's file names it in [environment], which
+# no node is given, and keeps it here, beside itself (the owner, 2026-12-08:
+# "Keep it in a TOML file").
+#
+# The owner, 2026-12-08: "The External TXn's should send in to the Internal
+# RXn's. Should be the same on the TX side of Xmip. Just keep 1-2 so you can
+# see that not every RX is accepted on any node. The inverted goes for the
+# TX side." So:
+#
+#   EXTTX1 (Party-A, Party-B)          -> RX1, RX2
+#   EXTTX2 (Party-C)                   -> RX2, RX3
+#   EXTTX3 (Party-D, Party-E, the ERP) -> RX3, WP2
+#   TX1, TX2 -> EXTRX1 (Party-A)
+#   TX2, TX3 -> EXTRX2 (Party-B, Party-E)
+#   TX3, WP2 -> EXTRX3 (Party-D, the ERP)
+#
+# Each opening is the Node capability its node declares under
+# [nodes.<name>] capabilities, and each Receive Location and Send Port that
+# crosses it requires that capability, so placement puts it only on the
+# nodes the firewall opens for it; placement reads the capabilities, never
+# this file, and the two agree (configure::firewall, Firewall::agrees). Each
+# opening names its far end and its node, which way it lets them through as
+# the node meets it, and what crosses: the protocol the machines speak, HTTP
+# into a Receive Location listening on its node and SFTP out to a far end,
+# and the path, the Location's name folded, which is its path over HTTP and
+# its user over SFTP on machines; as local processes a folder of that name
+# stands in for both.
+#
+# Run as local processes, the far ends enforce it: one reaching a node no
+# opening lets it reach is refused and audited, as a firewall would drop it,
+# and the System Tests try every pair it refuses. Run on machines,
+# Deploy-XmipEnvironment writes the same openings as the machines' firewall
+# rules. The Firewall Report tries every crossing against it ("And now you
+# have an illusory firewall, for the firewall report", the owner,
+# 2026-12-08).
+
+# Into the cluster.
+
+[[openings]]
+capability = "firewall-party-a"
+direction = "inbound"
+from = "EXTTX1"
+to = "RX1"
+protocol = "http"
+path = "sales-orders-from-party-a"
+
+[[openings]]
+capability = "firewall-party-b"
+direction = "inbound"
+from = "EXTTX1"
+to = "RX2"
+protocol = "http"
+path = "purchase-order-responses-from-party-b"
+
+[[openings]]
+capability = "firewall-party-c"
+direction = "inbound"
+from = "EXTTX2"
+to = "RX2"
+protocol = "http"
+path = "sales-orders-from-party-c"
+
+[[openings]]
+capability = "firewall-party-c"
+direction = "inbound"
+from = "EXTTX2"
+to = "RX3"
+protocol = "http"
+path = "goods-receipts-from-party-c"
+
+[[openings]]
+capability = "firewall-party-d"
+direction = "inbound"
+from = "EXTTX3"
+to = "WP2"
+protocol = "http"
+path = "inventory-reports-from-party-d"
+
+[[openings]]
+capability = "firewall-erp"
+direction = "inbound"
+from = "EXTTX3"
+to = "RX3"
+protocol = "http"
+path = "order-to-cash-documents-from-erp"
+
+[[openings]]
+capability = "firewall-party-e"
+direction = "inbound"
+from = "EXTTX3"
+to = "WP2"
+protocol = "http"
+path = "remittance-advices-from-party-e"
+
+[[openings]]
+capability = "firewall-erp"
+direction = "inbound"
+from = "EXTTX3"
+to = "WP2"
+protocol = "http"
+path = "procure-to-pay-documents-from-erp"
+
+# Out of the cluster.
+
+[[openings]]
+capability = "firewall-party-a"
+direction = "outbound"
+from = "TX1"
+to = "EXTRX1"
+protocol = "sftp"
+path = "order-responses-to-party-a"
+
+[[openings]]
+capability = "firewall-party-a"
+direction = "outbound"
+from = "TX2"
+to = "EXTRX1"
+protocol = "sftp"
+path = "dispatch-advices-to-party-a"
+
+[[openings]]
+capability = "firewall-party-a"
+direction = "outbound"
+from = "TX1"
+to = "EXTRX1"
+protocol = "sftp"
+path = "invoices-to-party-a"
+
+[[openings]]
+capability = "firewall-party-b"
+direction = "outbound"
+from = "TX2"
+to = "EXTRX2"
+protocol = "sftp"
+path = "purchase-orders-to-party-b"
+
+# Payments go to the bank over the internet, from the sending node online.
+[[openings]]
+capability = "firewall-party-e"
+direction = "outbound"
+from = "TX3"
+to = "EXTRX2"
+protocol = "sftp"
+path = "payments-to-party-e"
+
+[[openings]]
+capability = "firewall-erp"
+direction = "outbound"
+from = "TX3"
+to = "EXTRX3"
+protocol = "sftp"
+path = "purchase-order-responses-to-erp"
+
+[[openings]]
+capability = "firewall-erp"
+direction = "outbound"
+from = "WP2"
+to = "EXTRX3"
+protocol = "sftp"
+path = "sales-orders-to-erp"
+
+[[openings]]
+capability = "firewall-erp"
+direction = "outbound"
+from = "WP2"
+to = "EXTRX3"
+protocol = "sftp"
+path = "goods-receipts-to-erp"
+
+[[openings]]
+capability = "firewall-party-d"
+direction = "outbound"
+from = "WP2"
+to = "EXTRX3"
+protocol = "sftp"
+path = "item-master-to-party-d"
+
+# WP2 reaches the ERP directly: its own opening, erp-direct.
+[[openings]]
+capability = "erp-direct"
+direction = "outbound"
+from = "WP2"
+to = "EXTRX3"
+protocol = "sftp"
+path = "remittance-advices-to-erp"
+
+[[openings]]
+capability = "erp-direct"
+direction = "outbound"
+from = "WP2"
+to = "EXTRX3"
+protocol = "sftp"
+path = "inventory-reports-to-erp"

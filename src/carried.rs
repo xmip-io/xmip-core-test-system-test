@@ -134,9 +134,10 @@ impl Carried {
     }
 
     /// Drive `bindings` through the far ends `far` started over them
-    /// (`Externals::start`): each document dropped by the sender whose turn
-    /// it is, and each Send Port judged where its receiver takes what it
-    /// delivers, `judged`, told of by that receiver in `arrived`.
+    /// (`Externals::start`): each document dropped by the sender its
+    /// Location's opening names, and each Send Port judged where its
+    /// receiver takes what it delivers, `judged`, told of by that receiver
+    /// in `arrived`.
     ///
     /// # Errors
     ///
@@ -260,6 +261,9 @@ impl Carried {
             {
                 failed.push((location, problem));
             }
+        }
+        if self.rounds == 0 {
+            self.refusals(root, snapshot, now);
         }
         self.rounds += 1;
         self.judge(root, now);

@@ -24,7 +24,8 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use configure::placed::far_ends::{self, far_end_of};
+use configure::firewall::{Direction, Place};
+use configure::placed::far_ends;
 use configure::placed::{self, Placed};
 
 use super::serving::{CONTROL_PORT, RECEIVER, SENDER, SERVE, User};
@@ -114,10 +115,14 @@ impl Externals {
                 .client()
                 .map_err(|error| format!("REFUSED: the tester's certificate: {error}"))?,
         );
+        let firewall = crate::reference_environment::firewall()?;
         let mut started = Self {
             senders: Vec::new(),
             receivers: Vec::new(),
             delivered_to: Vec::new(),
+            firewall: Some(firewall.clone()),
+            tried_out: Vec::new(),
+            turn: 0,
         };
         for name in &named.senders {
             let at = (name.as_str(), machines);
@@ -126,8 +131,8 @@ impl Externals {
                 .push(reached(at, &config, &[SENDER.to_string()], None)?);
         }
         let mut users: Vec<Vec<String>> = vec![Vec::new(); named.receivers.len()];
-        let (mut bindings, mut send) = (Vec::new(), 0);
-        for (placement, binding) in far_ends::bound(&placements, &hosts, true) {
+        let mut bindings = Vec::new();
+        for (placement, binding) in far_ends::bound(&placements, &hosts, true, Some(&firewall)) {
             let node = real
                 .iter()
                 .find(|node| node.name == placement.node)
@@ -143,8 +148,18 @@ impl Externals {
                     Spot::Listening(binding.address.replace("0.0.0.0", &host.to_string()))
                 }
                 Placed::Send => {
-                    let at = far_end_of(send, named.receivers.len());
-                    send += 1;
+                    let place = Place::Path(placement.folded());
+                    let opened = firewall.far_end_at(&placement.node, Direction::Outbound, &place);
+                    let at = named
+                        .receivers
+                        .iter()
+                        .position(|one| Some(one.as_str()) == opened)
+                        .ok_or_else(|| {
+                            format!(
+                                "REFUSED: no opening of the firewall lets {} on {} reach a receiver",
+                                placement.name, placement.node
+                            )
+                        })?;
                     let password = login::minted();
                     node.set_password(&placed::far_end_secret(&placement), &password)?;
                     let user = User {
@@ -313,6 +328,8 @@ mod tests {
             bytes: b"UNB+UNOC:3+A+B+261122:1900+X'".to_vec(),
             to: dropping.display().to_string(),
             name: "orders-0.edi".to_string(),
+            node: "RX1".to_string(),
+            path: "drop".to_string(),
         };
         let input = sender.input.as_mut().expect("its connection");
         writeln!(input, "{}", order.line().expect("a line")).expect("told");
