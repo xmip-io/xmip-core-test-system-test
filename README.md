@@ -167,11 +167,14 @@ name the file declares, as an environment does; on virtual
 machines `Deploy-XmipEnvironment` gives each machine its node's slice of the
 same file (`deploy/dsc`).
 
-The System Tests, `Core.System`, which test the internals, and the Systems
-Tests, `Core.Systems`, which test how nodes interact (the owner,
-2026-11-25), each run as local processes, on virtual machines or in
-containers, as `Start-XmipTest -Process` (what runs where no switch is
-given), `-VirtualMachine` or `-Container` chooses (ADR-0015 and ADR-0028,
+The Reference Environment runs in full as one suite,
+`Core.ReferenceEnvironment` (ADR-0028, amendment 2026-12-08): the System
+Tests, which test the internals, and the Systems Tests, which test how
+nodes interact (the owner, 2026-11-25), are its one roll, through every
+node, Receive Location, Send Port and transport the file declares. It runs
+as local processes, on virtual machines or in containers, as
+`Start-XmipTest -Process` (what runs where no switch is given),
+`-VirtualMachine` or `-Container` chooses (ADR-0015 and ADR-0028,
 amendments 2026-11-25). As local
 processes every node is **simulated** — a process this run spawned — or
 started here. On virtual machines every node is **real** (`src/real.rs`;
@@ -795,24 +798,29 @@ what each one does are the estate's [README](../../../README.md) (*Beginner*,
 parameter; this document does not repeat them, but walks a first roll
 (*A first roll, watched*, below). A suite is named
 `<Provider>.<Name>` (ADR-0011, ADR-0059), and a bare name is Xmip's own
-because `core` is the reserved provider. This crate runs two of them
-(ADR-0028, amendment 2026-11-23): `Core.System`, the System Tests — the
-default, and `System` names the same suite — and `Core.Systems`, the
-Systems Tests, started by its name alone; each as local processes on this
-computer, `-Process`, on the virtual machines `Deploy-XmipEnvironment`
-deployed, `-VirtualMachine`, or in containers, `-Container` (ADR-0028,
-amendment 2026-11-25). `-Suite` takes wildcards as `-Test` does: `-Suite *` is every
-suite this estate knows but those started by name. A
-provider's suite joins by a declaration in `test/suite`, never by an edit to
+because `core` is the reserved provider. This crate runs
+`Core.ReferenceEnvironment`, the Reference Environment run in full
+(ADR-0028, amendment 2026-12-08) — the default, and `ReferenceEnvironment`
+names the same suite — as local processes on this computer, `-Process`, on
+the virtual machines `Deploy-XmipEnvironment` deployed, `-VirtualMachine`,
+or in containers, `-Container` (ADR-0028, amendment 2026-11-25). Every
+provider has two more by convention, `<Provider>.Core`, its Pester suite,
+and `<Provider>.Internal`, its modules' own tests (ADR-0059, amendment
+2026-12-08); Xmip's are `Core.Core` and `Core.Internal`. `-Suite` takes
+wildcards as `-Test` does: `-Suite *` is every suite this estate knows but
+the `<Provider>.Internal` ones, each started by its name alone. A provider's
+other suites join by a declaration in `test/suite`, never by an edit to
 Xmip.
 
-The System Tests' tests, by the name a person asks for and the scope segment the
+The roll's tests, by the name a person asks for and the scope segment the
 roll publishes under: RoundTrip is `round-trip`, LowLatency is `low-latency`,
 HeavyLoad is `heavy-load`, Retention is `retention`, Filing is `filing`,
-ExclusiveClaim is `exclusive-claim`, DailyBacklog is `daily-backlog`. `-Test`
-tab-completes them, and the estate's Pester files when the suite is
-`Core.Estate`. Omit `-Test` and the whole suite runs, and `-Test *` says the
-same; `-Test Round*` is RoundTrip. Wildcards, not regular expressions
+ExclusiveClaim is `exclusive-claim`, DailyBacklog is `daily-backlog`; beside
+them, the checks over the roll, Coverage, Web, Desktop and Extension (*The
+checks over the roll*, below). `-Test` tab-completes them, and the estate's
+Pester files when the suite is `Core.Core`. Omit `-Test` and the whole
+suite runs, every test and every check, and `-Test *` says the same;
+`-Test Round*` is RoundTrip. Wildcards, not regular expressions
 (ADR-0059), and a pattern that matches nothing is refused before the roll
 starts.
 
@@ -871,7 +879,8 @@ send. Its name is the short name the Reference Environment declares,
 `[service] short_name`, written `<cluster>` here.
 
 ```powershell
-Start-XmipTest -Suite Core.System -Test RoundTrip -Nodes RX1, PX1, TX1 `
+Start-XmipTest -Suite Core.ReferenceEnvironment -Test RoundTrip `
+    -Nodes RX1, PX1, TX1 `
     -NodeRole @{ RX1 = 'receiving'; PX1 = 'processing'; TX1 = 'sending' } `
     -NodeCapability @{ RX1 = 'online' }
 Get-XmipTestStatus
@@ -922,7 +931,7 @@ and whether it answered, of each standby whether its primary says it
 follows it now, and at DS1 which it is, the primary or a standby:
 
 ```powershell
-Start-XmipTest -Suite Core.System
+Start-XmipTest -Suite Core.ReferenceEnvironment
 Get-XmipTestResult -Test Carried
 Get-XmipHealth -Scope xmip:///<cluster>/node/RX1/storage
 ```
@@ -938,47 +947,50 @@ Stop-XmipOperationWeb
 Where anything is left, one line stops every Xmip process, whatever started
 it: `Get-Process -Name xmip-* | Stop-Process -Force`.
 
-## The demo readiness check, 2026-11-10
+## The checks over the roll
 
-The owner's demo is on 2026-12-18 and runs from `main`. `Core.Demo` proves
-a tree is demo-ready (ADR-0028, amendment
-2026-11-10). It is a suite of Xmip's own, started, observed and stopped as
-the System Tests are:
+The owner's demo is on 2026-12-18 and runs from `main`, and what it shows
+is what `Core.ReferenceEnvironment` proves (ADR-0028, amendments
+2026-11-10 and 2026-12-08). Beside the roll's tests the suite has four
+checks, tests of it as RoundTrip is, made over the roll the same
+`Start-XmipTest` started; omitted, `-Test` runs every one:
 
 ```powershell
-Start-XmipTest -Suite Core.Demo -Stress Realistic -Tester alice@example.org
-Get-XmipTestStatus                        # the part it is on, then OK or FAILED
-Get-XmipTestResult -Suite Core.Demo       # every part, in words, with the reason
-Stop-XmipTest -Suite Core.Demo            # what it started, then the run
+Start-XmipTest -Tester alice@example.org       # the roll, every test and check
+Get-XmipTestStatus                             # the roll, and the check it is on
+Get-XmipTestResult -Suite Core.ReferenceEnvironment  # every check, in words
+Stop-XmipTest -Suite Core.ReferenceEnvironment       # the roll, and what the checks started
 ```
 
-It runs detached in a `pwsh` of its own, its record `demo-<start time>.toml`
-and its log beside it under `.local-work/demo`, and its parts in order:
+The roll is started first, then the checks, detached in a `pwsh` of their
+own, their record `check-<start time>.toml` and its log beside it under
+`.local-work/check`, in order:
 
-| Part | What it does | OK when |
+| Check | What it does | OK when |
 | --- | --- | --- |
-| roll | rolls the Reference Environment from this tree at `-Stress` as `Start-XmipTest -Suite Core.System` does | the build ended, `<cluster>-snapshot.xmip` is published within ten minutes of the roll's spawn, and then every node the run record declares runs |
-| web | `Start-XmipOperationWeb` over that snapshot with `-Tester` | its address answers https with a certificate that reaches the System Tests' authority's anchor, within a minute |
-| desktop | `Start-XmipOperationWeb -Desktop` over that snapshot, as an operator starts it: it builds the Desktop operations app, writes the `gui.toml` deployed beside its executable, never the source, naming the snapshot and, over a roll, `Directory = "tester"`, and starts it | the deployed `gui.toml` names the tester directory, and the app stays up for a minute and declares it reads that snapshot: its process declaration's location, by the one rule both hosts declare by (ADR-0028, amendments 2026-11-21 and 2026-12-05) |
-| extension | `Build-XmipService -Extension VsCode`; `xmip-lsp` built by cargo in the extension's crate, in the estate's one workspace; and the runtime library the server loads, built from this tree by `Build-XmipRuntimeLibrary -Fresh` | the extension package (VSIX) exists, and the server, told that library, answers `initialize` over standard input and output with its capabilities, then validates the Reference Environment through that library |
-| stop | ends its own roll, the web host and the desktop app, each only while it is still what the run started, and gives the deployed `gui.toml` back as the build deploys it | every one is stopped; one that is not is FAILED and the rest are still stopped |
+| Coverage | follows the roll this `Start-XmipTest` started, its build waited for as load, and reads what its snapshot publishes | the snapshot is published within the bound a fresh roll has for its first round, every node the Reference Environment declares runs, and every Receive Location and Send Port it declares carries documents within two minutes; one left unexercised is FAILED by name |
+| Web | `Start-XmipOperationWeb` over that snapshot with `-Tester` | its address answers https with a certificate that reaches the System Tests' authority's anchor, within a minute |
+| Desktop | `Start-XmipOperationWeb -Desktop` over that snapshot, as an operator starts it: it builds the Desktop operations app, writes the `gui.toml` deployed beside its executable, never the source, naming the snapshot and, over a roll, `Directory = "tester"`, and starts it | the deployed `gui.toml` names the tester directory, and the app stays up for a minute and declares it reads that snapshot: its process declaration's location, by the one rule both hosts declare by (ADR-0028, amendments 2026-11-21 and 2026-12-05) |
+| Extension | `Build-XmipService -Extension VsCode`; `xmip-lsp` built by cargo in the extension's crate, in the estate's one workspace; and the runtime library the server loads, built from this tree by `Build-XmipRuntimeLibrary -Fresh` | the extension package (VSIX) exists, and the server, told that library, answers `initialize` over standard input and output with its capabilities, then validates the Reference Environment through that library |
+| Stop | ends the web host and the desktop app, each only while it is still what the run started, and gives the deployed `gui.toml` back as the build deploys it; never the roll, which rolls until `Stop-XmipTest`, `-Rounds` or `-Duration` ends it | every one is stopped; one that is not is FAILED and the rest are still stopped |
 
-`web` and `desktop` are SKIPPED where the roll did not pass, with the roll's
-reason; `extension` is tried whatever the roll did. The run is OK only where
-every part is OK, and a run that breaks off is FAILED. `-Stress` omitted is
-`Realistic`, the stress the demo runs at. At most one of `-Process`,
-`-VirtualMachine` and `-Container` says where its roll runs, as for the
-System Tests. Refused before anything starts: any other switch,
-a run of the check still running, and a cluster that already rolls or
-builds — the check proves the roll it builds itself and never follows one;
-stop that roll first.
+Web and Desktop are SKIPPED, saying so, where the roll published no
+snapshot; naming either in `-Test` brings Coverage, and `-Test Extension`
+alone rolls nothing. The run is OK where no check FAILED, and a run that
+breaks off is FAILED. `-Tester` is the Web check's and is refused where no
+Web check runs; a second run of the checks while one runs is refused too.
+A run whose `pwsh` was killed before its Stop ran is listed FAILED, and
+`Stop-XmipTest -Id <its pid>`, or the next start of the checks, stops what
+its record says it started. Not covered: the runtime's native library the
+web host and the desktop app load. The Extension check builds that library
+after both have started; they load the one `XMIP_RUNTIME_LIBRARY`, their
+configuration or their own folder names.
 
-It is started by its name alone: `-Suite *` and `-Suite Core.*` never select
-it, since it builds and opens the desktop app and holds the web host's
-address. A run whose `pwsh` was killed before its stop part ran is listed
-FAILED, and `Stop-XmipTest -Id <its pid>` — or the next start of the check —
-stops what its record says it started. Not covered: the runtime's native
-library the web host and the desktop app load. The check builds that
-library for the extension part alone, after both have started; they load
-the one `XMIP_RUNTIME_LIBRARY`, their configuration or their own folder
-names.
+**Two computers.** The Desktop and the Extension are built and started at
+Idle priority on Windows, so a run on the Windows computer leaves it to
+what else runs there; on Linux and macOS the Desktop is SKIPPED, saying so,
+since the app is built for Windows alone. `Core.Core` and `Core.Internal`
+run on the Linux or macOS test computer beside it by `-ComputerName`. The
+roll runs where it is started, as processes or on the machines or
+containers it is given; checks on the Windows computer following a roll
+on the test computer are open problem 444.
