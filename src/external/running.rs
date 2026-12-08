@@ -40,10 +40,9 @@ impl Running {
         arguments: &[String],
         arrived: Option<&Arrived>,
     ) -> Result<Self, String> {
-        // What it says it is where Windows lists it: which far end, which way
-        // it carries, and of which cluster (ADR-0053, amendment 2026-12-06).
-        let said = node::executable::far_end(name, cluster, arrived.is_none());
-        let image = crate::image::of(program, (cluster, &format!("external-{name}")), &said)
+        // Named for which far end of which cluster it is (ADR-0053, amendment
+        // 2026-09-20); which way it carries, it declares.
+        let image = crate::image::of(program, (cluster, &format!("external-{name}")))
             .map_err(|error| format!("REFUSED: the far end {name}'s image: {error}"))?;
         let mut command = Command::new(&image);
         command

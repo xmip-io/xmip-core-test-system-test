@@ -206,8 +206,9 @@ pub(crate) fn exited(child: &mut Child, within: Duration) -> bool {
 
 /// The image the node `name` of `cluster` runs `service` as:
 /// `xmip-system-test-<cluster>-node-<name>`, the name ADR-0053 clause 4 gives
-/// every System Tests node, saying on Windows that it is a test node, which
-/// one and of which cluster. From 2026-10-22, when the run first started
+/// every System Tests node, linked to `service`, so it says what
+/// `xmip-service` says; that a test started it, which node it is and of
+/// which cluster, it declares. From 2026-10-22, when the run first started
 /// nodes of the assembled service (ADR-0028, amendment 2026-10-22), until
 /// 2026-12-06 they ran as `xmip-service` itself, eleven rows of one name
 /// (ADR-0053, amendment 2026-12-06).
@@ -216,9 +217,7 @@ pub(crate) fn exited(child: &mut Child, within: Duration) -> bool {
 ///
 /// The image could not be laid down, in words.
 fn imaged(service: &Path, (cluster, name): (&str, &str)) -> Result<PathBuf, String> {
-    let said = node::executable::node(name, cluster, node::Purpose::Test);
-    crate::image::of_node(service, (cluster, name), &said)
-        .map_err(|error| format!("its image: {error}"))
+    crate::image::of_node(service, (cluster, name)).map_err(|error| format!("its image: {error}"))
 }
 
 /// `service` started over `configuration` in a console of its own, its

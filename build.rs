@@ -2,8 +2,9 @@
 //! it on Windows in one resource file: the Xmip icon with its purpose's
 //! badge, which the estate's `Sync-XmipEstate -Brand` makes and copies to
 //! `src/icon`, and its version resource, its description `xmip-core-node`'s
-//! `executable`. An image copied for one instance is given the words and
-//! the icon that name it (`src/image.rs`; ADR-0053, amendment 2026-12-06).
+//! `executable` (ADR-0053, amendment 2026-12-06). An image laid for one
+//! instance is a hard link to one of the four, so it says the same
+//! (`src/image.rs`; ADR-0053, amendment 2026-12-08).
 
 fn main() {
     if let Err(problem) = node::executable::linked(
