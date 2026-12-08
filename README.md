@@ -168,7 +168,7 @@ machines `Deploy-XmipEnvironment` gives each machine its node's slice of the
 same file (`deploy/dsc`).
 
 The Reference Environment runs in full as one suite,
-`Core.ReferenceEnvironment` (ADR-0028, amendment 2026-12-08): the System
+`Xmip.ReferenceEnvironment` (ADR-0028, amendment 2026-12-08): the System
 Tests, which test the internals, and the Systems Tests, which test how
 nodes interact (the owner, 2026-11-25), are its one roll, through every
 node, Receive Location, Send Port and transport the file declares. It runs
@@ -797,20 +797,18 @@ what each one does are the estate's [README](../../../README.md) (*Beginner*,
 *Operator* and *The estate module*), and `Get-Help Start-XmipTest -Full` documents every
 parameter; this document does not repeat them, but walks a first roll
 (*A first roll, watched*, below). A suite is named
-`<Provider>.<Name>` (ADR-0011, ADR-0059), and a bare name is Xmip's own
-because `core` is the reserved provider. This crate runs
-`Core.ReferenceEnvironment`, the Reference Environment run in full
-(ADR-0028, amendment 2026-12-08) — the default, and `ReferenceEnvironment`
-names the same suite — as local processes on this computer, `-Process`, on
-the virtual machines `Deploy-XmipEnvironment` deployed, `-VirtualMachine`,
-or in containers, `-Container` (ADR-0028, amendment 2026-11-25). Every
-provider has two more by convention, `<Provider>.Core`, its Pester suite,
-and `<Provider>.Internal`, its modules' own tests (ADR-0059, amendment
-2026-12-08); Xmip's are `Core.Core` and `Core.Internal`. `-Suite` takes
-wildcards as `-Test` does: `-Suite *` is every suite this estate knows but
-the `<Provider>.Internal` ones, each started by its name alone. A provider's
-other suites join by a declaration in `test/suite`, never by an edit to
-Xmip.
+`<Provider>.<Name>` (ADR-0011, ADR-0059), in full: a bare name is refused,
+saying the full name, and `Xmip` is the provider reserved for Xmip. This
+crate runs `Xmip.ReferenceEnvironment`, the Reference Environment run in
+full (ADR-0028, amendment 2026-12-08), the default, as local processes on
+this computer, `-Process`, on the virtual machines `Deploy-XmipEnvironment` deployed, `-VirtualMachine`,
+or in containers, `-Container` (ADR-0028, amendment 2026-11-25). Xmip's
+other two are `Xmip.Core`, its Pester suite, and `Xmip.Internal`, the
+modules' own tests, an installation's one Core and one Internal suite
+(ADR-0059, amendment 2026-12-08). `-Suite` takes wildcards as `-Test` does:
+`-Suite *` is every suite this estate knows but `Xmip.Internal`, started by
+its name alone. A third party's own suite, `<Provider>.Xmip.<Purpose>`,
+joins by a signed declaration in `test/suite`, never by an edit to Xmip.
 
 The roll's tests, by the name a person asks for and the scope segment the
 roll publishes under: RoundTrip is `round-trip`, LowLatency is `low-latency`,
@@ -818,7 +816,7 @@ HeavyLoad is `heavy-load`, Retention is `retention`, Filing is `filing`,
 ExclusiveClaim is `exclusive-claim`, DailyBacklog is `daily-backlog`; beside
 them, the checks over the roll, Coverage, Web, Desktop and Extension (*The
 checks over the roll*, below). `-Test` tab-completes them, and the estate's
-Pester files when the suite is `Core.Core`. Omit `-Test` and the whole
+Pester files when the suite is `Xmip.Core`. Omit `-Test` and the whole
 suite runs, every test and every check, and `-Test *` says the same;
 `-Test Round*` is RoundTrip. Wildcards, not regular expressions
 (ADR-0059), and a pattern that matches nothing is refused before the roll
@@ -879,7 +877,7 @@ send. Its name is the short name the Reference Environment declares,
 `[service] short_name`, written `<cluster>` here.
 
 ```powershell
-Start-XmipTest -Suite Core.ReferenceEnvironment -Test RoundTrip `
+Start-XmipTest -Suite Xmip.ReferenceEnvironment -Test RoundTrip `
     -Nodes RX1, PX1, TX1 `
     -NodeRole @{ RX1 = 'receiving'; PX1 = 'processing'; TX1 = 'sending' } `
     -NodeCapability @{ RX1 = 'online' }
@@ -931,7 +929,7 @@ and whether it answered, of each standby whether its primary says it
 follows it now, and at DS1 which it is, the primary or a standby:
 
 ```powershell
-Start-XmipTest -Suite Core.ReferenceEnvironment
+Start-XmipTest -Suite Xmip.ReferenceEnvironment
 Get-XmipTestResult -Test Carried
 Get-XmipHealth -Scope xmip:///<cluster>/node/RX1/storage
 ```
@@ -950,7 +948,7 @@ it: `Get-Process -Name xmip-* | Stop-Process -Force`.
 ## The checks over the roll
 
 The owner's demo is on 2026-12-18 and runs from `main`, and what it shows
-is what `Core.ReferenceEnvironment` proves (ADR-0028, amendments
+is what `Xmip.ReferenceEnvironment` proves (ADR-0028, amendments
 2026-11-10 and 2026-12-08). Beside the roll's tests the suite has four
 checks, tests of it as RoundTrip is, made over the roll the same
 `Start-XmipTest` started; omitted, `-Test` runs every one:
@@ -958,8 +956,8 @@ checks, tests of it as RoundTrip is, made over the roll the same
 ```powershell
 Start-XmipTest -Tester alice@example.org       # the roll, every test and check
 Get-XmipTestStatus                             # the roll, and the check it is on
-Get-XmipTestResult -Suite Core.ReferenceEnvironment  # every check, in words
-Stop-XmipTest -Suite Core.ReferenceEnvironment       # the roll, and what the checks started
+Get-XmipTestResult -Suite Xmip.ReferenceEnvironment  # every check, in words
+Stop-XmipTest -Suite Xmip.ReferenceEnvironment       # the roll, and what the checks started
 ```
 
 The roll is started first, then the checks, detached in a `pwsh` of their
@@ -989,7 +987,7 @@ configuration or their own folder names.
 **Two computers.** The Desktop and the Extension are built and started at
 Idle priority on Windows, so a run on the Windows computer leaves it to
 what else runs there; on Linux and macOS the Desktop is SKIPPED, saying so,
-since the app is built for Windows alone. `Core.Core` and `Core.Internal`
+since the app is built for Windows alone. `Xmip.Core` and `Xmip.Internal`
 run on the Linux or macOS test computer beside it by `-ComputerName`. The
 roll runs where it is started, as processes or on the machines or
 containers it is given; checks on the Windows computer following a roll
