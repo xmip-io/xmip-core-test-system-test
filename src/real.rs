@@ -267,7 +267,7 @@ fn answering_at(name: &str, address: &str, folder: Option<&Path>) -> Result<Remo
     let folder = folder.ok_or_else(|| {
         format!(
             "REFUSED: {name}, at {address}: the run holds no operator certificate to ask it \
-             whether it is an Xmip node; Start-XmipTest -VirtualMachine names the one \
+             whether it is a Xmip node; Start-XmipTest -VirtualMachine names the one \
              Deploy-XmipEnvironment made, and -Container the one it made"
         )
     })?;
