@@ -109,9 +109,11 @@ impl Ledger {
     }
 
     /// Close a round: the pairs that waited keep their standing on the board,
-    /// and the cumulative throughput is published beneath each stage's own
-    /// scope, per transport, `<node>/<stage>/<transport>`, which a stage's
-    /// figure sums (`Snapshot::measure`) — Streams in at Receive, Journeys through Process,
+    /// and the cumulative throughput is published beneath the kind each
+    /// stage configures, per transport, `<node>/ReceiveLocation/<transport>`,
+    /// `<node>/Subscription/…`, `<node>/SendPort/…` (`Stage::configured`;
+    /// ADR-0027, amendment 2026-12-09), which a stage's figure sums
+    /// (`Snapshot::measure`) — Streams in at Receive, Journeys through Process,
     /// Messages out at Send with the Bytes that moved, and the rounds that
     /// Failed at each. These are what the operator's stage cards count and
     /// what the prompt's letters read. Until 2026-09-26 all five were counted
@@ -139,7 +141,7 @@ impl Ledger {
         // faults; F was never published and T has nothing behind it yet.
         for ((stage, transport), moved) in &self.stages {
             let stage = *stage;
-            let scope = format!("{}/{}/{transport}", self.node, stage.name());
+            let scope = format!("{}/{}/{transport}", self.node, stage.configured().word());
             let mut counts = vec![
                 (Counted::at(stage), moved.delivered),
                 (Counted::Failed, moved.failed),

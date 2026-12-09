@@ -5,6 +5,7 @@
 use std::path::PathBuf;
 
 use configure::placed::{Placed, Placement};
+use node::artifact::{ArtifactKind, relative};
 use observe::{Health, HealthRecord, NodeKind, TopologyNode};
 
 use super::*;
@@ -22,6 +23,7 @@ fn bound(placed: Placed, name: &str, node: &str, folder: PathBuf) -> Binding {
             application: "Order to cash".to_string(),
             name: name.to_string(),
             node: node.to_string(),
+            port: None,
         },
         spot: Spot::Folder(folder),
     }
@@ -37,8 +39,11 @@ fn published(
     let (root, receiving, sending) = (root.to_string(), receiving.to_string(), sending.to_string());
     move |snapshot: &mut Snapshot, _| {
         for (node, leaf) in [
-            (&receiving, format!("receive/{LOCATION}")),
-            (&sending, format!("send/{PORT}")),
+            (
+                &receiving,
+                relative(ArtifactKind::ReceiveLocation, LOCATION),
+            ),
+            (&sending, relative(ArtifactKind::SendPort, PORT)),
         ] {
             snapshot.record_health(HealthRecord {
                 scope: format!("{root}/node/{node}/{leaf}"),
@@ -53,7 +58,10 @@ fn published(
             parent: format!("node/{receiving}/receive"),
             label: LOCATION.to_string(),
             kind: NodeKind::Endpoint,
-            scope: format!("{root}/node/{receiving}/receive/{LOCATION}"),
+            scope: format!(
+                "{root}/node/{receiving}/{}",
+                relative(ArtifactKind::ReceiveLocation, LOCATION)
+            ),
             state: Health::Fine,
             origin: observe::Origin::Both,
             load: 0.0,

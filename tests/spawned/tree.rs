@@ -2,10 +2,11 @@
 //! spawned as processes during tests*.
 
 use configure::fixture::test_cluster;
+use node::Stage;
 use xmip_core_test_system_test::cluster::{Orders, Spawned};
 use xmip_core_test_system_test::{Roster, Stress};
 
-use crate::{alone, cluster_binary, path, path_roster, scratch};
+use crate::{alone, cluster_binary, path, path_roster, published, scratch};
 
 /// The test spawns a cluster, the cluster spawns its nodes, each publishes,
 /// and the roll's half reads one file.
@@ -30,18 +31,16 @@ fn a_spawned_cluster_publishes_its_nodes_and_stops_them_with_itself() {
     .expect("the cluster process starts");
 
     let root = test.scope();
-    let mut published = false;
+    let mut sent = false;
     for _ in 0..40 {
         let snapshot = cluster.tick();
-        published = !snapshot
-            .health(&format!("{root}/node/{sending}/send"))
-            .is_empty();
-        if published {
+        sent = published(&snapshot, &format!("{root}/node/{sending}"), Stage::Send);
+        if sent {
             break;
         }
     }
     assert!(
-        published,
+        sent,
         "{sending} published its send stage through the cluster"
     );
 

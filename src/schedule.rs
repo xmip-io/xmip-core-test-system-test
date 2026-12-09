@@ -389,7 +389,7 @@ mod tests {
             "harsh faults surface"
         );
         let file: Vec<_> = snapshot
-            .health(&scope("receive/file"))
+            .health(&scope("ReceiveLocation/file"))
             .into_iter()
             .filter(|r| r.health != Health::Fine)
             .collect();
@@ -399,7 +399,7 @@ mod tests {
         );
         // A datagram cannot carry sixteen bits plus one; that round is red
         // with the transport's reason, not a hang and not a blank.
-        let udp = snapshot.health(&scope("receive/udp/bytes"));
+        let udp = snapshot.health(&scope("ReceiveLocation/udp/bytes"));
         assert!(
             udp.iter()
                 .any(|r| r.health != Health::Fine && !r.evidence.is_empty()),
@@ -445,7 +445,8 @@ mod tests {
         // every stage of every file pair is green. Receive now carries the
         // transport verdict plus three identity steps per contract; Send carries
         // the transport verdict plus the identity presentation.
-        for (stage, per_contract) in [("receive", 4), ("process", 1), ("send", 2)] {
+        for (stage, per_contract) in [("ReceiveLocation", 4), ("Subscription", 1), ("SendPort", 2)]
+        {
             let records = snapshot.health(&scope(&format!("{stage}/file")));
             assert_eq!(
                 records.len(),
@@ -507,7 +508,7 @@ mod tests {
             "faults should surface — a Done leaf rolls up to Holding (ADR-0041)"
         );
         assert_eq!(
-            snapshot.worst(&scope("receive/file")),
+            snapshot.worst(&scope("ReceiveLocation/file")),
             Some(Health::Fine),
             "file is left alone"
         );
@@ -552,14 +553,14 @@ mod tests {
             snapshot
                 .measure(&cluster_root(), Counted::Streams)
                 .map(|c| c.value),
-            Some(delivered("receive")),
+            Some(delivered("ReceiveLocation")),
             "one Stream in per pair delivered at Receive"
         );
         assert_eq!(
             snapshot
                 .measure(&cluster_root(), Counted::Journeys)
                 .map(|c| c.value),
-            Some(delivered("process")),
+            Some(delivered("Subscription")),
             "one Journey per pair delivered at Process"
         );
 
@@ -567,15 +568,21 @@ mod tests {
         // its own stage and not the cluster's sum (2026-09-26: the Receive
         // card counted the daily backlog's drained Streams as received).
         let at = |stage: &str, counted| snapshot.measure(&scope(stage), counted).map(|c| c.value);
-        assert_eq!(at("receive", Counted::Streams), Some(delivered("receive")));
-        assert_eq!(at("process", Counted::Journeys), Some(delivered("process")));
         assert_eq!(
-            at("process", Counted::Streams),
+            at("ReceiveLocation", Counted::Streams),
+            Some(delivered("ReceiveLocation"))
+        );
+        assert_eq!(
+            at("Subscription", Counted::Journeys),
+            Some(delivered("Subscription"))
+        );
+        assert_eq!(
+            at("Subscription", Counted::Streams),
             None,
             "Process counts no Streams"
         );
         assert!(
-            at("send", Counted::Bytes).is_some(),
+            at("SendPort", Counted::Bytes).is_some(),
             "the bytes that moved, at Send"
         );
     }

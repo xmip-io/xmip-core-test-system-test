@@ -28,7 +28,7 @@ use std::time::Duration;
 use authorize_party::PartyPolicy;
 
 use authenticate::mechanism;
-use node::{Capability, Scope, Stage};
+use node::{Capability, Stage};
 use observe::{Health, Snapshot};
 use party::{Identity, Party, PartyKind};
 use runtime::parties::Parties;
@@ -150,14 +150,18 @@ impl Eventing {
     }
 
     /// An Event for `stage` when its failing pairs changed since the round
-    /// before.
+    /// before: its pairs read beneath each kind on it (`Stage::begins`;
+    /// ADR-0027, amendment 2026-12-09), raised at the node, its type saying
+    /// the stage.
     fn raise(&mut self, hub: &Hub, snapshot: &Snapshot, stage: Stage) {
-        let at = format!("{}/{}", self.node, stage.name());
-        let records = snapshot.health(&at);
+        let records: Vec<_> = stage
+            .begins(&self.node)
+            .iter()
+            .flat_map(|at| snapshot.health(at))
+            .collect();
         let failing = records
             .iter()
             .filter(|record| record.health == Health::Done)
-            .filter(|record| Scope::new(&record.scope).stage() == Some(stage))
             .count();
         let before = self.failing.insert(stage, failing).unwrap_or(0);
         if records.is_empty() || failing == before {
@@ -169,7 +173,7 @@ impl Eventing {
             Outcome::Success
         };
         let _ = hub.publish(
-            Event::completed(stage, outcome, at)
+            Event::completed(stage, outcome, self.node.clone())
                 .saying("pairs", records.len().to_string())
                 .saying("failing", failing.to_string()),
         );
@@ -210,7 +214,10 @@ mod tests {
             Eventing::start(node, &Capability::of(&[node::NodeRole::Receiving]), &audit);
 
         let mut first = Snapshot::new();
-        first.record_health(record(&format!("{node}/receive/tcp/json"), Health::Done));
+        first.record_health(record(
+            &format!("{node}/ReceiveLocation/tcp/json"),
+            Health::Done,
+        ));
         eventing.round(&mut first);
         let mine: Vec<_> = first.event_subscriptions().cloned().collect();
         assert_eq!(mine.len(), 2, "every Event, and the failures");
@@ -232,8 +239,14 @@ mod tests {
         let hub = Hub::process();
         hub.act(failures.id, Act::Pause, "alice").expect("paused");
         let mut second = Snapshot::new();
-        second.record_health(record(&format!("{node}/receive/tcp/json"), Health::Done));
-        second.record_health(record(&format!("{node}/receive/tcp/xml"), Health::Done));
+        second.record_health(record(
+            &format!("{node}/ReceiveLocation/tcp/json"),
+            Health::Done,
+        ));
+        second.record_health(record(
+            &format!("{node}/ReceiveLocation/tcp/xml"),
+            Health::Done,
+        ));
         eventing.round(&mut second);
         let held = second
             .event_subscriptions()

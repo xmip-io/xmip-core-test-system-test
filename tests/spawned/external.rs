@@ -34,6 +34,7 @@ fn each_far_end_is_a_process_a_sender_drops_in_turn_and_a_receiver_takes_and_tel
             application: "Order to cash".to_string(),
             name: name.to_string(),
             node: cluster.node(0).name.clone(),
+            port: None,
         },
         spot: Spot::Folder(folder.to_path_buf()),
     };
@@ -191,6 +192,7 @@ fn a_far_end_that_ends_unready_is_refused_naming_its_last_words() {
             application: "Order to cash".to_string(),
             name: "Sales orders to ERP".to_string(),
             node: cluster.node(0).name.clone(),
+            port: None,
         },
         spot: Spot::Folder(blocker.join("out")),
     }];

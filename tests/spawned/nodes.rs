@@ -6,12 +6,15 @@ use std::time::{Duration, Instant};
 
 use configure::fixture::test_cluster;
 use file::temporary::Folder;
+use node::Stage;
 use observe::{Health, now_unix_nanos};
 use xmip_core_test_system_test::cluster::Orders;
 use xmip_core_test_system_test::heartbeat::{self, Beat};
 use xmip_core_test_system_test::{Cluster, Roster, Stress, cluster_root};
 
-use crate::{alone, merge_into, node_binary, path, path_roster, scratch, snapshot_record};
+use crate::{
+    alone, merge_into, node_binary, path, path_roster, published, scratch, snapshot_record,
+};
 
 /// The test cluster's name, which every node a test spawns is told.
 fn named() -> String {
@@ -163,29 +166,31 @@ fn declared_nodes_run_the_named_test_and_hand_each_pair_along_the_path() {
     let mut snapshot = cluster.tick().clone();
     for _ in 0..40 {
         snapshot = merge_into(snapshot, cluster.tick());
-        if !snapshot
-            .health(&format!("{root}/node/{sending}/send"))
-            .is_empty()
-        {
+        if published(&snapshot, &format!("{root}/node/{sending}"), Stage::Send) {
             break;
         }
     }
     for (name, stage) in [
-        (receiving, "receive"),
-        (processing, "process"),
-        (sending, "send"),
+        (receiving, Stage::Receive),
+        (processing, Stage::Process),
+        (sending, Stage::Send),
     ] {
-        let leaves = snapshot.health(&format!("{root}/node/{name}/{stage}"));
-        assert!(!leaves.is_empty(), "{name} published its {stage} stage");
-        for other in [
-            "receive",
-            "process",
-            "send",
-            "exclusive-claim",
-            "daily-backlog",
-        ] {
-            let foreign = snapshot.health(&format!("{root}/node/{name}/{other}"));
-            assert!(other == stage || foreign.is_empty(), "{name} ran {other}");
+        let at = format!("{root}/node/{name}");
+        assert!(
+            published(&snapshot, &at, stage),
+            "{name} published its {} stage",
+            stage.name()
+        );
+        for other in Stage::ALL.into_iter().filter(|other| *other != stage) {
+            assert!(
+                !published(&snapshot, &at, other),
+                "{name} ran {}",
+                other.name()
+            );
+        }
+        for other in ["exclusive-claim", "daily-backlog"] {
+            let foreign = snapshot.health(&format!("{at}/{other}"));
+            assert!(foreign.is_empty(), "{name} ran {other}");
         }
     }
     let links: Vec<(String, String)> = cluster

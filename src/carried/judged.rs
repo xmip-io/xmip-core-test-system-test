@@ -189,7 +189,7 @@ mod tests {
         let cluster = crate::support::test_cluster();
         let node = &cluster.node(0).name;
         crate::support::scope(&format!(
-            "node/{node}/receive/Sales orders from Party-A/delivery"
+            "node/{node}/ReceiveLocation/Sales%20orders%20from%20Party-A/delivery"
         ))
     }
 
