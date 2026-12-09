@@ -126,15 +126,11 @@ fn main() -> ExitCode {
     // in words which cluster it is (amendment 2026-12-06).
     audit.locate(&root);
     let said = ::node::executable::SYSTEM_TEST_CLUSTER.instance(&arguments.name, None);
-    let _declared = ::node::Declaration::new(called, &root, ::node::Purpose::Test)
+    let declaration = ::node::Declaration::new(called, &root, ::node::Purpose::Test)
         .map_err(Error::told)
-        .map(|declaration| declaration.described(said.description))
-        .and_then(|declaration| process_audit::declared(&declaration))
-        .inspect_err(|error| {
-            let problem = format!("cluster {root}: could not declare itself: {error}");
-            process_audit::fail(&audit, "declare", &problem);
-        })
-        .ok();
+        .map(|declaration| declaration.described(said.description));
+    let _declared =
+        process_audit::declared_or_failed(&audit, format_args!("cluster {root}"), declaration);
 
     let orders = Orders::of(arguments.stress, arguments.nodes, 0)
         .driving(&arguments.scenarios)

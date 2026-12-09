@@ -163,13 +163,11 @@ fn main() -> ExitCode {
     // What this process says of itself while it runs (ADR-0053), and what it
     // was started with, so Get-XmipTestNode reads the declaration and never
     // parses this command line again.
-    let _declared = declaration(called, &node, &arguments)
-        .and_then(|declaration| process_audit::declared(&declaration))
-        .inspect_err(|error| {
-            let problem = format!("node {}: could not declare itself: {error}", arguments.name);
-            process_audit::fail(&audit, "declare", &problem);
-        })
-        .ok();
+    let _declared = process_audit::declared_or_failed(
+        &audit,
+        format_args!("node {}", arguments.name),
+        declaration(called, &node, &arguments),
+    );
     say_started(&audit, &node, &arguments);
 
     let shared = &arguments.shared;

@@ -70,6 +70,10 @@ fn merge_into(mut into: Snapshot, from: &Snapshot) -> Snapshot {
 }
 
 /// The record at exactly `scope`.
+#[expect(
+    clippy::panic,
+    reason = "a scope the test expects that the snapshot does not record fails the test"
+)]
 fn snapshot_record(snapshot: &Snapshot, scope: &str) -> HealthRecord {
     snapshot
         .health(scope)

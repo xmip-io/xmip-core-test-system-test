@@ -92,19 +92,15 @@ fn main() -> ExitCode {
         Does::Receives { .. } => node::executable::far_end(&started.name, &cluster, false),
         _ => node::executable::SYSTEM_TEST_EXTERNAL.instance(&started.name, Some(&cluster)),
     };
-    let _declared = node::Declaration::new(called, &scope, node::Purpose::Test)
+    let declaration = node::Declaration::new(called, &scope, node::Purpose::Test)
         .map(|declaration| declaration.described(said.description))
         .and_then(|declaration| declaration.with("does", started.does.word()))
-        .map_err(Error::told)
-        .and_then(|declaration| process_audit::declared(&declaration))
-        .inspect_err(|error| {
-            let problem = format!(
-                "external {}: could not declare itself: {error}",
-                started.name
-            );
-            process_audit::fail(&audit, "declare", &problem);
-        })
-        .ok();
+        .map_err(Error::told);
+    let _declared = process_audit::declared_or_failed(
+        &audit,
+        format_args!("external {}", started.name),
+        declaration,
+    );
     let declared = millis(declaring.elapsed());
     process_audit::start(
         &audit,

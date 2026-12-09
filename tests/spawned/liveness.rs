@@ -13,6 +13,10 @@ use crate::{alone, node_binary, scratch, snapshot_record};
 
 /// One node of the test cluster, judged quickly, `starting` to show it is
 /// alive.
+#[expect(
+    clippy::expect_used,
+    reason = "a cluster the test could not spawn fails the test"
+)]
 fn quick(starting: Duration) -> (Folder, Cluster) {
     let dir = scratch("cluster");
     let cluster = Cluster::quick(

@@ -339,13 +339,10 @@ pub fn violations(snapshot: &Snapshot, node: &str) -> Vec<String> {
     found
 }
 
-/// The message a panic carried, when it was a string.
+/// The message a panic carried, when it was a string, read as every panic
+/// of this crate is (`crate::error::words`).
 fn panic_message(panic: &(dyn Any + Send)) -> &str {
-    panic
-        .downcast_ref::<String>()
-        .map(String::as_str)
-        .or_else(|| panic.downcast_ref::<&str>().copied())
-        .unwrap_or("no message")
+    crate::error::words(panic).unwrap_or("no message")
 }
 
 #[cfg(test)]

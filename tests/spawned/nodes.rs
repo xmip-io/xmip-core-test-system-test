@@ -19,7 +19,11 @@ fn named() -> String {
 }
 
 /// The scope of the cluster's first node.
-pub fn first(cluster: &Cluster) -> String {
+#[expect(
+    clippy::expect_used,
+    reason = "a cluster the test spawned with no node fails the test"
+)]
+pub(crate) fn first(cluster: &Cluster) -> String {
     let name = cluster
         .names()
         .next()
@@ -29,7 +33,7 @@ pub fn first(cluster: &Cluster) -> String {
 
 /// Orders for the test cluster's first `count` nodes, by place, none
 /// declaring a stage.
-pub fn orders(stress: Stress, count: usize, rounds: u64) -> Orders {
+pub(crate) fn orders(stress: Stress, count: usize, rounds: u64) -> Orders {
     let names: Vec<String> = (0..count)
         .map(|place| test_cluster().node(place).name.clone())
         .collect();
@@ -37,6 +41,10 @@ pub fn orders(stress: Stress, count: usize, rounds: u64) -> Orders {
 }
 
 /// A cluster of the test cluster's first `count` nodes.
+#[expect(
+    clippy::expect_used,
+    reason = "a cluster the test could not spawn fails the test"
+)]
 fn spawn(stress: Stress, count: usize, rounds: u64) -> (Folder, Cluster) {
     let dir = scratch("cluster");
     let cluster = Cluster::spawn(
