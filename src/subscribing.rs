@@ -42,11 +42,12 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use action::Act;
 use codec::cursor::Cursor;
 use codec::field::{counted, read_counted, read_text, text};
 use journey::{Journey, JourneyState, Received};
 use message::{Message, MessageSection, MessageTreatment};
-use observe::{Act, Snapshot};
+use observe::Snapshot;
 use persist::storage::{Embedded, XmipStorage};
 use route::publish;
 use runtime::configured_subscription::ConfiguredSubscription;

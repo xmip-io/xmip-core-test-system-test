@@ -179,9 +179,10 @@ impl Eventing {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use action::Act;
     use audit_file::FileSink;
     use audit_file::temporary::Folder;
-    use observe::{Act, HealthRecord, PauseState};
+    use observe::{HealthRecord, PauseState};
 
     fn record(scope: &str, health: Health) -> HealthRecord {
         HealthRecord {
