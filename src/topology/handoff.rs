@@ -109,5 +109,6 @@ fn link(snapshot: &Snapshot, pair: &Pair, configured: bool, count: u64) -> Topol
         progress: 0.0,
         attempts: 0,
         evidence: format!("{said}; worst leaf at either end: {worst_said}"),
+        over: Vec::new(),
     }
 }

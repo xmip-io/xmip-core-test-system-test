@@ -41,9 +41,10 @@ use crate::support::cluster_root;
 /// delivered — every node related by its roles and the order of `[storage]
 /// nodes` (`observe::topology::relate`), the Parties outside them, each over
 /// its own transports as `spread` says for a simulated node, and for each
-/// node the run reads, `read`, whose endpoints are its Locations, the
-/// TX-Party and RX-Party facing it, as a running node draws itself
-/// (`party::facing`), numbered in the order the nodes stand on the map; and
+/// node the run reads, `read`, whose endpoints are its Locations, each Party
+/// a Send Port names it delivers to, and the TX-Party and RX-Party facing it
+/// over the rest, as a running node draws itself (`party::facing`),
+/// numbered in the order the nodes stand on the map; and
 /// the shared store with its links when a node ran a test over it.
 #[must_use]
 pub fn cluster_topology(
@@ -97,15 +98,18 @@ pub fn cluster_topology(
     let reads = |name: &&str| read.iter().any(|one| one == *name);
     let simulated: Vec<&str> = names.iter().copied().filter(|name| !reads(name)).collect();
     party::draw(snapshot, &root, &simulated, &parties, &mut topology);
-    // A node the run reads cannot say which Parties its Locations take: one
-    // TX-Party and one RX-Party facing it, numbered across the cluster in
-    // the order its nodes stand on the map, never by a name.
+    // A node the run reads cannot say which Parties its Receive Locations
+    // take: one TX-Party facing it, numbered across the cluster in the order
+    // its nodes stand on the map, never by a name. Each Party a Send Port
+    // names it delivers to by that name, and one RX-Party over the rest, as
+    // the node draws itself (ADR-0052, amendment 2026-12-09).
     let served: Vec<&str> = layout::place_order(&members)
         .into_iter()
         .map(|member| member.node.as_str())
         .filter(reads)
         .collect();
-    party::facing(snapshot, &root, &served, &[], &mut topology);
+    let delivered = spread.parties().delivered();
+    party::facing(snapshot, &root, &served, (&[], delivered), &mut topology);
     shared::draw(snapshot, &names, &mut topology);
     topology
 }

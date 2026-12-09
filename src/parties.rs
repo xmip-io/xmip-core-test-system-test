@@ -20,14 +20,18 @@ use xcore::{PartyId, Purpose};
 use crate::exchange::{RoundTrip, all_transports};
 use crate::reference_environment::CLUSTER;
 
-/// The Parties a configuration declares, sound.
+/// The Parties a configuration declares, sound, and the Send Ports that
+/// deliver to each.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Parties {
     parties: Vec<PartyConfiguration>,
+    delivered: Vec<(String, String)>,
 }
 
 impl Parties {
-    /// The Parties `source` declares, by `configure`'s reading.
+    /// The Parties `source` declares, by `configure`'s reading, and each
+    /// Send Port its Applications design that names the Party it delivers
+    /// to.
     ///
     /// # Errors
     /// When the text does not read, a Party is unsound, or none is declared:
@@ -41,7 +45,18 @@ impl Parties {
         if parties.is_empty() {
             return Err("the configuration declares no [[parties]]".to_string());
         }
-        Ok(Self { parties })
+        let applications = configure::applications(source)?;
+        let delivered = configure::presenting::ports_delivering(&applications);
+        Ok(Self { parties, delivered })
+    }
+
+    /// Each Send Port that names the Party it delivers to, by its name —
+    /// the endpoint a node binding it as its own Location draws — and that
+    /// Party's (`configure::presenting::ports_delivering`; ADR-0052,
+    /// amendment 2026-12-09).
+    #[must_use]
+    pub fn delivered(&self) -> &[(String, String)] {
+        &self.delivered
     }
 
     /// The Parties of the System Tests' own configuration, read once.
