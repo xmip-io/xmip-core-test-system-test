@@ -28,7 +28,7 @@ use transport_file::FileTransport;
 use transport_ftp::{FtpTransport, Store};
 use transport_sftp::SftpTransport;
 use transport_sftp::directory::Directory;
-use xcore::settings::Given;
+use xcore::settings::given;
 
 use super::DropBox;
 use crate::login;
@@ -189,9 +189,9 @@ fn trusted(anchor: &Path) -> Result<tls::ClientSettings, String> {
 /// source: its chain, its key and the anchor a client trusts, as PEM.
 fn certificate() -> Result<(String, String, String), String> {
     let given = [
-        ("source".to_string(), Given::Text(TECHNOLOGY.to_string())),
-        ("names".to_string(), Given::Text(SERVER_NAME.to_string())),
-        ("lifetime".to_string(), Given::Text("24h".to_string())),
+        given("source", TECHNOLOGY),
+        given("names", SERVER_NAME),
+        given("lifetime", "24h"),
     ];
     let read = provision::read("node", &given, &[SETTINGS]).map_err(|error| error.to_string())?;
     let names = vec![SERVER_NAME.to_string()];
