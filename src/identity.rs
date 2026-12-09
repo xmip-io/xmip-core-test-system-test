@@ -64,13 +64,6 @@ pub enum Step {
 }
 
 impl Step {
-    /// The three, in message-path order.
-    pub const RECEIVE: [Step; 3] = [
-        Step::Identification,
-        Step::Authentication,
-        Step::Authorization,
-    ];
-
     /// The token as it appears in the scope: `receive/<t>/<c>/<step>`.
     #[must_use]
     pub const fn name(self) -> &'static str {
