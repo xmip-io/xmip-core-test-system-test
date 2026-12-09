@@ -108,7 +108,6 @@ the run. Rate- and latency-based scenarios ignore it; they answer in real time.
 
 ### The stress level
 
-
 Loopback never fails, one payload never surprises, one round at a time never
 contends. A **stress level** — `calm`, `realistic`, `harsh`, `brutal` — turns
 each of those up together, and every scenario takes the level rather than its
@@ -779,7 +778,6 @@ with how late, and one not taken yet *waits*, both Stressed; and one taken
 twice, or not taken a minute after its drop, is named, with who took it,
 and Done.
 
-
 **The run says what it was started with** (`run.rs` fills `observe::Run`): the snapshot carries a
 `[run]` table — `cluster`, `tests`, `nodes`, `roles`, `capabilities`, `stress` —
 that a reader which does not know it skips, and the web operations tool shows as one line
@@ -787,8 +785,6 @@ on every view. `roles` is what each node was started with, `RX1=receiving` or
 `WP1=work-processing+sending`, a node that declared nothing listed by name alone;
 `capabilities` is each node's Node capabilities, `RX1=online+erp-direct`, a
 node declaring none left out (ADR-0056, amendment 2026-11-24).
-
-
 
 ## Running it
 
