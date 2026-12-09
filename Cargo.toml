@@ -64,6 +64,9 @@ xaudit = { workspace = true }
 # so each is a dependency of its own platform alone, in the target tables
 # below (ADR-0062, amendment 2026-11-19).
 audit-file = { workspace = true }
+# The acts a System Test asks of its nodes (ADR-0052, amendment
+# 2026-12-09).
+action = { workspace = true }
 observe = { workspace = true }
 # With the MySQL family's login seams (`mariadb`): what a far end the
 # archive cabinet binds checks a login by (`transport::sql::plugins`). With
