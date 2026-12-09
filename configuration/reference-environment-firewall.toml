@@ -20,7 +20,7 @@
 # [nodes.<name>] capabilities, and each Receive Location and Send Port that
 # crosses it requires that capability, so placement puts it only on the
 # nodes the firewall opens for it; placement reads the capabilities, never
-# this file, and the two agree (configure::firewall, Firewall::agrees). Each
+# this file, and the two agree (xmip-core-firewall, Firewall::agrees). Each
 # opening names its far end and its node, which way it lets them through as
 # the node meets it, and what crosses: the protocol the machines speak, HTTP
 # into a Receive Location listening on its node and SFTP out to a far end,

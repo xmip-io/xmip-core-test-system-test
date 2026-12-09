@@ -455,8 +455,8 @@ mod tests {
     #[test]
     fn the_system_test_files_put_every_node_and_far_end_of_the_plan_to_work() {
         use crate::external::named;
-        use configure::firewall::{Direction, Opening, Place};
         use std::collections::BTreeSet;
+        use xfirewall::{Direction, Opening, Place};
         let declared = configure::cluster::capabilities(CLUSTER).expect("the file's roles");
         let roles = |node: &str| {
             let found = declared.iter().find(|(name, _)| name == node);

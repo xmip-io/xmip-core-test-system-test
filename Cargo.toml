@@ -91,6 +91,11 @@ schedule = { workspace = true }
 # held by (`eventing.rs`; ADR-0065, amendment 2026-11-13).
 xcluster = { workspace = true, default-features = false, features = ["delivery"] }
 configure = { workspace = true }
+# The Reference Environment's firewall, which the far ends enforce as local
+# processes and every refused pair is tried against (`external::firewall`;
+# ADR-0028, amendments 2026-12-08 and 2026-12-09). xfirewall, because the
+# far ends' enforcement is the module `external::firewall`.
+xfirewall = { workspace = true }
 route = { workspace = true }
 # What the Parties' documents are routed by, read as a node reads it: the
 # `content` route technology over the `edi` path language, made where

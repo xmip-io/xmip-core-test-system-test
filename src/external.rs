@@ -10,7 +10,7 @@
 //! serves as there ([`serving`]), told over Xmip's mutual TLS ([`remote`]).
 //!
 //! **Who reaches what.** The Reference Environment's firewall says it
-//! (`configure::firewall`; ADR-0028, amendment 2026-12-08): each Receive
+//! (`xmip-core-firewall`; ADR-0028, amendment 2026-12-08): each Receive
 //! Location's document goes through the sender its opening names, and each
 //! Send Port delivers to the receiver its opening names, the rule the nodes
 //! on machines are bound by too (`configure::placed::far_ends::bound`). As
@@ -43,9 +43,9 @@ use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use configure::firewall::{Direction, Firewall, Place};
 use configure::placed::far_ends::far_end_of;
 use configure::placed::{Placed, Placement};
+use xfirewall::{Direction, Firewall, Place};
 
 use crate::carried::{Arrived, Binding, Spot};
 use crate::reference_environment::CLUSTER;

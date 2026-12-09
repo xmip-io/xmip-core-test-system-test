@@ -24,9 +24,9 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use configure::firewall::{Direction, Place};
 use configure::placed::far_ends;
 use configure::placed::{self, Placed};
+use xfirewall::{Direction, Place};
 
 use super::serving::{CONTROL_PORT, RECEIVER, SENDER, SERVE, User};
 use super::{Externals, Named, Running, Told, named};

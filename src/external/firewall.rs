@@ -1,14 +1,14 @@
 //! The firewall a far end meets as local processes, where nothing else
 //! stands between it and a node (ADR-0028, amendment 2026-12-08: *And now
 //! you have an illusory firewall*). A far end started with `--firewall`
-//! asks the Reference Environment's firewall (`configure::firewall`, the one
+//! asks the Reference Environment's firewall (`xmip-core-firewall`, the one
 //! check the Firewall Report tries too) before it drops into a Receive
 //! Location or takes from a Send Port, and one no opening lets through is
 //! refused and audited, as a firewall would drop it. On machines the
 //! machines' own firewall does it, and no far end is started so.
 
-use configure::firewall::{Firewall, Place};
 use xaudit::program_audit::ProgramAudit;
+use xfirewall::{Firewall, Place};
 
 use super::program::{Order, Port};
 use crate::process_audit;
@@ -71,9 +71,9 @@ impl<'a> Guard<'a> {
 #[cfg(test)]
 mod tests {
     use audit_file::FileSink;
-    use configure::firewall::{Direction, Opening};
     use xaudit::audit_query::AuditQuery;
     use xaudit::audit_store;
+    use xfirewall::{Direction, Opening};
 
     use super::*;
     use crate::support::scratch;

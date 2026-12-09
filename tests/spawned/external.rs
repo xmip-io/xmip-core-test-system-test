@@ -14,9 +14,9 @@ use std::process::{Command, Stdio};
 use std::sync::PoisonError;
 use std::time::{Duration, Instant};
 
-use configure::firewall::{Direction, Place};
 use configure::placed::{Placed, Placement};
 use xaudit::audit_store;
+use xfirewall::{Direction, Place};
 use xmip_core_test_system_test::carried::{Binding, Carried, Spot};
 use xmip_core_test_system_test::external::{Externals, named, program};
 use xmip_core_test_system_test::reference_environment::{self, CLUSTER};

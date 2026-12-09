@@ -286,7 +286,7 @@ folder of its own and tells the roll the Send Port, the file and when, and
 Carried judges it there. Each far end is started with `--firewall` and asks
 the firewall first, refusing and auditing as `firewall.refused` what no
 opening lets through (src/external/firewall.rs, the one check
-`configure::firewall` makes); in a run's first round the roll tries every
+`xmip-core-firewall` makes); in a run's first round the roll tries every
 pair it refuses once, and records each under `<cluster>/firewall/<from>/<to>`,
 Fine where it was refused (src/external/crossing.rs). A run whose nodes the
 firewall does not open for, `-Nodes` naming its own, has none between: the
