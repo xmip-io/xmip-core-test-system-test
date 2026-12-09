@@ -113,7 +113,20 @@ mod tests {
             Ok(Some("reference-environment-proxy.toml".to_string()))
         );
         let proxies = proxies().expect("the proxy settings read and agree");
-        assert!(proxies.settings("TX3").is_some() && proxies.in_front_of("RX1").is_some());
+        let cluster = configure::fixture::test_cluster();
+        let alone = |role: &str| {
+            cluster
+                .nodes
+                .iter()
+                .filter(|node| node.roles == [role])
+                .map(|node| node.name.as_str())
+                .collect::<Vec<_>>()
+        };
+        let (sending, receiving) = (alone("sending"), alone("receiving"));
+        // The third node that sends alone goes through PRX1, and RPX1 stands
+        // in front of the first that receives alone.
+        assert!(proxies.settings(sending[2]).is_some(), "{sending:?}");
+        assert!(proxies.in_front_of(receiving[0]).is_some(), "{receiving:?}");
         let far_ends = crate::external::named(CLUSTER).expect("named");
         assert_eq!(far_ends.proxies, ["PRX1", "PRX2", "RPX1"]);
     }
