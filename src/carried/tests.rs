@@ -21,6 +21,7 @@ fn bound(placed: Placed, name: &str, node: &str, folder: PathBuf) -> Binding {
             application: "Order to cash".to_string(),
             name: name.to_string(),
             node: node.to_string(),
+            port: None,
         },
         spot: Spot::Folder(folder),
     }
@@ -98,10 +99,21 @@ fn a_file_delivered_where_its_route_sends_it_is_fine_and_one_at_another_port_is_
     let mut carried = Carried::new(&bindings, Arc::clone(&arrived)).expect("driven");
     let root = cluster.scope();
     let scope = delivery(&root, &drop.placement);
+    let location = node::artifact::beneath(
+        &format!("{root}/node/{receiving}"),
+        node::artifact::ArtifactKind::ReceiveLocation,
+        "Sales orders from Party-A",
+    );
     assert_eq!(
         scope,
-        format!("{root}/node/{receiving}/receive/Sales orders from Party-A/delivery"),
-        "beneath the Receive Location, on the node it is placed on"
+        format!("{location}/delivery"),
+        "beneath the Receive Location, by kind and name, on the node it is placed on"
+    );
+    let mut ported = drop.placement.clone();
+    ported.port = Some("Sales orders".to_string());
+    assert!(
+        delivery(&root, &ported).contains("/ReceivePort/Sales%20orders/ReceiveLocation/"),
+        "beneath the Receive Port its design names, as its node publishes it"
     );
     let mut snapshot = Snapshot::new();
 

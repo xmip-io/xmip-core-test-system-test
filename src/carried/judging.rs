@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use observe::{Item, ItemKind};
 
-use super::spot::{placed_name, taken};
+use super::spot::{placed_name, port_located, taken};
 use super::{Came, Carried, LOST, stamp};
 
 impl Carried {
@@ -86,10 +86,7 @@ impl Carried {
             let taker = self.far.as_ref().and_then(|far| far.receiver_of(port));
             self.activity.record(Item {
                 kind: ItemKind::Message,
-                scope: format!(
-                    "{root}/node/{}/send/{}",
-                    placed.placement.node, placed.placement.name
-                ),
+                scope: port_located(root, &placed.placement),
                 id: name.clone(),
                 bytes: dropped.bytes.len() as u64,
                 detail: taker.map_or_else(

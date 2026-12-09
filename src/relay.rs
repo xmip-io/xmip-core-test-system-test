@@ -340,12 +340,12 @@ mod tests {
         let processed = process_relay.tick();
         let sent = sender.tick();
 
-        for (snapshot, node, stage) in [
-            (&received, receiving, "receive"),
-            (&processed, processing, "process"),
-            (&sent, sending, "send"),
+        for (snapshot, node, configured) in [
+            (&received, receiving, "ReceiveLocation"),
+            (&processed, processing, "Subscription"),
+            (&sent, sending, "SendPort"),
         ] {
-            let scope = format!("{root}/node/{node}/{stage}");
+            let scope = format!("{root}/node/{node}/{configured}");
             let leaves: Vec<_> = snapshot
                 .health(&scope)
                 .into_iter()
@@ -420,7 +420,7 @@ mod tests {
                 last = receive.tick();
             }
             let mine: Vec<String> = last
-                .health(&format!("{root}/node/{name}/receive"))
+                .health(&format!("{root}/node/{name}/ReceiveLocation"))
                 .into_iter()
                 .filter(|record| record.scope.split('/').count() == 9)
                 .map(|record| record.scope.replace(&format!("/node/{name}/"), "/"))
@@ -453,7 +453,7 @@ mod tests {
         for _ in 0..12 {
             let snapshot = receive.tick();
             failed += snapshot
-                .health(&format!("{root}/node/{receiving}/receive/udp"))
+                .health(&format!("{root}/node/{receiving}/ReceiveLocation/udp"))
                 .iter()
                 .filter(|record| record.health == Health::Done)
                 .count();

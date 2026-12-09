@@ -24,7 +24,8 @@
 //! ones dropped, where the Send Port its route names is placed; one at
 //! another Send Port, or with other bytes, is Done. Each Receive Location's
 //! verdict is published beneath it on the node it is placed on,
-//! `<cluster>/node/<node>/receive/<Location>/delivery`: Fine while every
+//! `<node>/ReceivePort/<Port>/ReceiveLocation/<Location>/delivery`, by kind
+//! and name as its node publishes it: Fine while every
 //! file arrived or is younger than [`GRACE`], Stressed while one is older
 //! and not yet [`LOST`], Done naming it once one is, with the fastest and
 //! the median time from drop to arrival and the Send Ports it was routed

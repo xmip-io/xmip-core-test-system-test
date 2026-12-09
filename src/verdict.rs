@@ -284,13 +284,15 @@ pub enum Outcome {
 }
 
 impl Verdict {
-    /// The scope this verdict is published under:
-    /// `<node>/<stage>/<transport>/<contract>`.
+    /// The scope this verdict is published under, at the kind its stage
+    /// configures (`Stage::configured`; ADR-0027, amendment 2026-12-09):
+    /// `<node>/ReceiveLocation/<transport>/<contract>`, `<node>/Subscription/…`
+    /// or `<node>/SendPort/…`.
     #[must_use]
     pub fn scope(&self, node: &str) -> String {
         let base = format!(
             "{node}/{}/{}/{}",
-            self.stage.name(),
+            self.stage.configured().word(),
             self.transport,
             self.contract.name()
         );
@@ -327,6 +329,7 @@ impl Verdict {
 mod tests {
     use super::*;
     use crate::support::{cluster_root, scope};
+    use node::Scope;
 
     #[test]
     fn a_delivered_verdict_is_green_and_scopes_by_stage() {
@@ -342,13 +345,13 @@ mod tests {
 
         let record = verdict.health(&cluster_root());
 
-        assert_eq!(record.scope, scope("receive/file/text"));
+        assert_eq!(record.scope, scope("ReceiveLocation/file/text"));
         assert_eq!(record.health, Health::Fine);
         assert!(record.evidence.contains("14 bytes"));
     }
 
     #[test]
-    fn the_stage_is_the_first_segment_under_the_node() {
+    fn the_kind_the_stage_configures_is_the_first_segment_under_the_node() {
         for stage in Stage::ALL {
             let verdict = Verdict {
                 stage,
@@ -361,7 +364,11 @@ mod tests {
             };
             assert_eq!(
                 verdict.scope(&cluster_root()),
-                scope(&format!("{}/tcp/json", stage.name()))
+                scope(&format!("{}/tcp/json", stage.configured().word()))
+            );
+            assert_eq!(
+                Scope::new(&verdict.scope(&cluster_root())).stage(),
+                Some(stage)
             );
         }
     }

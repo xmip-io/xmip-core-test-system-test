@@ -202,14 +202,30 @@ mod tests {
         }
         for (leaf, health, evidence) in [
             ("<r>/system-process", Health::Fine, "alive"),
-            ("<r>/receive/tcp/json", Health::Fine, "3/3 rounds passed"),
-            ("<r>/receive/tcp/json/identification", Health::Fine, "held"),
-            ("<r>/receive/file/text", Health::Fine, "3/3 rounds passed"),
+            (
+                "<r>/ReceiveLocation/tcp/json",
+                Health::Fine,
+                "3/3 rounds passed",
+            ),
+            (
+                "<r>/ReceiveLocation/tcp/json/identification",
+                Health::Fine,
+                "held",
+            ),
+            (
+                "<r>/ReceiveLocation/file/text",
+                Health::Fine,
+                "3/3 rounds passed",
+            ),
             ("<p>/system-process", Health::Fine, "alive"),
-            ("<p>/process/tcp/json", Health::Fine, "3/3 rounds passed"),
+            (
+                "<p>/Subscription/tcp/json",
+                Health::Fine,
+                "3/3 rounds passed",
+            ),
             ("<s>/system-process", Health::Fine, "alive"),
             (
-                "<s>/send/tcp/json",
+                "<s>/SendPort/tcp/json",
                 Health::Stressed,
                 "2/3 rounds passed, 1 failed",
             ),
@@ -323,7 +339,11 @@ mod tests {
                 endpoint.scope.as_str(),
                 endpoint.state.word()
             ),
-            ("tcp", named("<root>/node/<s>/send/tcp").as_str(), "holding")
+            (
+                "tcp",
+                named("<root>/node/<s>/SendPort/tcp").as_str(),
+                "holding"
+            )
         );
         let idle = find(&topology, &named("node/<z>/send"));
         assert_eq!(
@@ -484,15 +504,15 @@ mod tests {
     fn faced() -> Topology {
         let mut snapshot = published();
         snapshot.record_health(record(
-            &named("<root>/node/<r>/receive/file/text/authorization"),
+            &named("<root>/node/<r>/ReceiveLocation/file/text/authorization"),
             Health::Stressed,
             "the party is not permitted on this Receive Location",
         ));
         for (endpoint, counted, value) in [
-            ("<r>/receive/file", Counted::Streams, 40),
-            ("<r>/receive/tcp", Counted::Streams, 2),
-            ("<s>/send/tcp", Counted::Messages, 31),
-            ("<s>/send/tcp", Counted::Bytes, 9000),
+            ("<r>/ReceiveLocation/file", Counted::Streams, 40),
+            ("<r>/ReceiveLocation/tcp", Counted::Streams, 2),
+            ("<s>/SendPort/tcp", Counted::Messages, 31),
+            ("<s>/SendPort/tcp", Counted::Bytes, 9000),
         ] {
             snapshot.record_count(Count {
                 scope: named(&format!("<root>/node/{endpoint}")),
