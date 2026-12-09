@@ -22,6 +22,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use configure::fixture::TestCluster;
 use file::temporary::Folder;
+use node::Stage;
 use observe::{HealthRecord, Snapshot};
 
 /// Held for the whole of each test, so this program's tests run one at a
@@ -67,6 +68,16 @@ fn path_roster(cluster: &TestCluster) -> String {
 fn merge_into(mut into: Snapshot, from: &Snapshot) -> Snapshot {
     into.merge(from);
     into
+}
+
+/// Whether the node at `node` published anything at `stage`: a leaf beneath
+/// any kind the stage begins at (`node::Stage::begins`; ADR-0027, amendment
+/// 2026-12-09).
+fn published(snapshot: &Snapshot, node: &str, stage: Stage) -> bool {
+    stage
+        .begins(node)
+        .iter()
+        .any(|scope| !snapshot.health(scope).is_empty())
 }
 
 /// The record at exactly `scope`.
