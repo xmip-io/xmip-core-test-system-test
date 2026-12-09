@@ -1,0 +1,49 @@
+# The proxy settings the infrastructure sets for the Reference Environment
+# (ADR-0078). The owner, 2026-12-09: "Xmip may reach, but firewall and proxy
+# settings make the rules for reach of Xmip", and "Reach or accept". They
+# stand in for the network's own, so they are not Xmip's configuration: the
+# cluster's file names this file in [environment], which no node is given,
+# and keeps it here, beside itself, as it keeps its firewall's.
+#
+# Each node's settings are written in the environment's own names, as IT
+# sets them on its machine: https_proxy, all_proxy and no_proxy. On machines
+# Deploy-XmipEnvironment sets them there, the environment of the node's
+# service on Linux and WinHTTP's setting on Windows, and the node reads them
+# as it starts; the forward proxies below are machines of the environment,
+# and so is the reverse proxy in front of RX1. Run as local processes, the
+# System Tests run the same proxies as processes, and the Proxy Report sets
+# every crossing beside these settings, reach or accept:
+#
+#   TX3 -> EXTRX2, EXTRX3        through PRX1, an HTTP CONNECT proxy
+#   WP2 -> EXTRX3                past PRX1, the ERP reached directly
+#   TX2 -> EXTRX1, EXTRX2        through PRX2, a SOCKS5 proxy
+#   EXTTX1 -> RX1                through RPX1, which writes the PROXY
+#                                protocol v2, trusted as "front door"
+#
+# Every other crossing is reached or accepted directly.
+
+[nodes.TX3]
+https_proxy = "http://PRX1:3128"
+
+[nodes.WP2]
+https_proxy = "http://PRX1:3128"
+no_proxy = "EXTRX3"
+
+[nodes.TX2]
+all_proxy = "socks5://PRX2:1080"
+
+# The forward proxies, by the host the settings name each by, and the far
+# ends each bars: none here, so every crossing put through one reaches.
+[[forward]]
+name = "PRX1"
+
+[[forward]]
+name = "PRX2"
+
+# The reverse proxy in front of RX1, where it connects to the node from, and
+# how it tells whom a connection is for.
+[[reverse]]
+name = "RPX1"
+address = "RPX1"
+in_front_of = ["RX1"]
+tells = "proxy-protocol"
