@@ -486,6 +486,7 @@ mod tests {
                 progress: 0.0,
                 attempts: 0,
                 evidence: String::new(),
+                over: Vec::new(),
             }],
             ..observe::Topology::default()
         };
