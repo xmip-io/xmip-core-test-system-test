@@ -289,24 +289,12 @@ mod tests {
 
     #[test]
     fn two_runs_issue_their_nodes_under_the_one_system_test_authority() {
-        // A node that keeps Xmip Storage, one covering every stage beside it
-        // (ADR-0056, amendment 2026-11-22), and the work processing node,
-        // which alone declares what Order approval requires (amendment
-        // 2026-11-24), as the System Tests' own file declares them, and the
-        // test cluster's name.
-        let roles = configure::cluster::capabilities(CLUSTER).expect("the file's roles");
-        let storage = |node: &&(String, Capability)| node.1.roles().contains(&NodeRole::Storage);
-        let processing = |node: &&(String, Capability)| {
-            node.1.roles().contains(&NodeRole::WorkProcessing) && !node.1.serves_every_stage()
-        };
-        let declared: Vec<(String, Capability)> = [
-            roles.iter().find(storage),
-            roles.iter().find(|node| node.1.serves_every_stage()),
-            roles.iter().find(processing),
-        ]
-        .into_iter()
-        .map(|node| node.expect("a node of each kind").clone())
-        .collect();
+        // Every node the System Tests' own file declares, as it declares
+        // them: a Location is placed by the Node capabilities a node
+        // declares, the firewall's among them, so no fewer place the work
+        // (ADR-0028 and ADR-0056, amendments 2026-12-08 and 2026-11-24); and
+        // the test cluster's name.
+        let declared = configure::cluster::capabilities(CLUSTER).expect("the file's roles");
         let cluster = crate::cluster_name().expect("the test cluster is named");
         let base = crate::support::scratch("given");
         let now = observe::now_unix_nanos() / 1_000_000_000;
@@ -459,15 +447,16 @@ mod tests {
     /// every node serving a stage takes work; the Work Process runs on every
     /// work processing node; a node serving every stage receives documents
     /// and sends them on itself, no Work Process between; other documents go
-    /// from a receiving node to a sending one; every sender reaches every
-    /// node that receives within as many rounds as there are senders; and
-    /// each receiver is reached by a node serving every stage and a sending
-    /// one.
+    /// from a receiving node to a sending one; and every Location placed
+    /// crosses the firewall at an opening of its own, each far end reaching
+    /// one or two nodes of the kind it meets and never every one (the owner,
+    /// 2026-12-08: *Just keep 1-2 so you can see that not every RX is
+    /// accepted on any node. The inverted goes for the TX side*).
     #[test]
     fn the_system_test_files_put_every_node_and_far_end_of_the_plan_to_work() {
-        use crate::external::{named, sender};
-        use configure::placed::far_ends::far_end_of;
+        use crate::external::named;
         use std::collections::BTreeSet;
+        use xfirewall::{Direction, Opening, Place};
         let declared = configure::cluster::capabilities(CLUSTER).expect("the file's roles");
         let roles = |node: &str| {
             let found = declared.iter().find(|(name, _)| name == node);
@@ -527,36 +516,36 @@ mod tests {
             "documents go from a receiving node to a sending one: {across:?}"
         );
         let far = named(CLUSTER).expect("the far ends");
-        let receiving: BTreeSet<&str> = of(Placed::Receive).map(|one| one.node.as_str()).collect();
-        for turn in 0..far.senders.len() {
-            let reached: BTreeSet<&str> = of(Placed::Receive)
-                .enumerate()
-                .filter(|(at, _)| {
-                    (0..far.senders.len()).any(|round| {
-                        let round = u64::try_from(round).expect("few rounds");
-                        sender(*at, round, far.senders.len()) == turn
-                    })
-                })
-                .map(|(_, one)| one.node.as_str())
-                .collect();
-            assert_eq!(
-                reached, receiving,
-                "the sender {} reaches every node that receives",
-                far.senders[turn]
+        let firewall = crate::reference_environment::firewall().expect("the firewall");
+        let crossing = of(Placed::Receive)
+            .map(|one| (one, Direction::Inbound))
+            .chain(of(Placed::Send).map(|one| (one, Direction::Outbound)));
+        for (placement, direction) in crossing {
+            let place = Place::Path(placement.folded());
+            let opened = firewall.far_end_at(&placement.node, direction, &place);
+            assert!(
+                opened.is_some(),
+                "an opening carries {} on {}",
+                placement.name,
+                placement.node
             );
         }
-        for turn in 0..far.receivers.len() {
-            let from: Vec<Vec<NodeRole>> = of(Placed::Send)
-                .enumerate()
-                .filter(|(at, _)| far_end_of(*at, far.receivers.len()) == turn)
-                .map(|(_, one)| roles(&one.node))
-                .collect();
-            for whole in [true, false] {
+        let sides = [
+            (&far.senders, Direction::Inbound, Placed::Receive),
+            (&far.receivers, Direction::Outbound, Placed::Send),
+        ];
+        for (names, direction, kind) in sides {
+            let meeting: BTreeSet<&str> = of(kind).map(|one| one.node.as_str()).collect();
+            for name in names {
+                let reached: BTreeSet<&str> = firewall
+                    .openings()
+                    .iter()
+                    .filter(|one| one.direction == direction && one.far_end() == name)
+                    .map(Opening::node)
+                    .collect();
                 assert!(
-                    from.iter().any(|roles| roles.contains(&NodeRole::Sending)
-                        && NodeRole::serve_every_stage(roles) == whole),
-                    "the receiver {} is reached by a sending node serving every stage: {whole}",
-                    far.receivers[turn]
+                    matches!(reached.len(), 1 | 2) && reached.len() < meeting.len(),
+                    "{name} reaches one or two of {meeting:?}, not all: {reached:?}"
                 );
             }
         }

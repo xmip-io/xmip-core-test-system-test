@@ -71,7 +71,12 @@ pub fn nodes(cluster: &str, base: &Path) -> Result<Nodes, String> {
             let arrived = Carried::arrivals();
             let program = external_binary().map_err(|error| format!("REFUSED: {error}"))?;
             let far = Externals::start(&program, (cluster, base), &served.bindings, &arrived)?;
-            Carried::through(&served.bindings, arrived, far)
+            let mut carried = Carried::through(&served.bindings, arrived, far)?;
+            // As local processes the fault every fifty seconds also makes a
+            // placed Send Port's folder unwritable (ADR-0028, amendment
+            // 2026-12-08), recorded beneath the run's `base`.
+            carried.strikes_send_ports(base.join(crate::unwritable::RECORD));
+            Ok::<_, String>(carried)
         })
         .transpose()?;
     Ok(Nodes {

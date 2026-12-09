@@ -34,7 +34,10 @@
 //! strikes, the struck Location's Party also sends, once in its turn, a
 //! real document no Subscription takes. The node keeps it in its Dead
 //! Message Queue, where Replay acts on it, and the Location's verdict is
-//! Stressed for the strike, saying why.
+//! Stressed for the strike, saying why. As local processes the turn also
+//! makes one placed Send Port's folder unwritable for its ten seconds
+//! (`struck.rs`): the node's sends to it are refused and tried again after
+//! their backoff, and a file held so is delivered once the strike ends.
 //!
 //! Arrivals are told — by the file system for a folder, by the far end as a
 //! client closes what it wrote — never looked for on a timer. Each drop and
@@ -46,8 +49,10 @@ mod judged;
 mod judging;
 pub(crate) mod spot;
 mod stamp;
+mod struck;
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -111,6 +116,10 @@ pub struct Carried {
     activity: Activity,
     striking: bool,
     struck_turn: Option<u64>,
+    /// The placed Send Ports' folders the fault strikes, as local processes.
+    send_strike: struck::SendStrike,
+    /// The Send Port the last strike held, and until when.
+    held: Option<struck::Held>,
     _watching: Vec<DirectoryWatch>,
     next: u64,
     /// The rounds dropped so far: whose turn each sender's is.
@@ -134,9 +143,10 @@ impl Carried {
     }
 
     /// Drive `bindings` through the far ends `far` started over them
-    /// (`Externals::start`): each document dropped by the sender whose turn
-    /// it is, and each Send Port judged where its receiver takes what it
-    /// delivers, `judged`, told of by that receiver in `arrived`.
+    /// (`Externals::start`): each document dropped by the sender its
+    /// Location's opening names, and each Send Port judged where its
+    /// receiver takes what it delivers, `judged`, told of by that receiver
+    /// in `arrived`.
     ///
     /// # Errors
     ///
@@ -159,6 +169,7 @@ impl Carried {
         let mut watching = Vec::new();
         let mut ports = BTreeMap::new();
         let mut drops = Vec::new();
+        let mut folders: Vec<(String, PathBuf)> = Vec::new();
         for binding in bindings {
             // A Work Process runs on its nodes; the rig drops into and reads
             // nothing of it.
@@ -168,6 +179,9 @@ impl Carried {
             if let Spot::Folder(folder) = &binding.spot {
                 std::fs::create_dir_all(folder)
                     .map_err(|error| format!("{}: {error}", folder.display()))?;
+                if binding.placement.placed == Placed::Send {
+                    folders.push((binding.placement.name.clone(), folder.clone()));
+                }
             }
             match binding.placement.placed {
                 Placed::Send => {
@@ -212,6 +226,8 @@ impl Carried {
             activity: Activity::with_capacity(observe::DEFAULT_ITEM_CAPACITY),
             striking: false,
             struck_turn: None,
+            send_strike: struck::SendStrike::new(folders),
+            held: None,
             _watching: watching,
             next: 0,
             rounds: 0,
@@ -231,6 +247,13 @@ impl Carried {
         self.striking = striking;
     }
 
+    /// Whether the fault every fifty seconds also strikes a placed Send
+    /// Port's folder, the run being one of local processes: each strike
+    /// recorded at `record` while it holds (`crate::unwritable`).
+    pub fn strikes_send_ports(&mut self, record: PathBuf) {
+        self.send_strike.recorded(record);
+    }
+
     /// One round: the next document dropped into each drop — into a folder
     /// written beside it and renamed in, as a producer that means it whole
     /// drops one; onto a far end whole at once — a document no Subscription
@@ -242,6 +265,15 @@ impl Carried {
             .striking
             .then(|| crate::rotation::struck(self.drops.len(), seconds))
             .flatten();
+        if self.striking {
+            match self.send_strike.turn(now) {
+                Ok(Some(held)) => self.held = Some(held),
+                Ok(None) => {}
+                Err(problem) => eprintln!("system-test: the Send Port strike: {problem}"),
+            }
+        } else {
+            self.send_strike.lift();
+        }
         let mut failed: Vec<(usize, String)> = Vec::new();
         for location in 0..self.drops.len() {
             let place = &mut self.drops[location];
@@ -260,6 +292,9 @@ impl Carried {
             {
                 failed.push((location, problem));
             }
+        }
+        if self.rounds == 0 {
+            self.refusals(root, snapshot, now);
         }
         self.rounds += 1;
         self.judge(root, now);
@@ -302,6 +337,7 @@ impl Carried {
     /// and waited for, as the run ends: their images then go with the
     /// run's. Said in [`Carried::words`] first; nothing is dropped after.
     pub fn end(&mut self) {
+        self.send_strike.lift();
         drop(self.far.take());
     }
 

@@ -36,7 +36,9 @@
 //! history and activity are written to the TOML files the monitoring GUI reads,
 //! named for the cluster in `XMIP_SYSTEM_TEST_AREA` (the temp directory unset);
 //! `roll --publication <cluster> <area>` prints where they are and starts
-//! nothing. Every variable is read in one place, `environment.rs`.
+//! nothing, and `roll --writable <cluster>` gives back the Send Port's folder
+//! a run stopped in a strike left unwritable (`unwritable.rs`). Every
+//! variable is read in one place, `environment.rs`.
 //!
 //! **The cluster is a process too** (the owner, 2026-09-19). The roll spawns
 //! exactly one `xmip-system-test-cluster` process, and that process spawns and
@@ -122,15 +124,15 @@ use xmip_core_test_system_test::publication::Publication;
 use xmip_core_test_system_test::real;
 use xmip_core_test_system_test::roll::round::{Drawing, Rolling, assembled, scenarios};
 use xmip_core_test_system_test::roll::{
-    Nodes, Ran, activity, announce, declared, leave, nodes, reading, relayed, say_started, shared,
-    spawn_cluster, the_publication,
+    Nodes, Ran, activity, announce, base, declared, leave, nodes, reading, relayed, say_started,
+    shared, spawn_cluster, the_publication, the_writable,
 };
 use xmip_core_test_system_test::run::{announced, found};
 use xmip_core_test_system_test::{
     Budget, Headroom, Parties, Stress, cluster_name, cluster_root, record_round, redraw, started,
     summarize,
 };
-use xmip_core_test_system_test::{image, process_audit};
+use xmip_core_test_system_test::{image, process_audit, unwritable};
 
 fn main() {
     // The name is the image's own — xmip-system-test-<cluster>-roll where
@@ -140,7 +142,7 @@ fn main() {
     let audit = process_audit::program(&called);
     audit.watch_panics();
 
-    if answered_publication(&audit) {
+    if answered_publication(&audit) || answered_writable(&audit) {
         return;
     }
 
@@ -308,6 +310,19 @@ fn answered_publication(audit: &ProgramAudit) -> bool {
     true
 }
 
+/// Asked to give back what a run of a cluster left unwritable — its roll
+/// stopped in the fault every fifty seconds, before it could, as
+/// `Stop-XmipTest` stops one — it does and says what, starting nothing.
+/// Whether it was asked, and answered.
+fn answered_writable(audit: &ProgramAudit) -> bool {
+    if std::env::args().nth(1).as_deref() != Some("--writable") {
+        return false;
+    }
+    let told: Vec<String> = std::env::args().skip(2).collect();
+    println!("{}", or_refuse(audit, the_writable(&told)));
+    true
+}
+
 /// What the environment told this roll, or REFUSED: a value it cannot read is
 /// said, audited as the failure to `start`, and the roll does not start —
 /// until 2026-09-19 an unknown scenario was said on stderr and dropped, and
@@ -322,7 +337,9 @@ fn or_refuse<T>(audit: &ProgramAudit, told: Result<T, String>) -> T {
 
 /// One cluster per roll (ADR-0028): its name, its scope root, and its own
 /// scratch directory, emptied now, so a second cluster beside it neither wipes
-/// nor shares this one's directories. REFUSED when nothing named it.
+/// nor shares this one's directories; a Send Port's folder a stopped roll
+/// left unwritable given back first. REFUSED when nothing named it, or the
+/// folder cannot be given back.
 fn this_cluster() -> Result<(String, String, PathBuf), String> {
     let Some(cluster) = cluster_name() else {
         return Err(
@@ -332,7 +349,8 @@ fn this_cluster() -> Result<(String, String, PathBuf), String> {
                 .to_string(),
         );
     };
-    let base = std::env::temp_dir().join("system-test").join(&cluster);
+    let base = base(&cluster);
+    unwritable::lifted(&base.join(unwritable::RECORD))?;
     std::fs::remove_dir_all(&base).ok();
     Ok((cluster, cluster_root(), base))
 }

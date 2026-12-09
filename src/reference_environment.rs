@@ -1,6 +1,9 @@
 //! The Reference Environment, Xmip's one definition of an environment
 //! (ADR-0028, amendments 2026-11-26 and 2026-11-28), as this repository
-//! ships it: its text, its file, and how a roll names its cluster from it.
+//! ships it: its text, its file, the firewall it names, and how a roll names
+//! its cluster from it.
+
+use xfirewall::Firewall;
 
 /// The Reference Environment's file, from this repository's root: written
 /// once, for [`CLUSTER`] and [`FILE`] alike.
@@ -17,6 +20,24 @@ pub const CLUSTER: &str = include_str!(concat!("../", reference!()));
 /// The Reference Environment's file, from the estate's root, where this
 /// repository is mounted: the file a roll names as its cluster's.
 pub const FILE: &str = concat!("test/core/system-test/", reference!());
+
+/// The firewall's file the Reference Environment names in `[environment]
+/// firewall`, beside it: the network's own the far ends stand behind, and so
+/// no Xmip configuration (the owner, 2026-12-08: *Keep it in a TOML file*;
+/// ADR-0028, amendment 2026-12-08).
+pub const FIREWALL: &str = include_str!("../configuration/reference-environment-firewall.toml");
+
+/// The Reference Environment's firewall: every opening of [`FIREWALL`],
+/// each agreeing with the Node capabilities placement reads.
+///
+/// # Errors
+/// Where the file does not read, or it and the Reference Environment
+/// disagree (`Firewall::agrees`).
+pub fn firewall() -> Result<Firewall, String> {
+    let firewall = Firewall::read(FIREWALL)?;
+    firewall.agrees(CLUSTER)?;
+    Ok(firewall)
+}
 
 /// How a roll names its cluster for a person: the short name the Reference
 /// Environment declares, `[service] short_name`, and its file. A file

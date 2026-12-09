@@ -16,8 +16,10 @@ impl Carried {
     /// Wait, as the run ends, for every file dropped that a Subscription
     /// takes to arrive, for at most [`LOST`]: what is not carried by then
     /// is lost. Asked each tenth of a second, the carrying being what it
-    /// waits out.
+    /// waits out. A Send Port's folder struck is given back first, so what
+    /// the strike holds is sent.
     pub fn settle(&mut self) {
+        self.send_strike.lift();
         let deadline = Instant::now() + LOST;
         while Instant::now() < deadline {
             self.resolve();
@@ -106,17 +108,21 @@ impl Carried {
         let at = Instant::now();
         self.dropped
             .retain(|_, dropped| dropped.port.is_some() || at.duration_since(dropped.at) < LOST);
-        let waiting = self
-            .dropped
-            .values()
-            .filter(|dropped| dropped.port.is_some())
-            .map(|dropped| {
-                (
-                    dropped.name.as_str(),
-                    dropped.location,
-                    at.duration_since(dropped.at),
-                )
-            });
+        // A file the Send Port strike holds waits from its backoff after the
+        // strike, and is said held until then (`struck.rs`).
+        let held = self.held.as_ref();
+        let waiting = self.dropped.values().filter_map(|dropped| {
+            let port = dropped.port.as_deref()?;
+            let holding = held.filter(|strike| strike.holds(port, dropped.at));
+            let from = holding.map_or(dropped.at, |strike| strike.until.max(dropped.at));
+            let kept = holding.filter(|strike| at < strike.until);
+            Some((
+                dropped.name.as_str(),
+                dropped.location,
+                at.saturating_duration_since(from),
+                kept.map(|strike| strike.port.as_str()),
+            ))
+        });
         self.judged.waiting(waiting);
     }
 }

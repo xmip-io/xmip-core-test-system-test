@@ -86,37 +86,48 @@ anchors = "tls/anchors.pem"
 # 2026-11-24). RX1 and TX3 have the internet, `online`: on virtual machines
 # they alone are given the way out, through the gateway below (the owner,
 # 2026-11-25: "Internal TX3 shall have access to the Internet as RX1").
+# Each opening of the firewall between the cluster and its far ends,
+# `reference-environment-firewall.toml` beside this file, is a Node
+# capability its node declares, firewall-party-a to firewall-party-e and
+# firewall-erp, so each far end reaches one or two nodes and never every one
+# (ADR-0028, amendment 2026-12-08; the owner, 2026-12-08: "Just keep 1-2 so
+# you can see that not every RX is accepted on any node. The inverted goes
+# for the TX side").
 
 [nodes.RX1]
 roles = "receiving"
-capabilities = ["online"]
+capabilities = ["online", "firewall-party-a"]
 
 [nodes.RX2]
 roles = "receiving"
+capabilities = ["firewall-party-b", "firewall-party-c"]
 
 [nodes.RX3]
 roles = "receiving"
+capabilities = ["firewall-party-c", "firewall-erp"]
 
 # Order approval's module is installed here.
 [nodes.WP1]
 roles = "work-processing"
 capabilities = ["order-approval-module"]
 
-# Party-D's and Party-E's firewall openings reach this node, and it reaches
-# the ERP directly.
+# Party-D's, Party-E's and the ERP's firewall openings reach this node, and
+# it reaches the ERP directly.
 [nodes.WP2]
 roles = "receiving, work-processing, sending"
-capabilities = ["firewall-party-d", "firewall-party-e", "erp-direct"]
+capabilities = ["firewall-party-d", "firewall-party-e", "firewall-erp", "erp-direct"]
 
 [nodes.TX1]
 roles = "sending"
+capabilities = ["firewall-party-a"]
 
 [nodes.TX2]
 roles = "sending"
+capabilities = ["firewall-party-a", "firewall-party-b"]
 
 [nodes.TX3]
 roles = "sending"
-capabilities = ["online"]
+capabilities = ["online", "firewall-party-e", "firewall-erp"]
 
 [nodes.OP1]
 roles = "operational, monitoring"
@@ -242,8 +253,11 @@ offline = true
 # received and sent on in one node, WP2, which serves all three stages; the
 # sales orders pass Order approval where its module is installed, on WP1
 # alone; every other document goes round the nodes serving its stage; and
-# every node of the plan takes work (ADR-0028, amendment 2026-11-24). The
-# Subscriptions filter on what a document holds, never on a node.
+# every node of the plan takes work (ADR-0028, amendment 2026-11-24). Each
+# Receive Location and Send Port requires the firewall opening it crosses,
+# so it is placed only where its far end reaches (ADR-0028, amendment
+# 2026-12-08). The Subscriptions filter on what a document holds, never on
+# a node.
 
 [[xmip_applications]]
 name = "Order to cash"
@@ -267,35 +281,51 @@ requires = ["firewall-party-e"]
 name = "Sales orders from Party-A"
 receive_port = "Sales orders"
 depth = "light"
+requires = ["firewall-party-a"]
 
 [[xmip_applications.receive_locations]]
 name = "Sales orders from Party-C"
 receive_port = "Sales orders"
 depth = "light"
+requires = ["firewall-party-c"]
 
 # The ERP's order responses, dispatch advices and invoices, to the Parties.
 [[xmip_applications.receive_locations]]
 name = "Order to cash documents from ERP"
 receive_port = "Order to cash documents from ERP"
 depth = "light"
+requires = ["firewall-erp"]
 
+# Every Send Port tries a refused send again, eight times two seconds apart:
+# longer than the ten seconds the fault every fifty seconds keeps a placed
+# Send Port's folder unwritable in a run as local processes, so each file
+# held arrives once the strike ends (ADR-0028, amendment 2026-12-08).
 [[xmip_applications.send_ports]]
 name = "Remittance advices to ERP"
+retry = { attempts = 8, backoff = "2s" }
 requires = ["erp-direct"]
 
 [[xmip_applications.send_ports]]
 name = "Sales orders to ERP"
+retry = { attempts = 8, backoff = "2s" }
+requires = ["firewall-erp"]
 
 [[xmip_applications.send_ports]]
 name = "Order responses to Party-A"
+retry = { attempts = 8, backoff = "2s" }
+requires = ["firewall-party-a"]
 
 [[xmip_applications.send_ports]]
 name = "Dispatch advices to Party-A"
+retry = { attempts = 8, backoff = "2s" }
+requires = ["firewall-party-a"]
 
 # A second Location for failover: the next is tried when the first has
 # failed its retries.
 [[xmip_applications.send_ports]]
 name = "Invoices to Party-A"
+retry = { attempts = 8, backoff = "2s" }
+requires = ["firewall-party-a"]
 send_locations = ["Invoices to Party-A", "Invoices to Party-A, failover"]
 failover = "next"
 
@@ -365,36 +395,50 @@ requires = ["firewall-party-d"]
 name = "Purchase order responses from Party-B"
 receive_port = "Purchase order responses"
 depth = "light"
+requires = ["firewall-party-b"]
 
 [[xmip_applications.receive_locations]]
 name = "Goods receipts from Party-C"
 receive_port = "Goods receipts"
 depth = "light"
+requires = ["firewall-party-c"]
 
 # The ERP's purchase orders, item master and payments, to the Parties.
 [[xmip_applications.receive_locations]]
 name = "Procure to pay documents from ERP"
 receive_port = "Procure to pay documents from ERP"
 depth = "light"
+requires = ["firewall-erp"]
 
 [[xmip_applications.send_ports]]
 name = "Purchase order responses to ERP"
+retry = { attempts = 8, backoff = "2s" }
+requires = ["firewall-erp"]
 
 [[xmip_applications.send_ports]]
 name = "Goods receipts to ERP"
+retry = { attempts = 8, backoff = "2s" }
+requires = ["firewall-erp"]
 
 [[xmip_applications.send_ports]]
 name = "Purchase orders to Party-B"
+retry = { attempts = 8, backoff = "2s" }
+requires = ["firewall-party-b"]
 
 [[xmip_applications.send_ports]]
 name = "Inventory reports to ERP"
+retry = { attempts = 8, backoff = "2s" }
 requires = ["erp-direct"]
 
 [[xmip_applications.send_ports]]
 name = "Item master to Party-D"
+retry = { attempts = 8, backoff = "2s" }
+requires = ["firewall-party-d"]
 
 [[xmip_applications.send_ports]]
 name = "Payments to Party-E"
+retry = { attempts = 8, backoff = "2s" }
+requires = ["firewall-party-e", "online"]
 
 [[xmip_applications.subscriptions]]
 id = "Purchase order responses"
@@ -441,7 +485,14 @@ filter = "\"content:edi:UNH/2/1\" = 'PAYMUL' and \"content:edi:UNB/3/1\" = 'PART
 # for the nodes that declare `online`, NAT out of a second adapter on the
 # host's uplink (ADR-0015, amendment 2026-11-24: "A good choice would be the
 # DC"). Windows Server is Server Core (the owner, 2026-11-21).
+# The firewall between the cluster and its far ends, a file of its own
+# beside this one: it stands in for the network's own, so it is no Xmip
+# configuration (the owner, 2026-12-08: "Keep it in a TOML file"; ADR-0028,
+# amendment 2026-12-08). The far ends enforce it as local processes, the
+# machines' own firewall rules on virtual machines, and the Firewall Report
+# tries every crossing against it.
 [environment]
+firewall = "reference-environment-firewall.toml"
 domain = "xmip.test"
 domain_controller = "DC01"
 gateway = "DC01"
@@ -459,12 +510,12 @@ disk_gb = 32
 # lays them out: three that send to it and three it sends to (ADR-0028,
 # amendment 2026-11-22). They are the System Tests', never Xmip's: as local
 # processes each is the process xmip-system-test-<cluster>-external-<name>,
-# on a virtual machine the service xmip-<name>. A sender drops into Receive
-# Locations, each round the next sender in turn into each, so every sender
-# reaches every node that receives; a receiver takes what Send Ports
-# deliver, each Send Port delivering to one, round robin in the order they
-# are placed in. Rename them here: nothing in the System Tests' code names
-# one.
+# on a virtual machine the service xmip-<name>. A sender drops into the
+# Receive Locations its openings of the firewall reach, and a receiver takes
+# what the Send Ports its openings let out deliver (ADR-0028, amendment
+# 2026-12-08: "The External TXn's should send in to the Internal RXn's").
+# Renamed here, the firewall's file names them too: nothing in the System
+# Tests' code names one.
 [environment.far_ends]
 senders = ["EXTTX1", "EXTTX2", "EXTTX3"]
 receivers = ["EXTRX1", "EXTRX2", "EXTRX3"]

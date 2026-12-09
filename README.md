@@ -243,7 +243,21 @@ arrived whole where their route sends them, how long each took, and Done
 for one lost, at another Send Port or with other bytes. At Realistic stress
 every fifty seconds one Receive Location's Party also sends a document no
 Subscription takes (`documents/unrouted/`); the node keeps it in its Dead
-Message Queue, and that Location's verdict is Stressed for the strike. A
+Message Queue, and that Location's verdict is Stressed for the strike. As
+local processes the same turn makes one placed Send Port's folder, chosen by
+the turn alone, unwritable to the run's account for the same ten seconds
+(`src/unwritable.rs`, `src/carried/struck.rs`; ADR-0028, amendment
+2026-12-08): on Windows an entry denying everyone the folder's writes, on
+Linux and macOS mode 0555, then the mode it had. The node's writes into it
+are refused by the operating system, which the file transport counts
+retryable, and the Send Port tries each again after its backoff, the
+Reference Environment's `retry = { attempts = 8, backoff = "2s" }`, longer
+than the strike; a file sent to it in the strike is held, said so, never
+Stressed, and judged Delivered once it arrives. The folder is made writable
+again as the ten seconds end and as the roll ends; while it holds, the strike
+is recorded beneath the run's directory, `unwritable.toml`, so a roll stopped
+in a strike is given back by `xmip-system-test-roll --writable <cluster>`,
+which `Stop-XmipTest` asks, and by the cluster's next roll as it starts. A
 run of such nodes runs nothing else: no scenario in the roll's own process,
 `[run] tests` says only Carried, a test named for it is REFUSED, and so is
 such a run with no Receive Location placed on its nodes; the 86-transport
@@ -260,12 +274,23 @@ simulated nodes alone, and only they carry the relayed scenarios.
 a process of its own here (src/external.rs, its program src/bin/external.rs;
 ADR-0028, amendment 2026-11-22): three senders and three receivers, named in
 the cluster's file, `[environment.far_ends]`, each run from an image of its
-own, `xmip-system-test-<cluster>-external-<name>`. Each round each Receive
-Location's document goes through the next sender in turn, which drops it as
-the rig did, so every sender reaches every node that receives; each Send
-Port delivers to one receiver, round robin in the order the Send Ports are
-placed, which moves each file into a folder of its own and tells the roll
-the Send Port, the file and when, and Carried judges it there. Each ends
+own, `xmip-system-test-<cluster>-external-<name>`. They stand behind the
+Reference Environment's firewall, `configuration/reference-environment-firewall.toml`
+beside its file (ADR-0028, amendment 2026-12-08; the owner, 2026-12-08: *The
+External TXn's should send in to the Internal RXn's. Should be the same on
+the TX side of Xmip. Just keep 1-2 so you can see that not every RX is
+accepted on any node*): each Receive Location's document goes through the
+sender its opening names, which drops it as the rig did, and each Send Port
+delivers to the receiver its opening names, which moves each file into a
+folder of its own and tells the roll the Send Port, the file and when, and
+Carried judges it there. Each far end is started with `--firewall` and asks
+the firewall first, refusing and auditing as `firewall.refused` what no
+opening lets through (src/external/firewall.rs, the one check
+`xmip-core-firewall` makes); in a run's first round the roll tries every
+pair it refuses once, and records each under `<cluster>/firewall/<from>/<to>`,
+Fine where it was refused (src/external/crossing.rs). A run whose nodes the
+firewall does not open for, `-Nodes` naming its own, has none between: the
+next sender in turn, and the receiver of each Send Port's turn. Each ends
 with its input and audits how many files it sent or received; the roll's
 stop says each count after *carried*.
 
@@ -285,9 +310,10 @@ process, `xmip-system-test-external --serve`, its port 7423 reached where
 it is published on this computer, and each Receive Location is pushed to at
 its node's container address. The nodes' Receive Locations listen over the
 Hypertext Transfer Protocol (HTTP) on their nodes, as `xmip-service --slice --bind --listen` binds them,
-and each round the sender whose turn it is pushes to each, so every sender
-reaches every node that receives; each Send Port puts over SFTP on the
-receiver of its turn, `configure::placed::far_ends::far_end_of`, a user of
+and the sender its opening names pushes to each; each Send Port puts over
+SFTP on the receiver its opening names, `configure::placed::far_ends::bound`,
+and the machines' own firewall rules, written from the same file, refuse the
+rest (`xmip-service --openings`), a user of
 its own, served by Xmip's own SFTP server (`src/far_end.rs`). Each user logs
 in by the password its Location's secret holds, `far-end.<user>`: the roll
 mints it, sets it on the node that takes the Location through its operate
@@ -743,6 +769,8 @@ delivered to, with a transport, addressing or contract fault. At
 `harsh` and `brutal` add the realistic table scaled to the level. The
 turn is the clock's, so every node agrees on it, and the target is the
 turn's alone, so a test asserts it. `file` carries no fault at any level.
+Where Carried drives nodes as local processes, the same turn also makes one
+placed Send Port's folder unwritable for its ten seconds, as Carried says.
 
 **The drop box** (`src/drop_box.rs`). The owner, 2026-10-13: *induce
 multiple files for FILE and (S)FTP(S) so I can see that it holds up*, and

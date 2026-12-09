@@ -5,17 +5,17 @@
 //! `program.rs` on 2026-11-22.
 
 use std::path::PathBuf;
+
+use super::program::Port;
+
 /// What one far end was started to do.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Does {
     /// Drops what it is handed into Receive Locations.
     Sends,
-    /// Takes what the Send Ports `ports`, each by its name and folder,
-    /// deliver, into `into`.
-    Receives {
-        into: PathBuf,
-        ports: Vec<(String, PathBuf)>,
-    },
+    /// Takes what the Send Ports `ports`, each by its name, folder, node and
+    /// path, deliver, into `into`.
+    Receives { into: PathBuf, ports: Vec<Port> },
     /// On a machine of its own: serves the roll's sessions, its certificate
     /// in `folder` (`serving.rs`).
     Serves { folder: PathBuf },
@@ -50,17 +50,21 @@ impl Does {
     }
 }
 
-/// A far end's command line: its name and what it does.
+/// A far end's command line: its name, what it does, and whether the
+/// Reference Environment's firewall stands before it, as local processes
+/// (`crate::external::firewall`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Program {
     pub name: String,
     pub does: Does,
+    pub firewall: bool,
 }
 
 impl Program {
     /// The command line `arguments`, the program's own name left out:
     /// `--name <name> --sender`, or `--name <name> --receiver --into
-    /// <folder>` and `--port <Send Port> <folder>` for each Send Port; on a
+    /// <folder>` and `--port <Send Port> <folder> <node> <path>` for each Send
+    /// Port, either with `--firewall` behind the firewall; on a
     /// machine of its own `--name <name> --serve` or `--install`, and
     /// `--listening`, each with `--configuration <folder>`, the folder of
     /// its certificate.
@@ -71,7 +75,7 @@ impl Program {
     pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Self, String> {
         let mut arguments = arguments.into_iter();
         let (mut name, mut into, mut folder) = (None, None, None);
-        let (mut said, mut ports) = (Vec::new(), Vec::new());
+        let (mut said, mut ports, mut firewall) = (Vec::new(), Vec::new(), false);
         while let Some(argument) = arguments.next() {
             let mut value = |what: &str| {
                 arguments
@@ -83,10 +87,17 @@ impl Program {
                 "--into" => into = Some(PathBuf::from(value("a folder")?)),
                 "--configuration" => folder = Some(PathBuf::from(value("a folder")?)),
                 "--port" => {
-                    let port = value("a Send Port's name and its folder")?;
-                    let folder = value("a Send Port's name and its folder")?;
-                    ports.push((port, PathBuf::from(folder)));
+                    let what = "a Send Port's name, its folder, its node and its path";
+                    let (name, folder) = (value(what)?, PathBuf::from(value(what)?));
+                    let (node, path) = (value(what)?, value(what)?);
+                    ports.push(Port {
+                        name,
+                        folder,
+                        node,
+                        path,
+                    });
                 }
+                "--firewall" => firewall = true,
                 "--sender" | "--receiver" | "--serve" | "--install" | "--listening" => {
                     said.push(argument);
                 }
@@ -112,7 +123,14 @@ impl Program {
             (None, Does::Listens) => String::new(),
             (None, _) => return Err("--name is missing".to_string()),
         };
-        Ok(Self { name, does })
+        if firewall && !matches!(does, Does::Sends | Does::Receives { .. }) {
+            return Err("--firewall stands before a sender or a receiver alone".to_string());
+        }
+        Ok(Self {
+            name,
+            does,
+            firewall,
+        })
     }
 }
 
@@ -127,14 +145,25 @@ mod tests {
             said("--name a --sender").expect("a sender").does,
             Does::Sends
         );
-        let receiver = said("--name b --receiver --into in --port p out").expect("a receiver");
+        let cluster = crate::support::test_cluster();
+        let sending = &cluster.with_role("sending").name;
+        let receiver = said(&format!(
+            "--name b --receiver --into in --port p out {sending} p --firewall"
+        ))
+        .expect("a receiver");
         assert_eq!(
             receiver.does,
             Does::Receives {
                 into: PathBuf::from("in"),
-                ports: vec![("p".to_string(), PathBuf::from("out"))],
+                ports: vec![Port {
+                    name: "p".to_string(),
+                    folder: PathBuf::from("out"),
+                    node: sending.clone(),
+                    path: "p".to_string(),
+                }],
             }
         );
+        assert!(receiver.firewall);
         assert_eq!(
             said("--name c --serve --configuration tls")
                 .expect("a far end on a machine of its own")
@@ -156,6 +185,8 @@ mod tests {
             "--name a --x",
             "--name a --serve",
             "--configuration tls --serve",
+            "--name a --receiver --into in --port p out",
+            "--name c --serve --configuration tls --firewall",
         ] {
             assert!(said(wrong).is_err(), "{wrong}");
         }
