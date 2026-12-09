@@ -123,6 +123,9 @@ impl Externals {
             firewall: Some(firewall.clone()),
             tried_out: Vec::new(),
             turn: 0,
+            // On machines the proxies are machines of the environment.
+            proxies: Vec::new(),
+            door: None,
         };
         for name in &named.senders {
             let at = (name.as_str(), machines);

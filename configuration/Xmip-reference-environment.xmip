@@ -98,6 +98,17 @@ anchors = "tls/anchors.pem"
 roles = "receiving"
 capabilities = ["online", "firewall-party-a"]
 
+# The reverse proxy in front of RX1, which the proxy settings beside this
+# file place there, is trusted to tell whom each connection is for by the
+# PROXY protocol v2, TLS passed through it to the node (ADR-0078): Xmip's to
+# declare, once. Where the name resolves to nothing, as on a computer of
+# its own, it trusts nothing.
+[[nodes.RX1.proxy.trusted]]
+name = "front door"
+addresses = ["RPX1"]
+tells = "proxy-protocol"
+tls = "xmip"
+
 [nodes.RX2]
 roles = "receiving"
 capabilities = ["firewall-party-b", "firewall-party-c"]
@@ -490,9 +501,14 @@ filter = "\"content:edi:UNH/2/1\" = 'PAYMUL' and \"content:edi:UNB/3/1\" = 'PART
 # configuration (the owner, 2026-12-08: "Keep it in a TOML file"; ADR-0028,
 # amendment 2026-12-08). The far ends enforce it as local processes, the
 # machines' own firewall rules on virtual machines, and the Firewall Report
-# tries every crossing against it.
+# tries every crossing against it. The proxy settings the infrastructure
+# sets, a file of its own beside this one the same way (the owner,
+# 2026-12-09: "Xmip may reach, but firewall and proxy settings make the
+# rules for reach of Xmip"; ADR-0078): Deploy-XmipEnvironment sets them on
+# each machine, and the Proxy Report judges every crossing within them.
 [environment]
 firewall = "reference-environment-firewall.toml"
+proxy = "reference-environment-proxy.toml"
 domain = "xmip.test"
 domain_controller = "DC01"
 gateway = "DC01"
@@ -515,10 +531,13 @@ disk_gb = 32
 # what the Send Ports its openings let out deliver (ADR-0028, amendment
 # 2026-12-08: "The External TXn's should send in to the Internal RXn's").
 # Renamed here, the firewall's file names them too: nothing in the System
-# Tests' code names one.
+# Tests' code names one. The proxies the proxy settings name, each on an
+# AlmaLinux machine of its own: PRX1 an HTTP CONNECT proxy, PRX2 a SOCKS5
+# one, RPX1 the reverse proxy in front of RX1 (ADR-0078).
 [environment.far_ends]
 senders = ["EXTTX1", "EXTTX2", "EXTTX3"]
 receivers = ["EXTRX1", "EXTRX2", "EXTRX3"]
+proxies = ["PRX1", "PRX2", "RPX1"]
 
 # What a run in containers runs every node and far end in, one container
 # each, Start-XmipTest -Container (ADR-0015 and ADR-0028, amendments

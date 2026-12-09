@@ -24,6 +24,10 @@ pub enum Does {
     Installs { folder: PathBuf },
     /// Says the ports it serves on, which its machine's firewall opens.
     Listens,
+    /// As local processes, a forward proxy the Reference Environment's
+    /// proxy settings name, of the kind they reach it as, the far ends
+    /// they name reached at `door` (`proxying.rs`; ADR-0078).
+    Proxies { door: String },
 }
 
 impl Does {
@@ -36,6 +40,7 @@ impl Does {
             Self::Serves { .. } => "serves",
             Self::Installs { .. } => "installs",
             Self::Listens => "listens",
+            Self::Proxies { .. } => "proxies",
         }
     }
 
@@ -46,6 +51,7 @@ impl Does {
             Self::Sends => "sent",
             Self::Receives { .. } => "received",
             Self::Serves { .. } | Self::Installs { .. } | Self::Listens => "carried",
+            Self::Proxies { .. } => "tunneled",
         }
     }
 }
@@ -67,14 +73,15 @@ impl Program {
     /// Port, either with `--firewall` behind the firewall; on a
     /// machine of its own `--name <name> --serve` or `--install`, and
     /// `--listening`, each with `--configuration <folder>`, the folder of
-    /// its certificate.
+    /// its certificate; and as local processes `--name <name> --proxy
+    /// --door <address>`, a forward proxy.
     ///
     /// # Errors
     ///
     /// What is missing or not understood, in words.
     pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Self, String> {
         let mut arguments = arguments.into_iter();
-        let (mut name, mut into, mut folder) = (None, None, None);
+        let (mut name, mut into, mut folder, mut door) = (None, None, None, None);
         let (mut said, mut ports, mut firewall) = (Vec::new(), Vec::new(), false);
         while let Some(argument) = arguments.next() {
             let mut value = |what: &str| {
@@ -86,6 +93,7 @@ impl Program {
                 "--name" => name = Some(value("a name")?),
                 "--into" => into = Some(PathBuf::from(value("a folder")?)),
                 "--configuration" => folder = Some(PathBuf::from(value("a folder")?)),
+                "--door" => door = Some(value("an address")?),
                 "--port" => {
                     let what = "a Send Port's name, its folder, its node and its path";
                     let (name, folder) = (value(what)?, PathBuf::from(value(what)?));
@@ -98,13 +106,19 @@ impl Program {
                     });
                 }
                 "--firewall" => firewall = true,
-                "--sender" | "--receiver" | "--serve" | "--install" | "--listening" => {
+                "--sender" | "--receiver" | "--serve" | "--install" | "--listening" | "--proxy" => {
                     said.push(argument);
                 }
                 other => return Err(format!("{other} is not understood")),
             }
         }
         let does = match (said.as_slice(), into, folder) {
+            ([one], None, None) if one == "--proxy" && ports.is_empty() && door.is_some() => {
+                Does::Proxies {
+                    door: door.take().unwrap_or_default(),
+                }
+            }
+            _ if door.is_some() => return Err("--door is a --proxy's alone".to_string()),
             ([one], None, None) if one == "--sender" && ports.is_empty() => Does::Sends,
             ([one], Some(into), None) if one == "--receiver" => Does::Receives { into, ports },
             ([one], None, Some(folder)) if one == "--serve" => Does::Serves { folder },
@@ -112,8 +126,9 @@ impl Program {
             ([one], None, Some(_)) if one == "--listening" => Does::Listens,
             _ => {
                 return Err(
-                    "a far end is --sender alone, --receiver with --into and its --port, or \
-                     --serve, --install or --listening with --configuration"
+                    "a far end is --sender alone, --receiver with --into and its --port, \
+                     --proxy with --door, or --serve, --install or --listening with \
+                     --configuration"
                         .to_string(),
                 );
             }
@@ -178,7 +193,17 @@ mod tests {
                 .does,
             Does::Listens
         );
+        assert_eq!(
+            said("--name PRX1 --proxy --door 127.0.0.1:9")
+                .expect("a proxy")
+                .does,
+            Does::Proxies {
+                door: "127.0.0.1:9".to_string()
+            }
+        );
         for wrong in [
+            "--name PRX1 --proxy",
+            "--name a --sender --door 127.0.0.1:9",
             "--sender",
             "--name a",
             "--name a --sender --receiver",

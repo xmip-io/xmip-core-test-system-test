@@ -4,7 +4,9 @@
 //! or dropped by the rig itself, then recorded with the Send Port its route
 //! names and said as a recent item. Split from `carried.rs` on 2026-11-22.
 //! And, in a run's first round, every pair the firewall refuses tried, each
-//! judged as a health record of its own (ADR-0028, amendment 2026-12-08).
+//! judged as a health record of its own (ADR-0028, amendment 2026-12-08),
+//! and every crossing the proxy settings put through a proxy probed through
+//! it, each judged the same way (ADR-0078).
 
 use std::time::Instant;
 
@@ -115,6 +117,53 @@ impl Carried {
                 scope: format!("{root}/firewall/{}/{}", trial.from, trial.to),
                 health,
                 severity: if health == Health::Fine { 0 } else { 60 },
+                evidence,
+                observed_unix_nanos: now,
+            });
+        }
+    }
+
+    /// Every crossing the proxy settings put through a proxy, probed
+    /// through it as it runs as a far end of its own, each judged under
+    /// `<root>/proxy/<node>/<far end>`: Fine where the probe met what the
+    /// settings say, a tunnel opened or a blocked one refused, and Done
+    /// where it did not; one Done record where the crossings did not read.
+    pub(super) fn proxied(&mut self, root: &str, snapshot: &mut Snapshot, now: i64) {
+        let Some(far) = self.far.as_ref() else {
+            return;
+        };
+        let probes = match far.proxied() {
+            Ok(probes) => probes,
+            Err(problem) => {
+                snapshot.record_health(HealthRecord {
+                    scope: format!("{root}/proxy"),
+                    health: Health::Done,
+                    severity: 60,
+                    evidence: problem,
+                    observed_unix_nanos: now,
+                });
+                return;
+            }
+        };
+        for probe in probes {
+            let health = if probe.as_said {
+                Health::Fine
+            } else {
+                Health::Done
+            };
+            let evidence = format!(
+                "{} reaches {} through {}, {} as the proxy settings say: {}; {}",
+                probe.node,
+                probe.peer,
+                probe.proxy,
+                probe.verdict,
+                probe.probed.words(),
+                probe.probed.why()
+            );
+            snapshot.record_health(HealthRecord {
+                scope: format!("{root}/proxy/{}/{}", probe.node, probe.peer),
+                health,
+                severity: if probe.as_said { 0 } else { 60 },
                 evidence,
                 observed_unix_nanos: now,
             });

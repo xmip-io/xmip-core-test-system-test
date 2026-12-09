@@ -294,6 +294,26 @@ next sender in turn, and the receiver of each Send Port's turn. Each ends
 with its input and audits how many files it sent or received; the roll's
 stop says each count after *carried*.
 
+**The proxies** the Reference Environment's proxy settings name stand
+beside the far ends, `configuration/reference-environment-proxy.toml`
+beside its file in `[environment] proxy` (ADR-0078; the owner, 2026-12-09:
+*Xmip may reach, but firewall and proxy settings make the rules for reach
+of Xmip*; *Reach or accept*): PRX1, an HTTP CONNECT proxy TX3 reaches its
+far ends through, and WP2 too but for the one its `no_proxy` lets past;
+PRX2, a SOCKS5 proxy TX2 reaches its far ends through; and RPX1, the
+reverse proxy in front of RX1, which RX1's `[[proxy.trusted]]` names. As local processes PRX1 and PRX2 each run as a
+far end of its own, the proxy library's stand-ins
+(`src/external/proxying.rs`), and every far end they tunnel to is reached
+at a door the roll holds open on loopback, since the far ends listen on no
+network address of their own; in a run's first round the roll probes every
+crossing the settings put through a proxy, through it, and records each
+under `<cluster>/proxy/<node>/<far end>`, Fine where the probe met what
+the settings say — a tunnel opened where the crossing is *reached
+through*, refused where it is *blocked* (`src/external/proxied.rs`).
+RPX1, writing the PROXY protocol v2, runs where the Xmip environment's
+machines do; where its name does not resolve, RX1 trusts no address in
+its stead and accepts its senders directly.
+
 **The far ends on virtual machines of their own** (`src/external/serving.rs`
 and `remote.rs`; ADR-0028, amendments 2026-11-22 and 2026-11-25) drive the
 nodes on virtual machines: EXTTX1 to EXTTX3 and EXTRX1 to EXTRX3, named

@@ -24,6 +24,7 @@ use xaudit::program_audit::ProgramAudit;
 use xmip_core_test_system_test::external::command::{Does, Program};
 use xmip_core_test_system_test::external::firewall::Guard;
 use xmip_core_test_system_test::external::program;
+use xmip_core_test_system_test::external::proxying;
 use xmip_core_test_system_test::external::serving;
 use xmip_core_test_system_test::{cluster_name, cluster_root, image, process_audit};
 
@@ -32,6 +33,7 @@ usage: xmip-system-test-external --name EXTTX1 --sender [--firewall]
        xmip-system-test-external --name EXTRX1 --receiver --into <folder>
                                 [--port <Send Port> <folder> <node> <path>]...
                                 [--firewall]
+       xmip-system-test-external --name PRX1 --proxy --door <address>
        xmip-system-test-external --name TX1 --serve --configuration <folder>
        xmip-system-test-external --name TX1 --install --configuration <folder>
        xmip-system-test-external --configuration <folder> --listening
@@ -43,7 +45,10 @@ tab-separated, drops it there and answers `dropped` or `failed`. With
 --firewall, as local processes, the Reference Environment's firewall stands
 before it: what no opening lets through is refused and audited. A receiver moves each whole file a Send Port
 delivers into its folder and says `arrived`, the Send Port, the file and
-when. Each ends when its input does. On a machine of its own, --serve
+when. As local processes, --proxy runs a forward proxy the Reference
+Environment's proxy settings name, as they reach it, on loopback, every
+far end reached at --door, and says `ready` and `listening` with its
+address. Each ends when its input does. On a machine of its own, --serve
 serves the roll's sessions over Xmip's mutual TLS on port 7423, its
 certificate node.pem, node.key and anchors.pem in --configuration, a
 sender pushing to listening Receive Locations and a receiver serving its
@@ -120,33 +125,31 @@ fn main() -> ExitCode {
         None => None,
     };
     let input = std::io::stdin().lock();
-    let carried = match &started.does {
+    let carrying = match &started.does {
         Does::Serves { folder } => return served(&audit, &started.name, folder),
-        Does::Installs { folder } => {
-            return match serving::install(&started.name, folder) {
-                Ok(said) => {
-                    println!("OK: {said}");
-                    ExitCode::SUCCESS
-                }
-                Err(problem) => {
-                    let problem = format!("external {}: {problem}", started.name);
-                    process_audit::fail(&audit, "install", &problem);
-                    eprintln!("{problem}");
-                    ExitCode::FAILURE
-                }
-            };
-        }
+        Does::Installs { folder } => return installed(&audit, &started.name, folder),
         Does::Listens => return ExitCode::SUCCESS,
-        Does::Sends => program::sending(input, &mut std::io::stdout().lock(), guard.as_ref()),
+        Does::Sends => Ok(program::sending(
+            input,
+            &mut std::io::stdout().lock(),
+            guard.as_ref(),
+        )),
+        Does::Proxies { door } => {
+            let mut output = std::io::stdout().lock();
+            proxying::proxying(&started.name, door, input, &mut output)
+                .map_err(|problem| ("proxy", problem))
+        }
         Does::Receives { into, ports } => {
-            match program::receiving(into, ports, input, std::io::stdout(), guard.as_ref()) {
-                Ok(taken) => taken,
-                Err(problem) => {
-                    let problem = format!("external {}: {problem}", started.name);
-                    process_audit::fail(&audit, "receive", &problem);
-                    return ExitCode::FAILURE;
-                }
-            }
+            program::receiving(into, ports, input, std::io::stdout(), guard.as_ref())
+                .map_err(|problem| ("receive", problem))
+        }
+    };
+    let carried = match carrying {
+        Ok(carried) => carried,
+        Err((step, problem)) => {
+            let problem = format!("external {}: {problem}", started.name);
+            process_audit::fail(&audit, step, &problem);
+            return ExitCode::FAILURE;
         }
     };
     process_audit::stop(
@@ -163,6 +166,23 @@ fn main() -> ExitCode {
 /// `took` in milliseconds to the microsecond, as a record says it.
 fn millis(took: Duration) -> String {
     format!("{:.3}", took.as_secs_f64() * 1000.0)
+}
+
+/// The far end `name` registered as a service on its machine and started,
+/// its certificate in `folder`; what the registration said, or why not.
+fn installed(audit: &ProgramAudit, name: &str, folder: &std::path::Path) -> ExitCode {
+    match serving::install(name, folder) {
+        Ok(said) => {
+            println!("OK: {said}");
+            ExitCode::SUCCESS
+        }
+        Err(problem) => {
+            let problem = format!("external {name}: {problem}");
+            process_audit::fail(audit, "install", &problem);
+            eprintln!("{problem}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 /// The far end `name` served on its machine, its certificate in `folder`:

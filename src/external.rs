@@ -29,16 +29,26 @@
 //! receiver's own folder, where Carried judges it as before
 //! (`crate::carried`). Each ends when its input does, as the run ends or
 //! the roll with it, and audits what it carried ([`program`]).
+//!
+//! **The proxies.** The forward proxies the Reference Environment's proxy
+//! settings name run as far ends of their own too ([`proxying`];
+//! ADR-0078), each reaching every far end at the door the roll holds open,
+//! and in the first round the roll probes through them every crossing the
+//! settings put through a proxy ([`proxied`]).
 
 pub mod command;
 pub mod crossing;
 pub mod firewall;
+mod naming;
 pub mod program;
+pub mod proxied;
+pub mod proxying;
 pub mod remote;
 mod running;
 pub mod serving;
 
 use std::io::Write;
+use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -49,7 +59,9 @@ use xfirewall::{Direction, Firewall, Place};
 
 use crate::carried::{Arrived, Binding, Spot};
 use crate::reference_environment::CLUSTER;
+pub use naming::{Named, named};
 use program::{Answer, Order};
+use proxied::Door;
 use running::{Running, Told};
 
 /// How long a sender may take to say it dropped a file: a bound on the
@@ -59,66 +71,6 @@ const ANSWER: Duration = Duration::from_secs(5);
 
 /// How long a far end may take to end once its input does.
 const STOPPING: Duration = Duration::from_secs(5);
-
-/// Where a cluster file names its far ends.
-const FAR_ENDS: &str = "cluster.xmip's [environment.far_ends]";
-
-/// The far ends a cluster file names, each by its name.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Named {
-    pub senders: Vec<String>,
-    pub receivers: Vec<String>,
-}
-
-/// The far ends the cluster file `text` names in `[environment.far_ends]`:
-/// its `senders` and its `receivers`. The System Tests' is
-/// `crate::reference_environment::CLUSTER`.
-///
-/// # Errors
-///
-/// REFUSED, in words, where the file does not read, names no sender or no
-/// receiver, or names one no process can be called or one twice.
-pub fn named(text: &str) -> Result<Named, String> {
-    let file: toml::Table = text
-        .parse()
-        .map_err(|error| format!("REFUSED: {FAR_ENDS}: {error}"))?;
-    let table = file
-        .get("environment")
-        .and_then(|environment| environment.get("far_ends"));
-    let list = |key: &str| -> Result<Vec<String>, String> {
-        let names: Vec<String> = table
-            .and_then(|table| table.get(key))
-            .and_then(toml::Value::as_array)
-            .map_or_default(|names| {
-                names
-                    .iter()
-                    .filter_map(|name| name.as_str().map(str::to_string))
-                    .collect()
-            });
-        if names.is_empty() {
-            return Err(format!("REFUSED: {FAR_ENDS} names no {key}"));
-        }
-        Ok(names)
-    };
-    let named = Named {
-        senders: list("senders")?,
-        receivers: list("receivers")?,
-    };
-    let mut seen: Vec<&String> = Vec::new();
-    for name in named.senders.iter().chain(&named.receivers) {
-        if !crate::image::shaped(name) {
-            return Err(format!(
-                "REFUSED: {FAR_ENDS} names {name}: a far end's name is letters, digits and \
-                 hyphens starting with a letter, since its process is named for it"
-            ));
-        }
-        if seen.contains(&name) {
-            return Err(format!("REFUSED: {FAR_ENDS} names {name} twice"));
-        }
-        seen.push(name);
-    }
-    Ok(named)
-}
 
 /// The far ends of a run, started.
 pub struct Externals {
@@ -134,6 +86,12 @@ pub struct Externals {
     tried_out: Vec<(String, String, String)>,
     /// With no firewall, the sender whose turn is next.
     turn: usize,
+    /// Each forward proxy the proxy settings name, running, and where it
+    /// listens; none where the run's nodes are not the Reference
+    /// Environment's.
+    proxies: Vec<(Running, SocketAddr)>,
+    /// Where the proxies reach every far end; closed after them.
+    door: Option<Door>,
 }
 
 /// Whether `placement` crosses an opening of `firewall`: a Receive Location
@@ -183,6 +141,8 @@ impl Externals {
             firewall: behind.then_some(firewall),
             tried_out: Vec::new(),
             turn: 0,
+            proxies: Vec::new(),
+            door: None,
         };
         let guarded = || behind.then(|| "--firewall".to_string());
         for name in &named.senders {
@@ -248,6 +208,9 @@ impl Externals {
             let running =
                 Running::start(program, (cluster, name, area), &arguments, Some(arrived))?;
             started.receivers.push(running);
+        }
+        if behind {
+            started.proxying(program, (cluster, area), &named.proxies)?;
         }
         Ok((started, judged))
     }
@@ -372,12 +335,25 @@ impl Externals {
 impl Drop for Externals {
     /// Every far end ended by the end of its input, waited for, and killed
     /// where it did not end; one on a machine of its own ends its session
-    /// with the connection.
+    /// with the connection. The door the proxies reach the far ends at is
+    /// closed after them.
     fn drop(&mut self) {
-        for one in self.senders.iter_mut().chain(self.receivers.iter_mut()) {
+        let proxies = self.proxies.iter_mut().map(|(running, _)| running);
+        for one in self
+            .senders
+            .iter_mut()
+            .chain(self.receivers.iter_mut())
+            .chain(proxies)
+        {
             drop(one.input.take());
         }
-        for one in self.senders.iter_mut().chain(self.receivers.iter_mut()) {
+        let proxies = self.proxies.iter_mut().map(|(running, _)| running);
+        for one in self
+            .senders
+            .iter_mut()
+            .chain(self.receivers.iter_mut())
+            .chain(proxies)
+        {
             if let Some(child) = one.child.as_mut()
                 && !crate::served::exited(child, STOPPING)
             {

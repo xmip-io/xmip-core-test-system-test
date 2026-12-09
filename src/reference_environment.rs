@@ -1,9 +1,10 @@
 //! The Reference Environment, Xmip's one definition of an environment
 //! (ADR-0028, amendments 2026-11-26 and 2026-11-28), as this repository
-//! ships it: its text, its file, the firewall it names, and how a roll names
-//! its cluster from it.
+//! ships it: its text, its file, the firewall and the proxy settings it
+//! names, and how a roll names its cluster from it.
 
 use xfirewall::Firewall;
+use xproxy::Proxies;
 
 /// The Reference Environment's file, from this repository's root: written
 /// once, for [`CLUSTER`] and [`FILE`] alike.
@@ -37,6 +38,26 @@ pub fn firewall() -> Result<Firewall, String> {
     let firewall = Firewall::read(FIREWALL)?;
     firewall.agrees(CLUSTER)?;
     Ok(firewall)
+}
+
+/// The proxy settings' file the Reference Environment names in
+/// `[environment] proxy`, beside it: the infrastructure's own, standing in
+/// for what IT sets on each machine, and so no Xmip configuration (the
+/// owner, 2026-12-09: *Xmip may reach, but firewall and proxy settings make
+/// the rules for reach of Xmip*; ADR-0078).
+pub const PROXY: &str = include_str!("../configuration/reference-environment-proxy.toml");
+
+/// The Reference Environment's proxy settings: every node's of [`PROXY`],
+/// its forward proxies and the reverse proxy in front of RX1, each node
+/// they name one of the Reference Environment's.
+///
+/// # Errors
+/// Where the file does not read, or names a node the Reference Environment
+/// does not declare (`Proxies::agrees`).
+pub fn proxies() -> Result<Proxies, String> {
+    let proxies = Proxies::read(PROXY)?;
+    proxies.agrees(CLUSTER)?;
+    Ok(proxies)
 }
 
 /// How a roll names its cluster for a person: the short name the Reference
@@ -81,5 +102,19 @@ mod tests {
         assert_eq!(fixture.name, declared.as_str());
         assert!(fixture.path.ends_with(FILE), "{}", fixture.path.display());
         assert_eq!(configure::fixture::REFERENCE_FILE, FILE);
+    }
+
+    /// The file it names in `[environment] proxy` is the one shipped beside
+    /// it, and every node and proxy it names is the Reference Environment's.
+    #[test]
+    fn the_proxy_settings_it_names_beside_it_read_and_agree() {
+        assert_eq!(
+            configure::cluster::environment_file(CLUSTER, xproxy::PROXY),
+            Ok(Some("reference-environment-proxy.toml".to_string()))
+        );
+        let proxies = proxies().expect("the proxy settings read and agree");
+        assert!(proxies.settings("TX3").is_some() && proxies.in_front_of("RX1").is_some());
+        let far_ends = crate::external::named(CLUSTER).expect("named");
+        assert_eq!(far_ends.proxies, ["PRX1", "PRX2", "RPX1"]);
     }
 }

@@ -96,6 +96,12 @@ configure = { workspace = true }
 # ADR-0028, amendments 2026-12-08 and 2026-12-09). xfirewall, because the
 # far ends' enforcement is the module `external::firewall`.
 xfirewall = { workspace = true }
+# The Reference Environment's proxy settings, every crossing judged within
+# them and probed through the forward proxies the far ends run as local
+# processes (`external::proxying`, `carried::proxied`; ADR-0078), the proxy
+# library's stand-ins serving as those proxies. xproxy, as xfirewall.
+xproxy = { workspace = true }
+proxy = { workspace = true, features = ["far-end"] }
 route = { workspace = true }
 # What the Parties' documents are routed by, read as a node reads it: the
 # `content` route technology over the `edi` path language, made where

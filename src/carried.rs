@@ -295,6 +295,7 @@ impl Carried {
         }
         if self.rounds == 0 {
             self.refusals(root, snapshot, now);
+            self.proxied(root, snapshot, now);
         }
         self.rounds += 1;
         self.judge(root, now);
