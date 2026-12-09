@@ -11,7 +11,7 @@
 use observe::{Health, HealthRecord};
 
 /// How one round went for a scope.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mark {
     /// Green this round.
     Pass,

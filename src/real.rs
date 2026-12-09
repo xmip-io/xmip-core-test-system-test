@@ -26,6 +26,7 @@
 //! publishes through the runtime's one gatherer (`runtime::plane::gather`,
 //! [`gathered`]), and the run says per node which it is.
 
+use std::fmt;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -35,6 +36,7 @@ use runtime::plane::gather::{Follow, Gatherer, Reach};
 use runtime::plane::{Outcome, Remote};
 use xcluster::{ClusterError, Member, Membership};
 
+use crate::Error;
 use crate::environment::{self, Machines};
 use crate::roster::Roster;
 
@@ -45,6 +47,7 @@ use mapped::mapped;
 /// A run's nodes, sorted: the real ones as they answered, their names, the
 /// roster with each real node's roles as it declared them, and the
 /// simulated nodes alone, which are all the run spawns.
+#[derive(Debug)]
 pub struct Sorted {
     pub real: Vec<RealNode>,
     pub names: Vec<String>,
@@ -60,7 +63,7 @@ pub struct Sorted {
 /// # Errors
 ///
 /// As [`environment::machines`] and [`found`].
-pub fn sorted(cluster: &str, roster: Roster) -> Result<Sorted, String> {
+pub fn sorted(cluster: &str, roster: Roster) -> Result<Sorted, Error> {
     let machines = environment::machines()?;
     let certificate = environment::certificate();
     sort(cluster, roster, machines.as_ref(), certificate.as_deref())
@@ -73,12 +76,9 @@ fn sort(
     roster: Roster,
     machines: Option<&Machines>,
     certificate: Option<&Path>,
-) -> Result<Sorted, String> {
+) -> Result<Sorted, Error> {
     let real = match machines {
-        Some(machines) => {
-            let asked: Vec<String> = roster.names().into_iter().map(str::to_string).collect();
-            found(cluster, &asked, machines, certificate)?
-        }
+        Some(machines) => found(cluster, &roster.names(), machines, certificate)?,
         None => Vec::new(),
     };
     let names: Vec<String> = real.iter().map(|node| node.name.clone()).collect();
@@ -109,10 +109,10 @@ fn sort(
 ///
 /// REFUSED, where the membership could not be read, which a roster always
 /// is.
-pub fn gathered(real: &[RealNode], roster: &Roster, root: &str) -> Result<Gatherer, String> {
+pub fn gathered(real: &[RealNode], roster: &Roster, root: &str) -> Result<Gatherer, Error> {
     let membership = Read { real, roster };
     Gatherer::start(root, None, &membership, &|member| membership.reach(member))
-        .map_err(|error| format!("REFUSED: the nodes the run reads: {error}"))
+        .map_err(|error| Error::failed("REFUSED: the nodes the run reads", error))
 }
 
 /// The nodes the run reads, as the cluster's membership.
@@ -179,6 +179,18 @@ pub struct RealNode {
     remote: Arc<Remote>,
 }
 
+impl fmt::Debug for RealNode {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("RealNode")
+            .field("name", &self.name)
+            .field("scope", &self.scope)
+            .field("address", &self.address)
+            .field("capability", &self.capability)
+            .finish_non_exhaustive()
+    }
+}
+
 impl RealNode {
     /// The node `name` of `cluster` the run started on this computer
     /// (`served`), read at its local endpoint `endpoint`, which the
@@ -191,17 +203,15 @@ impl RealNode {
         (cluster, name): (&str, &str),
         endpoint: &str,
         capability: Capability,
-    ) -> Result<Self, String> {
+    ) -> Result<Self, Error> {
+        let remote = Remote::local(endpoint, std::time::Duration::ZERO, rigs_clock())
+            .map_err(Error::told)?;
         Ok(Self {
             name: name.to_string(),
             scope: scope_of(cluster, name),
             address: format!("the local endpoint {endpoint}"),
             capability,
-            remote: Arc::new(Remote::local(
-                endpoint,
-                std::time::Duration::ZERO,
-                rigs_clock(),
-            )?),
+            remote: Arc::new(remote),
         })
     }
 
@@ -213,8 +223,13 @@ impl RealNode {
     /// # Errors
     ///
     /// REFUSED, in words: the node did not answer, or did not take it.
-    pub fn set_password(&self, name: &str, value: &str) -> Result<(), String> {
-        let refused = |why: &str| format!("REFUSED: the secret '{name}' on {}: {why}", self.name);
+    pub fn set_password(&self, name: &str, value: &str) -> Result<(), Error> {
+        let refused = |why: &str| {
+            Error::refused(format!(
+                "REFUSED: the secret '{name}' on {}: {why}",
+                self.name
+            ))
+        };
         // Named by its scope, as the node keeps its Storage by it: the bare
         // name was refused, "no node at <node> runs in this process"
         // (2026-11-21, the first real node driven).
@@ -239,10 +254,10 @@ impl RealNode {
 /// not answer, or one that answers as something else.
 pub fn found(
     cluster: &str,
-    names: &[String],
+    names: &[&str],
     machines: &Machines,
     certificate: Option<&Path>,
-) -> Result<Vec<RealNode>, String> {
+) -> Result<Vec<RealNode>, Error> {
     let mut real = Vec::new();
     for (name, at) in mapped(cluster, names, machines)? {
         let address = at.to_string();
@@ -263,17 +278,17 @@ pub fn found(
 /// `host:port`, opened with the operator certificate in `folder`, which a
 /// node needs to be asked at all: connected to the address, and trusted
 /// only where its certificate names the node (`Remote::open_named`).
-fn answering_at(name: &str, address: &str, folder: Option<&Path>) -> Result<Remote, String> {
+fn answering_at(name: &str, address: &str, folder: Option<&Path>) -> Result<Remote, Error> {
     let folder = folder.ok_or_else(|| {
-        format!(
+        Error::refused(format!(
             "REFUSED: {name}, at {address}: the run holds no operator certificate to ask it \
              whether it is a Xmip node; Start-XmipTest -VirtualMachine names the one \
              Deploy-XmipEnvironment made, and -Container the one it made"
-        )
+        ))
     })?;
     let identity = operator(folder)?;
     Remote::open_named(name, address, &identity, rigs_clock())
-        .map_err(|problem| format!("REFUSED: {name}, at {address}: {problem}"))
+        .map_err(|problem| Error::failed(format!("REFUSED: {name}, at {address}"), problem))
 }
 
 /// The tester's operator certificate in `folder`, as the roll presents it to
@@ -285,17 +300,23 @@ fn answering_at(name: &str, address: &str, folder: Option<&Path>) -> Result<Remo
 ///
 /// REFUSED, in words, where a file does not read or the three are no
 /// certificate.
-pub fn operator(folder: &Path) -> Result<tls::Identity, String> {
+pub fn operator(folder: &Path) -> Result<tls::Identity, Error> {
     let file = |leaf: &str| {
         let path = folder.join(leaf);
-        std::fs::read(&path).map_err(|error| format!("REFUSED: {}: {error}", path.display()))
+        std::fs::read(&path)
+            .map_err(|error| Error::failed(format!("REFUSED: {}", path.display()), error))
     };
     tls::Identity::from_pem(
         &file("operator.pem")?,
         &file("operator.key")?,
         &file("anchors.pem")?,
     )
-    .map_err(|error| format!("REFUSED: the certificate in {}: {error}", folder.display()))
+    .map_err(|error| {
+        Error::failed(
+            format!("REFUSED: the certificate in {}", folder.display()),
+            error,
+        )
+    })
 }
 
 /// The scope the node `name` of `cluster` declares itself at (ADR-0053).
@@ -314,13 +335,14 @@ fn rigs_clock() -> Arc<dyn xcore::Clock> {
 
 /// What the node at `address` publishes, or REFUSED where it does not
 /// answer with a publication.
-fn publication(name: &str, address: &str, remote: &Remote) -> Result<Publication, String> {
-    let refused = |what: String| format!("REFUSED: {name}, at {address}, {what}");
+fn publication(name: &str, address: &str, remote: &Remote) -> Result<Publication, Error> {
+    let refused =
+        |what: fmt::Arguments<'_>| Error::refused(format!("REFUSED: {name}, at {address}, {what}"));
     let (_, text) = remote
         .publication()
-        .map_err(|problem| refused(format!("does not answer: {problem}")))?;
+        .map_err(|problem| refused(format_args!("does not answer: {problem}")))?;
     Publication::read(&text)
-        .map_err(|problem| refused(format!("answers with no Xmip publication: {problem}")))
+        .map_err(|problem| refused(format_args!("answers with no Xmip publication: {problem}")))
 }
 
 /// What the node at `address` declares: itself the node `name` of
@@ -330,12 +352,13 @@ fn declared(
     name: &str,
     address: &str,
     remote: &Remote,
-) -> Result<Capability, String> {
-    let refused = |what: String| format!("REFUSED: {name}, at {address}, {what}");
+) -> Result<Capability, Error> {
+    let refused =
+        |what: fmt::Arguments<'_>| Error::refused(format!("REFUSED: {name}, at {address}, {what}"));
     let publication = publication(name, address, remote)?;
     let scope = scope_of(cluster, name);
     if publication.node != scope {
-        return Err(refused(format!(
+        return Err(refused(format_args!(
             "answers as {}, not as {scope}",
             publication.node
         )));
@@ -347,8 +370,8 @@ fn declared(
         .find(|one| one.scope == record)
         .and_then(|one| observe::capability::declared(&one.scope, &one.evidence))
         .map(|(_, capability)| capability)
-        .ok_or_else(|| refused("says nothing of what it can do".to_string()))?
-        .map_err(refused)
+        .ok_or_else(|| refused(format_args!("says nothing of what it can do")))?
+        .map_err(|problem| refused(format_args!("{problem}")))
 }
 
 #[cfg(test)]
@@ -362,16 +385,12 @@ mod tests {
     #[test]
     fn on_virtual_machines_a_node_with_no_machine_is_refused_by_name() {
         let cluster = test_cluster();
-        assert!(operate_port(&cluster.name, None).is_ok_and(|port| port > 0));
-        let name = cluster.node(0).name.clone();
-        let refused = found(
-            &cluster.name,
-            std::slice::from_ref(&name),
-            &Machines::default(),
-            None,
-        )
-        .err()
-        .expect("a node with no machine is refused, never spawned");
+        let port = operate_port(&cluster.name, None).expect("the file should give a port");
+        assert!(port > 0, "{port}");
+        let name = cluster.node(0).name.as_str();
+        let refused = found(&cluster.name, &[name], &Machines::default(), None)
+            .expect_err("a node with no machine should be refused, never spawned")
+            .to_string();
         assert!(
             refused.starts_with(&format!("REFUSED: {name} has no virtual machine")),
             "{refused}"
@@ -385,12 +404,13 @@ mod tests {
     #[test]
     fn every_node_with_no_machine_is_refused_at_once_before_any_is_asked() {
         let cluster = test_cluster();
-        let names: Vec<String> = (0..3).map(|at| cluster.node(at).name.clone()).collect();
-        let machines = Machines::parse(&format!("{}=192.0.2.1", names[1])).expect("one");
+        let names: Vec<&str> = (0..3).map(|at| cluster.node(at).name.as_str()).collect();
+        let machines = Machines::parse(&format!("{}=192.0.2.1", names[1]))
+            .expect("one machine should be read");
         // No certificate: nothing is asked before every node has a machine.
         let refused = found(&cluster.name, &names, &machines, None)
-            .err()
-            .expect("two nodes with no machine are refused");
+            .expect_err("two nodes with no machine should be refused")
+            .to_string();
         assert!(
             refused.starts_with(&format!(
                 "REFUSED: {}, {} have no virtual machine",
@@ -404,7 +424,8 @@ mod tests {
     fn as_local_processes_no_node_is_real_and_every_node_is_simulated() {
         let cluster = test_cluster();
         let roster = Roster::of(&[cluster.node(0).name.clone()]);
-        let sorted = sort(&cluster.name, roster.clone(), None, None).expect("nothing asked");
+        let sorted = sort(&cluster.name, roster.clone(), None, None)
+            .expect("as local processes nothing should be asked");
         assert!(sorted.real.is_empty(), "no node is real as local processes");
         assert_eq!(sorted.simulated, roster);
     }
@@ -413,7 +434,8 @@ mod tests {
     fn a_node_with_no_certificate_to_ask_it_is_refused_by_name() {
         let refused = answering_at("R", "192.0.2.1:7401", None)
             .err()
-            .expect("refused");
+            .expect("a node with no certificate to ask it should be refused")
+            .to_string();
         assert!(
             refused.starts_with("REFUSED: R, at 192.0.2.1:7401"),
             "{refused}"

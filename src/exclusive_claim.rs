@@ -101,6 +101,7 @@ enum Verdict {
 /// The claim exercise: each round drops keyed items into a lane and races
 /// reader threads — and, when shared, every other process's readers — for
 /// them, one style at a time.
+#[derive(Debug)]
 pub struct ExclusiveClaim {
     node: String,
     dir: PathBuf,
@@ -175,7 +176,7 @@ impl ExclusiveClaim {
             return Verdict::Missed("could not create the pickup lane".to_string());
         };
 
-        let broken = fires_keyed(self.rate, &format!("breach/{}", style.name()), self.round);
+        let broken = fires_keyed(self.rate, &["breach/", style.name()], self.round);
         self.race(&style_dir, &lane, style, broken);
         let processed = self.settle(&lane);
         let verdict = judge(style, dropped, &processed);

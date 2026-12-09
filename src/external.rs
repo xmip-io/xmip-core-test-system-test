@@ -33,11 +33,13 @@ pub mod serving;
 use std::io::Write;
 use std::path::Path;
 use std::sync::atomic::Ordering;
+use std::sync::mpsc::RecvTimeoutError;
 use std::time::{Duration, Instant};
 
 use configure::placed::Placed;
 use configure::placed::far_ends::far_end_of;
 
+use crate::Error;
 use crate::carried::{Arrived, Binding, Spot};
 use crate::reference_environment::CLUSTER;
 use program::{Answer, Order};
@@ -69,14 +71,14 @@ pub struct Named {
 ///
 /// REFUSED, in words, where the file does not read, names no sender or no
 /// receiver, or names one no process can be called or one twice.
-pub fn named(text: &str) -> Result<Named, String> {
+pub fn named(text: &str) -> Result<Named, Error> {
     let file: toml::Table = text
         .parse()
-        .map_err(|error| format!("REFUSED: {FAR_ENDS}: {error}"))?;
+        .map_err(|error| Error::failed(format!("REFUSED: {FAR_ENDS}"), error))?;
     let table = file
         .get("environment")
         .and_then(|environment| environment.get("far_ends"));
-    let list = |key: &str| -> Result<Vec<String>, String> {
+    let list = |key: &str| -> Result<Vec<String>, Error> {
         let names: Vec<String> = table
             .and_then(|table| table.get(key))
             .and_then(toml::Value::as_array)
@@ -87,7 +89,9 @@ pub fn named(text: &str) -> Result<Named, String> {
                     .collect()
             });
         if names.is_empty() {
-            return Err(format!("REFUSED: {FAR_ENDS} names no {key}"));
+            return Err(Error::refused(format!(
+                "REFUSED: {FAR_ENDS} names no {key}"
+            )));
         }
         Ok(names)
     };
@@ -98,13 +102,15 @@ pub fn named(text: &str) -> Result<Named, String> {
     let mut seen: Vec<&String> = Vec::new();
     for name in named.senders.iter().chain(&named.receivers) {
         if !crate::image::shaped(name) {
-            return Err(format!(
+            return Err(Error::refused(format!(
                 "REFUSED: {FAR_ENDS} names {name}: a far end's name is letters, digits and \
                  hyphens starting with a letter, since its process is named for it"
-            ));
+            )));
         }
         if seen.contains(&name) {
-            return Err(format!("REFUSED: {FAR_ENDS} names {name} twice"));
+            return Err(Error::refused(format!(
+                "REFUSED: {FAR_ENDS} names {name} twice"
+            )));
         }
         seen.push(name);
     }
@@ -124,6 +130,7 @@ pub fn sender(location: usize, round: u64, senders: usize) -> usize {
 }
 
 /// The far ends of a run, started.
+#[derive(Debug)]
 pub struct Externals {
     senders: Vec<Running>,
     receivers: Vec<Running>,
@@ -148,7 +155,7 @@ impl Externals {
         (cluster, area): (&str, &Path),
         bindings: &[Binding],
         arrived: &Arrived,
-    ) -> Result<(Self, Vec<Binding>), String> {
+    ) -> Result<(Self, Vec<Binding>), Error> {
         let named = named(CLUSTER)?;
         let mut started = Self {
             senders: Vec::new(),
@@ -168,7 +175,7 @@ impl Externals {
         for (at, name) in named.receivers.iter().enumerate() {
             let into = area.join("external").join(name);
             std::fs::create_dir_all(&into)
-                .map_err(|error| format!("REFUSED: {}: {error}", into.display()))?;
+                .map_err(|error| Error::failed(format!("REFUSED: {}", into.display()), error))?;
             let mut arguments = vec![
                 "--receiver".to_string(),
                 "--into".to_string(),
@@ -215,36 +222,47 @@ impl Externals {
         (location, round): (usize, u64),
         bytes: &[u8],
         (to, name): (&str, &str),
-    ) -> Result<(&str, Instant), String> {
+    ) -> Result<(&str, Instant), Error> {
         let turn = sender(location, round, self.senders.len());
-        let sender = self.senders.get_mut(turn).ok_or("no sender is running")?;
-        let order = Order {
-            bytes: bytes.to_vec(),
-            to: to.to_string(),
-            name: name.to_string(),
-        }
-        .line()?;
+        let sender = self
+            .senders
+            .get_mut(turn)
+            .ok_or_else(|| Error::refused("no sender is running"))?;
+        let order = Order::line_of(bytes, to, name)?;
         let input = sender
             .input
             .as_mut()
-            .ok_or_else(|| format!("{} has ended", sender.name))?;
+            .ok_or_else(|| Error::refused(format!("{} has ended", sender.name)))?;
         writeln!(input, "{order}")
             .and_then(|()| input.flush())
-            .map_err(|error| format!("{} was not told of {name}: {error}", sender.name))?;
+            .map_err(|error| {
+                Error::failed(format!("{} was not told of {name}", sender.name), error)
+            })?;
         let deadline = Instant::now() + ANSWER;
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
             let line = sender
                 .said
                 .recv_timeout(left)
-                .map_err(|_| format!("{} said nothing of {name} within {ANSWER:?}", sender.name))?;
+                .map_err(|error| match error {
+                    RecvTimeoutError::Timeout => Error::refused(format!(
+                        "{} said nothing of {name} within {ANSWER:?}",
+                        sender.name
+                    )),
+                    RecvTimeoutError::Disconnected => {
+                        Error::refused(format!("{} has ended", sender.name))
+                    }
+                })?;
             match Answer::read(&line) {
                 Some(Answer::Dropped(of, at)) if of == name => {
                     sender.carried.fetch_add(1, Ordering::Relaxed);
                     return Ok((&sender.name, program::instant_of(at)));
                 }
                 Some(Answer::Failed(of, problem)) if of == name => {
-                    return Err(format!("{} could not drop it: {problem}", sender.name));
+                    return Err(Error::refused(format!(
+                        "{} could not drop it: {problem}",
+                        sender.name
+                    )));
                 }
                 _ => {}
             }
@@ -282,22 +300,57 @@ impl Externals {
     }
 }
 
-impl Drop for Externals {
+impl Externals {
     /// Every far end ended by the end of its input, waited for, and killed
     /// where it did not end; one on a machine of its own ends its session
     /// with the connection.
-    fn drop(&mut self) {
+    ///
+    /// # Errors
+    ///
+    /// Each far end that did not end and could not be killed or waited for,
+    /// in words; every other is ended all the same.
+    pub fn end(mut self) -> Result<(), Error> {
+        self.told_to_end();
+        let mut unended = Vec::new();
+        for one in self.senders.iter_mut().chain(self.receivers.iter_mut()) {
+            let Some(child) = one.child.as_mut() else {
+                continue;
+            };
+            if crate::served::exited(child, STOPPING) {
+                continue;
+            }
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "one that cannot be killed has ended already: the wait says whether it has"
+            )]
+            let _ = child.kill();
+            if let Err(error) = child.wait() {
+                unended.push(format!("{}: {error}", one.name));
+            }
+        }
+        if unended.is_empty() {
+            return Ok(());
+        }
+        Err(Error::refused(format!(
+            "far ends not ended: {}",
+            unended.join("; ")
+        )))
+    }
+
+    /// Every far end's input ended, which ends it: the signal alone, never
+    /// waited for.
+    fn told_to_end(&mut self) {
         for one in self.senders.iter_mut().chain(self.receivers.iter_mut()) {
             drop(one.input.take());
         }
-        for one in self.senders.iter_mut().chain(self.receivers.iter_mut()) {
-            if let Some(child) = one.child.as_mut()
-                && !crate::served::exited(child, STOPPING)
-            {
-                let _ = child.kill();
-                let _ = child.wait();
-            }
-        }
+    }
+}
+
+impl Drop for Externals {
+    /// Every far end told to end by the end of its input, never waited for:
+    /// [`Externals::end`] waits.
+    fn drop(&mut self) {
+        self.told_to_end();
     }
 }
 
@@ -318,19 +371,20 @@ mod tests {
         let file = |senders: &str, receivers: &str| {
             format!("[environment.far_ends]\nsenders = [{senders}]\nreceivers = [{receivers}]\n")
         };
-        let refused = named(&file("", "\"a\"")).expect_err("no sender");
+        let refused = |text: &str| named(text).expect_err("refused").to_string();
+        let empty = refused(&file("", "\"a\""));
         assert!(
-            refused.contains("cluster.xmip's [environment.far_ends] names no senders"),
-            "{refused}"
+            empty.contains("cluster.xmip's [environment.far_ends] names no senders"),
+            "{empty}"
         );
-        let twice = named(&file("\"a\"", "\"a\"")).expect_err("twice");
+        let twice = refused(&file("\"a\"", "\"a\""));
         assert!(twice.contains("names a twice"), "{twice}");
-        let shapeless = named(&file("\"a b\"", "\"c\"")).expect_err("shape");
+        let shapeless = refused(&file("\"a b\"", "\"c\""));
         assert!(
             shapeless.contains("letters, digits and hyphens"),
             "{shapeless}"
         );
-        let none = named("[nodes]\n").expect_err("a file naming no far end");
+        let none = refused("[nodes]\n");
         assert!(none.contains("names no senders"), "{none}");
     }
 

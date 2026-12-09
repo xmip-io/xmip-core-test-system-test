@@ -11,15 +11,16 @@ use toml::{Table, Value};
 use configure::placed::{self, Placed, Placement};
 use node::{Capability, NodeRole};
 
+use crate::Error;
 use crate::carried::{Binding, Spot};
 use crate::reference_environment::CLUSTER;
 
 /// A port no one holds on loopback now.
-fn free() -> Result<u16, String> {
+fn free() -> Result<u16, Error> {
     std::net::TcpListener::bind("127.0.0.1:0")
         .and_then(|listener| listener.local_addr())
         .map(|address| address.port())
-        .map_err(|error| format!("no port on loopback: {error}"))
+        .map_err(|error| Error::failed("no port on loopback", error))
 }
 
 /// Each Receive Location, Send Port and Work Process the file designs
@@ -30,8 +31,9 @@ fn free() -> Result<u16, String> {
 pub(super) fn placed(
     declared: &[(String, Capability)],
     area: &Path,
-) -> Result<Vec<Binding>, String> {
-    Ok(placed::placements(CLUSTER, declared)?
+) -> Result<Vec<Binding>, Error> {
+    Ok(placed::placements(CLUSTER, declared)
+        .map_err(Error::told)?
         .into_iter()
         .map(|placement| {
             let under = match placement.placed {
@@ -66,7 +68,7 @@ pub(super) fn cluster_text(
     cluster: &str,
     declared: &[(String, Capability)],
     bindings: &[Binding],
-) -> Result<String, String> {
+) -> Result<String, Error> {
     let placements: Vec<Placement> = bindings.iter().map(|one| one.placement.clone()).collect();
     let bound = placed::written(&placements, |placement| {
         let folder = bindings
@@ -85,30 +87,32 @@ pub(super) fn cluster_text(
     });
     let mut file: Table = format!("{CLUSTER}\n{bound}")
         .parse()
-        .map_err(|error| format!("the cluster's file: {error}"))?;
+        .map_err(|error| Error::failed("the cluster's file", error))?;
     table(&mut file, &["tuning"]).insert("connect_retransmissions".to_string(), Value::Integer(0));
-    let mut serving: Vec<(String, String)> = Vec::new();
+    let mut serving: Vec<(&str, String)> = Vec::new();
     for (name, declares) in declared {
         if declares.roles().contains(&NodeRole::Storage) {
-            serving.push((name.clone(), format!("127.0.0.1:{}", free()?)));
+            serving.push((name.as_str(), format!("127.0.0.1:{}", free()?)));
         }
     }
     let resolved = |listed: &str| {
         let host = listed.rsplit_once(':').map_or(listed, |(host, _)| host);
         serving
             .iter()
-            .find(|(name, _)| name == host)
-            .map_or_else(|| listed.to_string(), |(_, at)| at.clone())
+            .find(|(name, _)| *name == host)
+            .map(|(_, at)| at.clone())
     };
     let storage = table(&mut file, &["storage"]);
     if let Some(Value::Array(nodes)) = storage.get_mut("nodes") {
         for listed in nodes.iter_mut() {
-            if let Value::String(text) = listed {
-                *text = resolved(text);
+            if let Value::String(text) = listed
+                && let Some(at) = resolved(text)
+            {
+                *text = at;
             }
         }
     }
-    let tester = runtime::plane::local::running_as()?;
+    let tester = runtime::plane::local::running_as().map_err(Error::told)?;
     let mut operators = vec![Value::String(tester.clone())];
     operators.extend(testers()?.into_iter().map(Value::String));
     for (name, declares) in declared {
@@ -133,12 +137,15 @@ pub(super) fn cluster_text(
             Value::Array(vec![Value::String(tester.clone())]),
         );
         operate.insert("operators".to_string(), Value::Array(operators.clone()));
-        if let Some((_, at)) = serving.iter().find(|(serving, _)| serving == name) {
+        if let Some((_, at)) = serving
+            .iter()
+            .find(|(serving, _)| *serving == name.as_str())
+        {
             table(&mut file, &["nodes", name, "storage"])
                 .insert("listen".to_string(), Value::String(at.clone()));
         }
     }
-    toml::to_string(&file).map_err(|error| format!("the cluster's file: {error}"))
+    toml::to_string(&file).map_err(|error| Error::failed("the cluster's file", error))
 }
 
 /// The testers: every person whose operator certificate the System Tests'
@@ -150,12 +157,12 @@ pub(super) fn cluster_text(
 /// # Errors
 ///
 /// Where the authority's register cannot be read.
-fn testers() -> Result<Vec<String>, String> {
+fn testers() -> Result<Vec<String>, Error> {
     let now = observe::now_unix_nanos() / 1_000_000_000;
     let register = provision::register::Register::at(&crate::environment::authority());
     let records = register
         .records()
-        .map_err(|error| format!("the System Tests' authority: {error}"))?;
+        .map_err(|error| Error::failed("the System Tests' authority", error))?;
     Ok(records
         .into_iter()
         .filter(|record| record.purpose == provision::Purpose::Operator.word())
@@ -165,6 +172,10 @@ fn testers() -> Result<Vec<String>, String> {
 }
 
 /// The table at `path` in `file`, made where it is not.
+#[expect(
+    clippy::unreachable,
+    reason = "each entry on the path is made a table the line before it is read as one"
+)]
 fn table<'a>(file: &'a mut Table, path: &[&str]) -> &'a mut Table {
     let mut at = file;
     for key in path {
@@ -196,17 +207,18 @@ pub(super) fn configured(
     text: &str,
     (cluster, node): (&str, &str),
     area: &Path,
-) -> Result<PathBuf, String> {
+) -> Result<PathBuf, Error> {
     let folder = area.join(node);
-    std::fs::create_dir_all(&folder).map_err(|error| format!("{}: {error}", folder.display()))?;
-    let sliced = configure::slice_named(text, node, cluster)?;
+    std::fs::create_dir_all(&folder)
+        .map_err(|error| Error::failed(folder.display().to_string(), error))?;
+    let sliced = configure::slice_named(text, node, cluster).map_err(Error::told)?;
     let path = folder.join(format!("{node}.xmip"));
     let now = observe::now_unix_nanos() / 1_000_000_000;
     let authority = crate::environment::authority();
     let name = authority_name(&authority)?;
     let issuer = provision::host::authority(&authority, &name, now)
-        .map_err(|error| format!("the System Tests' authority: {error}"))?;
-    runtime::signed::delivered(&path, &issuer, text, &sliced)?;
+        .map_err(|error| Error::failed("the System Tests' authority", error))?;
+    runtime::signed::delivered(&path, &issuer, text, &sliced).map_err(Error::told)?;
     unit_placed(&path, &folder)?;
     provision::node::issue_into(
         &authority,
@@ -216,7 +228,7 @@ pub(super) fn configured(
         &folder.join("tls"),
         now,
     )
-    .map_err(|error| format!("{node}'s certificate: {error}"))?;
+    .map_err(|error| Error::failed(format!("{node}'s certificate"), error))?;
     Ok(path)
 }
 
@@ -233,7 +245,7 @@ pub(super) fn configured(
 /// # Errors
 ///
 /// Where the unit was not built, or it does not copy.
-fn unit_placed(path: &Path, folder: &Path) -> Result<(), String> {
+fn unit_placed(path: &Path, folder: &Path) -> Result<(), Error> {
     let module = crate::order_approval::ORIGIN.module;
     let opens = runtime::start::read(&path.display().to_string())
         .ok()
@@ -247,14 +259,19 @@ fn unit_placed(path: &Path, folder: &Path) -> Result<(), String> {
     }
     let file = crate::order_approval::library_file();
     let built = file::built::found(Path::new("examples").join(&file)).ok_or_else(|| {
-        format!(
+        Error::refused(format!(
             "the Work Process unit {file} was not built: Start-XmipTest builds it, \
              cargo build --example order_approval in test/core/system-test"
-        )
+        ))
     })?;
     std::fs::copy(&built, folder.join(&file))
         .map(drop)
-        .map_err(|error| format!("{} beside {}: {error}", built.display(), folder.display()))
+        .map_err(|error| {
+            Error::failed(
+                format!("{} beside {}", built.display(), folder.display()),
+                error,
+            )
+        })
 }
 
 /// The name the System Tests' authority kept in `place` was made under, read
@@ -264,22 +281,22 @@ fn unit_placed(path: &Path, folder: &Path) -> Result<(), String> {
 /// # Errors
 ///
 /// Where no authority is kept there, or its certificate names nothing.
-fn authority_name(place: &Path) -> Result<String, String> {
+fn authority_name(place: &Path) -> Result<String, Error> {
     let path = place.join(provision::issuer::CERTIFICATE);
     let text = std::fs::read_to_string(&path).map_err(|error| {
-        format!(
+        Error::refused(format!(
             "no System Tests authority at {}: {error}; Start-XmipTest makes it",
             path.display()
-        )
+        ))
     })?;
     tls::certificate::Certificate::first(&text)
         .and_then(|parsed| parsed.common_name())
-        .map_err(|error| format!("{}: {error}", path.display()))?
+        .map_err(|error| Error::failed(path.display().to_string(), error))?
         .ok_or_else(|| {
-            format!(
+            Error::refused(format!(
                 "the System Tests' authority at {} names nothing",
                 path.display()
-            )
+            ))
         })
 }
 
@@ -294,7 +311,8 @@ mod tests {
         // which alone declares what Order approval requires (amendment
         // 2026-11-24), as the System Tests' own file declares them, and the
         // test cluster's name.
-        let roles = configure::cluster::capabilities(CLUSTER).expect("the file's roles");
+        let roles =
+            configure::cluster::capabilities(CLUSTER).expect("the file's roles should be read");
         let storage = |node: &&(String, Capability)| node.1.roles().contains(&NodeRole::Storage);
         let processing = |node: &&(String, Capability)| {
             node.1.roles().contains(&NodeRole::WorkProcessing) && !node.1.serves_every_stage()
@@ -305,9 +323,9 @@ mod tests {
             roles.iter().find(processing),
         ]
         .into_iter()
-        .map(|node| node.expect("a node of each kind").clone())
+        .map(|node| node.cloned().expect("the file should declare each kind"))
         .collect();
-        let cluster = crate::cluster_name().expect("the test cluster is named");
+        let cluster = crate::cluster_name().expect("the test cluster should be named");
         let base = crate::support::scratch("given");
         let now = observe::now_unix_nanos() / 1_000_000_000;
         let issuer = provision::Issuer::kept_or_made(
@@ -316,26 +334,24 @@ mod tests {
             now,
             3600,
         )
-        .expect("the authority Start-XmipTest makes");
+        .expect("the authority Start-XmipTest makes should be kept or made");
         let mut anchors = Vec::new();
         let mut nodes = Vec::new();
         for run in ["first", "second"] {
             let area = base.join(run);
-            let text = cluster_text(
-                &cluster,
-                &declared,
-                &placed(&declared, &area).expect("placed"),
-            )
-            .expect("the cluster's text");
+            let work = placed(&declared, &area).expect("the work should be placed");
+            let text = cluster_text(&cluster, &declared, &work)
+                .expect("the cluster's text should be written");
             for (node, _) in &declared {
-                nodes.push(configured(&text, (&cluster, node), &area).expect("configured"));
+                let at = configured(&text, (&cluster, node), &area);
+                nodes.push(at.expect("the node should be configured"));
                 let tls = area.join(node).join("tls");
-                anchors
-                    .push(std::fs::read(tls.join(provision::node::ANCHORS_FILE)).expect("anchors"));
+                let anchor = std::fs::read(tls.join(provision::node::ANCHORS_FILE));
+                anchors.push(anchor.expect("the node's anchors should be read"));
             }
         }
         let authority = crate::environment::authority().join(provision::issuer::CERTIFICATE);
-        let kept = std::fs::read(authority).expect("the System Tests' authority");
+        let kept = std::fs::read(authority).expect("the System Tests' authority should be read");
         assert!(
             anchors.iter().all(|anchor| *anchor == kept),
             "one authority for every run"
@@ -345,15 +361,16 @@ mod tests {
         // `New-XmipCertificate -Request` has it signed, is one every node the
         // runs started relays for the tester's web host, which runs as the
         // run does (ADR-0009, the second amendment of 2026-11-01).
-        let asked = provision::operator::request("tester@example.org").expect("a request");
+        let asked =
+            provision::operator::request("tester@example.org").expect("a request should be made");
         let der = codec::pem::decode(provision::operator::REQUEST_LABEL, &asked.request)
-            .expect("the request")
+            .expect("the request should decode")
             .remove(0);
         let chain = issuer
             .sign(&der, provision::Purpose::Operator, now - 60, now + 3600)
-            .expect("signed");
+            .expect("the request should be signed");
         let leaf = codec::pem::decode("CERTIFICATE", &chain)
-            .expect("the chain")
+            .expect("the chain should decode")
             .remove(0);
         // And the web host's listener, which `Start-XmipOperationWeb` has the
         // same authority issue, is one each node's anchors hold, as the
@@ -362,17 +379,19 @@ mod tests {
         let place = crate::environment::authority();
         let host = provision::host::issue_into(
             &place,
-            &authority_name(&place).expect("named"),
+            &authority_name(&place).expect("the authority should be named"),
             "127.0.0.1",
             &base.join("host"),
             now,
         )
-        .expect("the host's certificate");
-        let host = std::fs::read_to_string(host.certificate).expect("read");
+        .expect("the host's certificate should be issued");
+        let host = std::fs::read_to_string(host.certificate)
+            .expect("the host's certificate should be read");
         let host = codec::pem::decode("CERTIFICATE", &host)
-            .expect("the host's chain")
+            .expect("the host's chain should decode")
             .remove(0);
-        let tester = runtime::plane::local::running_as().expect("the run's account");
+        let tester =
+            runtime::plane::local::running_as().expect("the run's account should be known");
         for path in &nodes {
             assert!(
                 relayed(path, &tester, &leaf, &host),
@@ -388,17 +407,14 @@ mod tests {
         // tester an operator on every node, by the run's account and by the
         // certificate's subject (ADR-0009, amendment 2026-11-07).
         let later = base.join("third");
-        let text = cluster_text(
-            &cluster,
-            &declared,
-            &placed(&declared, &later).expect("placed"),
-        )
-        .expect("the cluster's text");
-        let file: Table = text.parse().expect("TOML");
+        let work = placed(&declared, &later).expect("the work should be placed");
+        let text =
+            cluster_text(&cluster, &declared, &work).expect("the cluster's text should be written");
+        let file: Table = text.parse().expect("the file should be TOML");
         for (node, _) in &declared {
             let operators = file["nodes"][node]["operate"]["operators"]
                 .as_array()
-                .expect("operators");
+                .expect("each node should list its operators");
             for name in [tester.as_str(), "CN=tester@example.org"] {
                 assert!(
                     operators.iter().any(|it| it.as_str() == Some(name)),
@@ -414,14 +430,15 @@ mod tests {
     /// slice starts.
     #[test]
     fn the_work_process_unit_is_placed_beside_each_node_that_opens_it_and_no_other() {
-        let declared = configure::cluster::capabilities(CLUSTER).expect("the file's roles");
+        let declared =
+            configure::cluster::capabilities(CLUSTER).expect("the file's roles should be read");
         let running: Vec<String> = placed::placements(CLUSTER, &declared)
-            .expect("placed")
+            .expect("the work should be placed")
             .into_iter()
             .filter(|placement| placement.placed == Placed::Process)
             .map(|placement| placement.node)
             .collect();
-        let cluster = crate::cluster_name().expect("the test cluster is named");
+        let cluster = crate::cluster_name().expect("the test cluster should be named");
         let base = crate::support::scratch("given-unit");
         let now = observe::now_unix_nanos() / 1_000_000_000;
         provision::Issuer::kept_or_made(
@@ -430,18 +447,18 @@ mod tests {
             now,
             3600,
         )
-        .expect("the authority Start-XmipTest makes");
+        .expect("the authority Start-XmipTest makes should be kept or made");
         let area = base.join("run");
         let text = cluster_text(
             &cluster,
             &declared,
-            &placed(&declared, &area).expect("placed"),
+            &placed(&declared, &area).expect("the work should be placed"),
         )
-        .expect("the cluster's text");
+        .expect("the cluster's text should be written");
         let file = crate::order_approval::library_file();
         let mut beside = Vec::new();
         for (node, _) in &declared {
-            configured(&text, (&cluster, node), &area).expect("configured");
+            configured(&text, (&cluster, node), &area).expect("the node should be configured");
             let placed = area.join(node).join(&file).is_file();
             assert_eq!(placed, running.contains(node), "{node}: the unit beside it");
             if placed {
@@ -468,12 +485,14 @@ mod tests {
         use crate::external::{named, sender};
         use configure::placed::far_ends::far_end_of;
         use std::collections::BTreeSet;
-        let declared = configure::cluster::capabilities(CLUSTER).expect("the file's roles");
+        let declared =
+            configure::cluster::capabilities(CLUSTER).expect("the file's roles should be read");
         let roles = |node: &str| {
             let found = declared.iter().find(|(name, _)| name == node);
-            found.expect("declared").1.roles().to_vec()
+            let (_, capability) = found.expect("the node should be declared");
+            capability.roles().to_vec()
         };
-        let placements = placed::placements(CLUSTER, &declared).expect("placed");
+        let placements = placed::placements(CLUSTER, &declared).expect("the work should be placed");
         let of = |kind: Placed| placements.iter().filter(move |one| one.placed == kind);
         for (node, declares) in &declared {
             let serves = !declares.stages().is_empty();
@@ -490,16 +509,18 @@ mod tests {
                 "the Work Process on {node}"
             );
         }
-        let documents = crate::documents::Documents::shipped().expect("the documents");
+        let documents =
+            crate::documents::Documents::shipped().expect("the shipped documents should be read");
         let sending = |port: &str| {
             let found = of(Placed::Send).find(|one| one.name == port);
-            found.expect("a placed Send Port").node.clone()
+            let send = found.expect("the port should be a placed Send Port");
+            send.node.clone()
         };
         let (mut in_one, mut across) = (BTreeSet::new(), BTreeSet::new());
         for location in of(Placed::Receive) {
             for document in documents
                 .of(&location.name, &location.folded())
-                .expect("its own")
+                .expect("each location's own documents should be read")
             {
                 let processed =
                     documents.processed(&document.bytes) != context::MessageContext::new();
@@ -526,14 +547,14 @@ mod tests {
                     && roles(to).contains(&NodeRole::Sending)),
             "documents go from a receiving node to a sending one: {across:?}"
         );
-        let far = named(CLUSTER).expect("the far ends");
+        let far = named(CLUSTER).expect("the far ends should be named");
         let receiving: BTreeSet<&str> = of(Placed::Receive).map(|one| one.node.as_str()).collect();
         for turn in 0..far.senders.len() {
             let reached: BTreeSet<&str> = of(Placed::Receive)
                 .enumerate()
                 .filter(|(at, _)| {
                     (0..far.senders.len()).any(|round| {
-                        let round = u64::try_from(round).expect("few rounds");
+                        let round = u64::try_from(round).expect("the rounds should be few");
                         sender(*at, round, far.senders.len()) == turn
                     })
                 })
@@ -570,17 +591,19 @@ mod tests {
     /// 2026-11-24).
     #[test]
     fn the_plan_s_work_runs_on_the_nodes_declaring_what_it_requires() {
-        let declared = configure::cluster::capabilities(CLUSTER).expect("the file's roles");
+        let declared =
+            configure::cluster::capabilities(CLUSTER).expect("the file's roles should be read");
         let of = |node: &str| {
             let found = declared.iter().find(|(name, _)| name == node);
-            found.expect("declared").1.clone()
+            found.expect("the node should be declared").1.clone()
         };
-        let designed = configure::applications(CLUSTER).expect("the file's Applications");
+        let designed =
+            configure::applications(CLUSTER).expect("the file's Applications should be read");
         let requires = |placement: &Placement| -> Vec<String> {
             let application = designed
                 .iter()
                 .find(|one| one.name == placement.application);
-            let application = application.expect("its Application");
+            let application = application.expect("each placement's Application should be designed");
             let named = |name: &String| *name == placement.name;
             match placement.placed {
                 Placed::Receive => application
@@ -599,9 +622,9 @@ mod tests {
                     .find(|one| named(&one.name))
                     .map(|one| one.requires.clone()),
             }
-            .expect("designed")
+            .expect("each placement should be designed")
         };
-        let placements = placed::placements(CLUSTER, &declared).expect("placed");
+        let placements = placed::placements(CLUSTER, &declared).expect("the work should be placed");
         assert!(
             placements.iter().any(|one| !requires(one).is_empty()),
             "some work requires"
@@ -636,8 +659,8 @@ mod tests {
     /// The `[tuning] connect_retransmissions` the node configured at `path`
     /// says, if it says one.
     fn retransmissions(path: &Path) -> Option<i64> {
-        let text = std::fs::read_to_string(path).expect("the node's configuration");
-        let table: Table = text.parse().expect("TOML");
+        let text = std::fs::read_to_string(path).expect("the node's configuration should be read");
+        let table: Table = text.parse().expect("the file should be TOML");
         table
             .get("tuning")
             .and_then(|tuning| tuning.get("connect_retransmissions"))
@@ -650,23 +673,29 @@ mod tests {
     // its own verification of both (`plane::vouched::verified`, as
     // `plane::possessed` asks it).
     fn relayed(path: &Path, through: &str, leaf: &[u8], host: &[u8]) -> bool {
-        let text = std::fs::read_to_string(path).expect("the node's configuration");
-        let table: Table = text.parse().expect("TOML");
-        let operate = table["operate"].as_table().expect("[operate]");
+        let text = std::fs::read_to_string(path).expect("the node's configuration should be read");
+        let table: Table = text.parse().expect("the file should be TOML");
+        let operate = table["operate"]
+            .as_table()
+            .expect("the node should have [operate]");
         let relay: Vec<String> = operate["relay"]
             .as_array()
-            .expect("relay")
+            .expect("[operate] should list relay")
             .iter()
             .filter_map(|named| named.as_str().map(str::to_string))
             .collect();
         let anchors = path
             .parent()
-            .expect("its folder")
-            .join(operate["anchors"].as_str().expect("anchors"));
-        let anchors = std::fs::read_to_string(anchors).expect("the node's anchors");
+            .expect("the configuration should be in a folder")
+            .join(
+                operate["anchors"]
+                    .as_str()
+                    .expect("[operate] should name anchors"),
+            );
+        let anchors = std::fs::read_to_string(anchors).expect("the node's anchors should be read");
         let clock = std::sync::Arc::new(xcore::SystemClock);
-        let relaying =
-            runtime::plane::vouched::Relaying::new(relay, &anchors, clock).expect("relaying");
+        let relaying = runtime::plane::vouched::Relaying::new(relay, &anchors, clock)
+            .expect("relaying should be read");
         let verified = |certificate: &[u8], usage| {
             runtime::plane::vouched::verified(&relaying, &[certificate.to_vec()], usage).is_ok()
         };

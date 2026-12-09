@@ -43,10 +43,18 @@ pub(super) fn handoff_links(
         else {
             continue;
         };
-        let pair = (hop.from.clone(), from, hop.to.clone(), to);
-        match pairs.iter_mut().find(|(known, _, _)| *known == pair) {
+        let known = pairs
+            .iter_mut()
+            .find(|((sender, at, receiver, into), _, _)| {
+                *sender == hop.from && *at == from && *receiver == hop.to && *into == to
+            });
+        match known {
             Some((_, _, count)) => *count += hop.count,
-            None => pairs.push((pair, false, hop.count)),
+            None => pairs.push((
+                (hop.from.clone(), from, hop.to.clone(), to),
+                false,
+                hop.count,
+            )),
         }
     }
     pairs

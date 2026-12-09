@@ -18,8 +18,8 @@ use archive::ArchiveItem;
 use archive::sql::SqlArchive;
 use archive_mariadb::MariaDb;
 use archive_mssql::SqlServer;
-use transport::error::protocol_error;
 use transport::socket;
+use xcore::lock::Locked;
 
 use crate::cabinet::{Cabinet, Filed, file_through};
 use crate::exchange::TIMEOUT;
@@ -42,17 +42,19 @@ fn hex_token(sql: &str) -> Option<String> {
     Some(sql[start..start + 2 + digits].to_string())
 }
 
-/// The held row shared between the serving thread's two connections.
+/// The held row shared between the serving thread's two connections: its one
+/// writer sets the whole row in one assignment, so a poisoned lock still holds
+/// a whole row.
 type Held = Arc<Mutex<Vec<Option<String>>>>;
 
-fn held_row(held: &Held) -> transport::Result<Vec<Option<String>>> {
-    held.lock()
-        .map(|row| row.clone())
-        .map_err(|_| protocol_error("the held row was poisoned"))
+/// The row the `INSERT` left, taken: the inserting connection has ended.
+fn held_row(held: &Held) -> Vec<Option<String>> {
+    std::mem::take(&mut *held.locked())
 }
 
 /// SQL Server: the `INSERT … OUTPUT INSERTED.id` is answered with a row, its
 /// three text literals and the `0x…` bytes kept; the `SELECT` gets them back.
+#[derive(Debug)]
 pub struct MssqlCabinet;
 
 impl MssqlCabinet {
@@ -64,15 +66,9 @@ impl MssqlCabinet {
             if !sql.starts_with("INSERT") {
                 return None;
             }
-            if let Ok(mut row) = keep.lock() {
-                let text = literals(sql);
-                *row = vec![
-                    text.first().cloned(),
-                    text.get(1).cloned(),
-                    hex_token(sql),
-                    text.get(2).cloned(),
-                ];
-            }
+            let mut text = literals(sql).into_iter();
+            let row = vec![text.next(), text.next(), hex_token(sql), text.next()];
+            *keep.locked() = row;
             Some(Answer::Rows {
                 columns: vec!["id".to_string()],
                 rows: vec![vec![Some(ROW_ID.to_string())]],
@@ -80,7 +76,7 @@ impl MssqlCabinet {
         });
         while inserting.next_event()?.is_some() {}
 
-        let row = held_row(&held)?;
+        let row = held_row(&held);
         let cells: Vec<Option<&str>> = row.iter().map(Option::as_deref).collect();
         let rows: [&[Option<&str>]; 1] = [&cells];
         let mut selecting =
@@ -111,6 +107,7 @@ impl Cabinet for MssqlCabinet {
 /// `MariaDB`: the `INSERT` completes, `SELECT LAST_INSERT_ID()` names the row,
 /// and the `SELECT` on the next connection answers with the kept literals —
 /// the bytes in the `0x…` form the archive's `HEX()` select would produce.
+#[derive(Debug)]
 pub struct MariaDbCabinet;
 
 impl MariaDbCabinet {
@@ -119,22 +116,21 @@ impl MariaDbCabinet {
         let verification = transport::sql::plugins::Admitted(crate::login::plugin_account("xmip"));
         let expecting = Expecting::new(&verification);
         let accept = || -> transport::Result<Session> {
-            let (stream, _) = transport::socket::accept_tcp(listener, Some(TIMEOUT))?;
+            let (stream, _) = socket::accept_tcp(listener, Some(TIMEOUT))?;
             Ok(Session::accept(stream, &expecting)?)
         };
         let held: Held = Arc::default();
         let keep = Arc::clone(&held);
         let mut inserting = accept()?.answering(move |sql| {
             if sql.starts_with("INSERT") {
-                if let Ok(mut row) = keep.lock() {
-                    let text = literals(sql);
-                    *row = vec![
-                        text.first().cloned(),
-                        text.get(1).cloned(),
-                        text.get(2).map(|hex| format!("0x{hex}")),
-                        text.get(3).cloned(),
-                    ];
-                }
+                let mut text = literals(sql).into_iter();
+                let row = vec![
+                    text.next(),
+                    text.next(),
+                    text.next().map(|hex| format!("0x{hex}")),
+                    text.next(),
+                ];
+                *keep.locked() = row;
                 Some(Answer::Complete(1))
             } else if sql.contains("LAST_INSERT_ID") {
                 Some(Answer::Rows {
@@ -147,7 +143,7 @@ impl MariaDbCabinet {
         });
         while inserting.next_event()?.is_some() {}
 
-        let row = held_row(&held)?;
+        let row = held_row(&held);
         let cells: Vec<Option<&str>> = row.iter().map(Option::as_deref).collect();
         let rows: [&[Option<&str>]; 1] = [&cells];
         let mut selecting = accept()?.with_table(&COLUMNS, &rows);

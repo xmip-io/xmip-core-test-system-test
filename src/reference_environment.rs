@@ -20,7 +20,8 @@ pub const FILE: &str = concat!("test/core/system-test/", reference!());
 
 /// How a roll names its cluster for a person: the short name the Reference
 /// Environment declares, `[service] short_name`, and its file. A file
-/// declaring none names the file alone.
+/// declaring none, or not read (a test holds that the shipped one reads),
+/// names the file alone.
 #[must_use]
 pub fn naming() -> observe::Naming {
     observe::Naming {
@@ -43,8 +44,8 @@ mod tests {
     #[test]
     fn a_roll_names_its_cluster_by_the_short_name_its_file_declares() {
         let declared = configure::service::short_name(CLUSTER)
-            .expect("the Reference Environment reads")
-            .expect("the Reference Environment declares a short name");
+            .expect("the Reference Environment should read")
+            .expect("the Reference Environment should declare a short name");
         let naming = naming();
         assert_eq!(naming.short_name, declared.as_str());
         let xmip = std::path::Path::new(FILE)
@@ -52,7 +53,7 @@ mod tests {
             .is_some_and(|extension| extension.eq_ignore_ascii_case("xmip"));
         assert!(xmip && FILE.starts_with("test/"), "{FILE}");
         assert_eq!(
-            configure::cluster::cluster_name(CLUSTER).expect("reads"),
+            configure::cluster::cluster_name(CLUSTER).expect("the cluster's name should read"),
             Some(declared.to_string()),
             "the file names the cluster by its short name"
         );

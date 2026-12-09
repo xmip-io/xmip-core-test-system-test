@@ -23,11 +23,12 @@ fn two_processes_never_both_claim_the_same_item() {
     let shared = dir.join("shared");
     let contended = shared.join("exclusive-claim/parallel/contended-0");
     let staging = contended.with_file_name(".contended-0");
-    std::fs::create_dir_all(&staging).expect("staging dir");
+    std::fs::create_dir_all(&staging).expect("the staging folder should be made");
     for n in 0..1_000 {
-        std::fs::write(staging.join(format!("item_0_{n}")), b"x").expect("an item");
+        std::fs::write(staging.join(format!("item_0_{n}")), b"x")
+            .expect("an item should be written");
     }
-    std::fs::rename(&staging, &contended).expect("the lane into place");
+    std::fs::rename(&staging, &contended).expect("the lane should be moved into place");
     let cluster = test_cluster();
     let names = [0, 1].map(|place| cluster.node(place).name.as_str());
 
@@ -43,11 +44,11 @@ fn two_processes_never_both_claim_the_same_item() {
                 .arg("--snapshot")
                 .arg(dir.join(format!("{name}.xmip")))
                 .spawn()
-                .expect("spawn the node binary")
+                .expect("the node binary should spawn")
         })
         .collect();
     for mut child in children {
-        let status = child.wait().expect("wait for the node");
+        let status = child.wait().expect("the node should be waited for");
         assert!(status.success(), "a node exits cleanly: {status}");
     }
 
@@ -59,8 +60,9 @@ fn two_processes_never_both_claim_the_same_item() {
 
     let root = cluster_root();
     for name in names {
-        let text = std::fs::read_to_string(dir.join(format!("{name}.xmip"))).expect("snapshot");
-        let (snapshot, _) = node_from_toml(&text).expect("a node's snapshot parses");
+        let text = std::fs::read_to_string(dir.join(format!("{name}.xmip")))
+            .expect("the node's snapshot should be read");
+        let (snapshot, _) = node_from_toml(&text).expect("the node's snapshot should parse");
         let scope = format!("{root}/node/{name}/exclusive-claim/file");
         for record in snapshot.health(&scope) {
             assert_eq!(

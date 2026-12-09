@@ -6,13 +6,16 @@
 //! binds its technology's own one-client `Session` — `PostgreSQL`'s from
 //! `xmip-core-library-postgresql`, each object store's from its sibling
 //! transport — on loopback for the length of one filing — a server's worth
-//! of protocol, one credential, one store in memory — serves exactly what
-//! an archive and a restore need, and joins it. The session runs on its own thread and the filing on this
-//! one, so a far end that hangs is judged within [`TIMEOUT`] rather than
-//! waited on: the same rule `Loopback::round` keeps for the transports.
+//! of protocol, one secret, one store in memory — serves exactly what an
+//! archive and a restore need, and joins it. The session runs on its own
+//! thread and the filing on this one, so a far end that hangs is judged
+//! within [`TIMEOUT`] rather than waited on: the same rule `Loopback::round`
+//! keeps for the transports.
 
 use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
+
+use xcore::lock::Locked;
 
 use archive::ArchiveItem;
 use archive::sql::SqlArchive;
@@ -43,7 +46,7 @@ use crate::login::proving;
 const STORE: &str = "probe";
 const PREFIX: &str = "filing";
 
-/// The credentials the near end presents and the far end expects: an S3
+/// The secrets the near end presents and the far end expects: an S3
 /// access key in a region, an Azure account with its key in base64 as the
 /// portal shows it, a Cloud Storage bearer token.
 const REGION: &str = "eu-north-1";
@@ -127,6 +130,7 @@ pub(crate) fn literals(sql: &str) -> Vec<String> {
 /// restore's — the `SELECT`, answered with that row — and read each
 /// Terminate so the goodbye is taken rather than written into a closed
 /// socket.
+#[derive(Debug)]
 pub struct PostgresqlCabinet;
 
 impl PostgresqlCabinet {
@@ -141,9 +145,8 @@ impl PostgresqlCabinet {
             if !sql.starts_with("INSERT") {
                 return None;
             }
-            if let Ok(mut row) = keep.lock() {
-                *row = literals(sql).into_iter().take(4).map(Some).collect();
-            }
+            let row: Vec<Option<String>> = literals(sql).into_iter().take(4).map(Some).collect();
+            *keep.locked() = row;
             Some(Answer::Rows {
                 columns: vec!["id".to_string()],
                 rows: vec![vec![Some(ROW_ID.to_string())]],
@@ -151,10 +154,7 @@ impl PostgresqlCabinet {
         });
         while inserting.next_event()?.is_some() {}
 
-        let row = held
-            .lock()
-            .map_err(|_| protocol_error("the held row was poisoned"))?
-            .clone();
+        let row = std::mem::take(&mut *held.locked());
         let cells: Vec<Option<&str>> = row.iter().map(Option::as_deref).collect();
         let rows: [&[Option<&str>]; 1] = [&cells];
         let mut selecting =
@@ -185,6 +185,7 @@ impl Cabinet for PostgresqlCabinet {
 /// S3: bind a session admitting the access key through Signature Version 4's
 /// own module, serve the two puts and the two gets of one filing from a
 /// client signing as that key by the same module's presenter.
+#[derive(Debug)]
 pub struct S3Cabinet;
 
 impl S3Cabinet {
@@ -234,6 +235,7 @@ impl Cabinet for S3Cabinet {
 /// Shared Key's own module, serve the two puts and the two gets of one
 /// filing from a client signing with that key by the same module's
 /// presenter.
+#[derive(Debug)]
 pub struct AzureBlobCabinet;
 
 impl AzureBlobCabinet {
@@ -282,6 +284,7 @@ impl Cabinet for AzureBlobCabinet {
 
 /// Cloud Storage: bind a session expecting the bearer token, serve the two
 /// uploads and the two gets of one filing from a client presenting it.
+#[derive(Debug)]
 pub struct GcsCabinet;
 
 impl GcsCabinet {

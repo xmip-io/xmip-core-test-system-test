@@ -28,11 +28,13 @@ use transport::{NodeLocation, NodeStart, Verdict};
 
 use super::DropBox;
 use super::far_ends::{PROTOCOLS, Speaking, transport};
+use crate::Error;
 use crate::parties::Parties;
 
 /// One receiving node reading every Party's directories, each on a thread
 /// of its own until the node lets go of it, and what it has taken from
 /// each.
+#[derive(Debug)]
 pub struct Taker {
     /// Each Location's protocol and Party, and the Streams taken from it.
     taken: Vec<(&'static str, String, Arc<AtomicU64>)>,
@@ -84,16 +86,33 @@ impl Taker {
             });
         }
     }
+
+    /// Every Location stopped, as a node's stop stops them, and each
+    /// waited for.
+    ///
+    /// # Errors
+    ///
+    /// The first Location whose thread panicked, in its panic's words; the
+    /// rest are waited for all the same.
+    pub fn stop(mut self) -> Result<(), Error> {
+        self.stopping.raise();
+        let mut stopped = Ok(());
+        for reading in self.reading.drain(..) {
+            if let Err(thrown) = reading.join()
+                && stopped.is_ok()
+            {
+                stopped = Err(Error::panicked("a drop box Location", &*thrown));
+            }
+        }
+        stopped
+    }
 }
 
 impl Drop for Taker {
-    /// Every Location stopped, as a node's stop stops them, and each
-    /// waited for.
+    /// Every Location told to stop, as a node's stop tells them, never
+    /// waited for: [`Taker::stop`] waits.
     fn drop(&mut self) {
         self.stopping.raise();
-        for reading in self.reading.drain(..) {
-            let _ = reading.join();
-        }
     }
 }
 
@@ -142,8 +161,7 @@ impl Location {
                 .split('?')
                 .next()
                 .and_then(|path| path.rsplit('/').next())
-                .unwrap_or_default()
-                .to_string();
+                .unwrap_or_default();
             let mut bytes = Vec::new();
             let read = body.read_to_end(&mut bytes).is_ok();
             drop(body);
@@ -153,9 +171,14 @@ impl Location {
                 Verdict::Failed
             };
             if acknowledgement.acknowledge(verdict).is_ok() && read {
-                let signed = drop_box.won(self.protocol, &self.party, &file);
-                let _ = std::fs::create_dir_all(&signed);
-                let _ = std::fs::write(signed.join(name), b"");
+                let signed = drop_box.won(self.protocol, &self.party, file);
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "a sign not written is a file the judge finds never taken, \
+                              which it reports"
+                )]
+                let _ = std::fs::create_dir_all(&signed)
+                    .and_then(|()| std::fs::write(signed.join(name), b""));
                 self.taken.fetch_add(1, Ordering::Relaxed);
             }
         }

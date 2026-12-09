@@ -5,6 +5,9 @@
 //! `program.rs` on 2026-11-22.
 
 use std::path::PathBuf;
+
+use crate::Error;
+
 /// What one far end was started to do.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Does {
@@ -68,7 +71,7 @@ impl Program {
     /// # Errors
     ///
     /// What is missing or not understood, in words.
-    pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Self, String> {
+    pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Self, Error> {
         let mut arguments = arguments.into_iter();
         let (mut name, mut into, mut folder) = (None, None, None);
         let (mut said, mut ports) = (Vec::new(), Vec::new());
@@ -76,7 +79,7 @@ impl Program {
             let mut value = |what: &str| {
                 arguments
                     .next()
-                    .ok_or_else(|| format!("{argument} takes {what}"))
+                    .ok_or_else(|| Error::refused(format!("{argument} takes {what}")))
             };
             match argument.as_str() {
                 "--name" => name = Some(value("a name")?),
@@ -90,7 +93,7 @@ impl Program {
                 "--sender" | "--receiver" | "--serve" | "--install" | "--listening" => {
                     said.push(argument);
                 }
-                other => return Err(format!("{other} is not understood")),
+                other => return Err(Error::refused(format!("{other} is not understood"))),
             }
         }
         let does = match (said.as_slice(), into, folder) {
@@ -100,17 +103,16 @@ impl Program {
             ([one], None, Some(folder)) if one == "--install" => Does::Installs { folder },
             ([one], None, Some(_)) if one == "--listening" => Does::Listens,
             _ => {
-                return Err(
+                return Err(Error::refused(
                     "a far end is --sender alone, --receiver with --into and its --port, or \
-                     --serve, --install or --listening with --configuration"
-                        .to_string(),
-                );
+                     --serve, --install or --listening with --configuration",
+                ));
             }
         };
         let name = match (name, &does) {
             (Some(name), _) => name,
             (None, Does::Listens) => String::new(),
-            (None, _) => return Err("--name is missing".to_string()),
+            (None, _) => return Err(Error::refused("--name is missing")),
         };
         Ok(Self { name, does })
     }

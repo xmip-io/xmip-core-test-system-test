@@ -5,13 +5,13 @@ use std::path::Path;
 
 use configure::placed::Placed;
 
-use crate::Roster;
 use crate::carried::{Binding, Carried};
 use crate::cluster::external_binary;
 use crate::environment::{self, Machines};
 use crate::external::{Externals, remote};
 use crate::real::{self, RealNode};
 use crate::served::{self, Served};
+use crate::{Error, Roster};
 
 /// The run's nodes, sorted: the real ones — on virtual machines or in
 /// containers, every node of the run, each having answered; as local
@@ -20,6 +20,7 @@ use crate::served::{self, Served};
 /// the simulated nodes alone, which are all the cluster process spawns; and
 /// what the run runs as, `environment::PROCESS`,
 /// `environment::VIRTUAL_MACHINE` or `environment::CONTAINER`.
+#[derive(Debug)]
 pub struct Nodes {
     pub real: Vec<RealNode>,
     pub names: Vec<String>,
@@ -37,13 +38,13 @@ pub struct Nodes {
 ///
 /// REFUSED, as [`real::sorted`], [`remote::on_machines`], [`served::stores`]
 /// and [`Served::start`] say.
-pub fn nodes(cluster: &str, base: &Path) -> Result<Nodes, String> {
+pub fn nodes(cluster: &str, base: &Path) -> Result<Nodes, Error> {
     let real::Sorted {
         mut real,
         mut names,
         roster,
         simulated,
-    } = environment::roster().and_then(|all| real::sorted(cluster, all))?;
+    } = real::sorted(cluster, environment::roster()?)?;
     // Nodes on virtual machines or in containers of their own: driven
     // through the far ends on theirs, and none started here, which could
     // reach no Storage node of theirs (ADR-0028, amendments 2026-10-22 and
@@ -69,7 +70,7 @@ pub fn nodes(cluster: &str, base: &Path) -> Result<Nodes, String> {
         .as_ref()
         .map(|served| {
             let arrived = Carried::arrivals();
-            let program = external_binary().map_err(|error| format!("REFUSED: {error}"))?;
+            let program = external_binary().map_err(|error| Error::failed("REFUSED", error))?;
             let far = Externals::start(&program, (cluster, base), &served.bindings, &arrived)?;
             Carried::through(&served.bindings, arrived, far)
         })
@@ -93,12 +94,14 @@ pub fn nodes(cluster: &str, base: &Path) -> Result<Nodes, String> {
 ///
 /// REFUSED where the run holds no certificate, or as
 /// [`Externals::connect`] and [`Carried::through`] say.
-fn on_machines(real: &[RealNode], machines: &Machines, base: &Path) -> Result<Carried, String> {
-    let folder = environment::certificate().ok_or(
-        "REFUSED: the far ends run on machines of their own, and the run holds no operator \
-         certificate to reach them with; Start-XmipTest -VirtualMachine names the one \
-         Deploy-XmipEnvironment made, and -Container the one it made",
-    )?;
+fn on_machines(real: &[RealNode], machines: &Machines, base: &Path) -> Result<Carried, Error> {
+    let folder = environment::certificate().ok_or_else(|| {
+        Error::refused(
+            "REFUSED: the far ends run on machines of their own, and the run holds no operator \
+             certificate to reach them with; Start-XmipTest -VirtualMachine names the one \
+             Deploy-XmipEnvironment made, and -Container the one it made",
+        )
+    })?;
     let identity = real::operator(&folder)?;
     let arrived = Carried::arrivals();
     let (far, bindings) = Externals::connect(&identity, (real, machines), base, &arrived)?;
@@ -123,14 +126,15 @@ fn serve(
     roster: &Roster,
     simulated: Roster,
     base: &Path,
-) -> Result<(Option<Served>, Vec<RealNode>, Roster), String> {
+) -> Result<(Option<Served>, Vec<RealNode>, Roster), Error> {
     let Some(service) = environment::service() else {
         return Ok((None, Vec::new(), simulated));
     };
-    let names: Vec<String> = simulated.names().into_iter().map(str::to_string).collect();
+    let names = simulated.names();
     if names.is_empty() || !served::stores(&names)? {
         return Ok((None, Vec::new(), simulated));
     }
     let (served, real) = Served::start((cluster, roster), &names, (base, &service))?;
-    Ok((Some(served), real, simulated.without(&names)))
+    let rest = simulated.without(&names);
+    Ok((Some(served), real, rest))
 }

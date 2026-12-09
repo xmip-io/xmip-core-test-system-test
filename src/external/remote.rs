@@ -31,9 +31,10 @@ use super::serving::{CONTROL_PORT, RECEIVER, SENDER, SERVE, User};
 use super::{Externals, Named, Running, Told, named};
 use crate::carried::{Arrived, Binding, Spot};
 use crate::environment::{self, Machines};
-use crate::login;
+use crate::error::Source;
 use crate::real::RealNode;
 use crate::reference_environment::CLUSTER;
+use crate::{Error, login};
 
 /// How long a far end may take to answer a connection.
 const REACH: Duration = Duration::from_secs(5);
@@ -47,7 +48,7 @@ const REACH: Duration = Duration::from_secs(5);
 ///
 /// As `environment::machines`; REFUSED, naming them, where a far end has
 /// no machine ([`every_far_end`]).
-pub fn on_machines(cluster: &str) -> Result<Option<Machines>, String> {
+pub fn on_machines(cluster: &str) -> Result<Option<Machines>, Error> {
     let Some(machines) = environment::machines()? else {
         return Ok(None);
     };
@@ -61,7 +62,7 @@ pub fn on_machines(cluster: &str) -> Result<Option<Machines>, String> {
 ///
 /// REFUSED, naming in one sentence every far end with none, and the
 /// `Deploy-XmipEnvironment` that makes them.
-fn every_far_end(named: &Named, machines: &Machines, cluster: &str) -> Result<(), String> {
+fn every_far_end(named: &Named, machines: &Machines, cluster: &str) -> Result<(), Error> {
     let missing: Vec<&str> = named
         .senders
         .iter()
@@ -77,13 +78,13 @@ fn every_far_end(named: &Named, machines: &Machines, cluster: &str) -> Result<()
     } else {
         ("ends", "have")
     };
-    Err(format!(
+    Err(Error::refused(format!(
         "REFUSED: the far {ends} {} {have} no virtual machine in the environment deployed \
          for cluster {cluster}: on virtual machines every far end is the machine \
          Deploy-XmipEnvironment made for it, and none is started here; \
          Deploy-XmipEnvironment -Path <the Reference Environment> makes them",
         missing.join(", ")
-    ))
+    )))
 }
 
 impl Externals {
@@ -104,15 +105,15 @@ impl Externals {
         (real, machines): (&[RealNode], &Machines),
         area: &Path,
         arrived: &Arrived,
-    ) -> Result<(Self, Vec<Binding>), String> {
+    ) -> Result<(Self, Vec<Binding>), Error> {
         let named = named(CLUSTER)?;
         let reals: Vec<String> = real.iter().map(|node| node.name.clone()).collect();
-        let placements = placed::placements(CLUSTER, &placed::present(CLUSTER, &reals)?)?;
-        let hosts = named.receivers.clone();
+        let present = placed::present(CLUSTER, &reals).map_err(Error::told)?;
+        let placements = placed::placements(CLUSTER, &present).map_err(Error::told)?;
         let config = Arc::new(
             identity
                 .client()
-                .map_err(|error| format!("REFUSED: the tester's certificate: {error}"))?,
+                .map_err(|error| Error::failed("REFUSED: the tester's certificate", error))?,
         );
         let mut started = Self {
             senders: Vec::new(),
@@ -127,19 +128,24 @@ impl Externals {
         }
         let mut users: Vec<Vec<String>> = vec![Vec::new(); named.receivers.len()];
         let (mut bindings, mut send) = (Vec::new(), 0);
-        for (placement, binding) in far_ends::bound(&placements, &hosts, true) {
+        for (placement, binding) in far_ends::bound(&placements, &named.receivers, true) {
             let node = real
                 .iter()
                 .find(|node| node.name == placement.node)
-                .ok_or_else(|| format!("REFUSED: {} is no real node of the run", placement.node))?;
+                .ok_or_else(|| {
+                    Error::refused(format!(
+                        "REFUSED: {} is no real node of the run",
+                        placement.node
+                    ))
+                })?;
             let spot = match placement.placed {
                 // Where the far ends reach the node: its machine's own
                 // address, which in containers is not where this computer
                 // reaches its operate listener.
                 Placed::Receive => {
-                    let host = machines
-                        .address(&node.name)
-                        .ok_or_else(|| format!("REFUSED: {} has no machine", node.name))?;
+                    let host = machines.address(&node.name).ok_or_else(|| {
+                        Error::refused(format!("REFUSED: {} has no machine", node.name))
+                    })?;
                     Spot::Listening(binding.address.replace("0.0.0.0", &host.to_string()))
                 }
                 Placed::Send => {
@@ -148,12 +154,12 @@ impl Externals {
                     let password = login::minted();
                     node.set_password(&placed::far_end_secret(&placement), &password)?;
                     let user = User {
-                        user: placement.folded(),
+                        account: placement.folded(),
                         password,
                         port: placement.name.clone(),
                     };
                     users[at].push(user.line());
-                    let receiver = named.receivers[at].clone();
+                    let receiver = &named.receivers[at];
                     started
                         .delivered_to
                         .push((placement.name.clone(), receiver.clone()));
@@ -166,7 +172,7 @@ impl Externals {
         for (name, mut told) in named.receivers.iter().zip(users) {
             let into = area.join("external").join(name);
             std::fs::create_dir_all(&into)
-                .map_err(|error| format!("REFUSED: {}: {error}", into.display()))?;
+                .map_err(|error| Error::failed(format!("REFUSED: {}", into.display()), error))?;
             told.insert(0, RECEIVER.to_string());
             told.push(SERVE.to_string());
             let receiving = Told {
@@ -193,10 +199,10 @@ fn reached(
     config: &Arc<tls::ClientConfig>,
     said: &[String],
     told: Option<Told<'_>>,
-) -> Result<Running, String> {
+) -> Result<Running, Error> {
     let address = machines
         .reached(name, CONTROL_PORT)
-        .ok_or_else(|| format!("REFUSED: the far end {name} has no machine"))?;
+        .ok_or_else(|| Error::refused(format!("REFUSED: the far end {name} has no machine")))?;
     told_at((name, name, address), config, said, told)
 }
 
@@ -208,20 +214,18 @@ fn told_at(
     config: &Arc<tls::ClientConfig>,
     said: &[String],
     told: Option<Told<'_>>,
-) -> Result<Running, String> {
-    let refused = |what: &str| format!("REFUSED: the far end {name} at {host}: {what}");
-    let tcp =
-        TcpStream::connect_timeout(&address, REACH).map_err(|error| refused(&error.to_string()))?;
-    let guarded = tls::client_with(host, tcp, Arc::clone(config))
-        .map_err(|error| refused(&error.to_string()))?;
-    let split = tls::duplex::split(guarded).map_err(|error| refused(&error.to_string()))?;
+) -> Result<Running, Error> {
+    let refused =
+        |error: Source| Error::failed(format!("REFUSED: the far end {name} at {host}"), error);
+    let tcp = TcpStream::connect_timeout(&address, REACH).map_err(|error| refused(error.into()))?;
+    let guarded =
+        tls::client_with(host, tcp, Arc::clone(config)).map_err(|error| refused(error.into()))?;
+    let split = tls::duplex::split(guarded).map_err(|error| refused(error.into()))?;
     let mut writing = split.writing;
     for line in said {
-        writeln!(writing, "{line}").map_err(|error| refused(&error.to_string()))?;
+        writeln!(writing, "{line}").map_err(|error| refused(error.into()))?;
     }
-    writing
-        .flush()
-        .map_err(|error| refused(&error.to_string()))?;
+    writing.flush().map_err(|error| refused(error.into()))?;
     let told = told.unwrap_or(Told {
         arrived: None,
         into: None,
@@ -231,9 +235,11 @@ fn told_at(
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
     use std::net::TcpListener;
-    use std::sync::PoisonError;
     use std::time::Instant;
+
+    use xcore::lock::Locked;
 
     use super::super::program::{Answer, Order};
     use super::super::serving;
@@ -257,7 +263,9 @@ mod tests {
         let machines = Machines::parse(&every.join(",")).expect("every far end");
         assert!(every_far_end(&named, &machines, &cluster).is_ok());
         let without = Machines::parse(&every[1..].join(",")).expect("all but one");
-        let refused = every_far_end(&named, &without, &cluster).expect_err("one missing");
+        let refused = every_far_end(&named, &without, &cluster)
+            .expect_err("one missing")
+            .to_string();
         assert!(
             refused.starts_with(&format!("REFUSED: the far end {} has no virtual", all[0])),
             "{refused}"
@@ -321,8 +329,9 @@ mod tests {
             .said
             .recv_timeout(super::super::ANSWER)
             .expect("answered");
-        assert!(
-            matches!(Answer::read(&answer), Some(Answer::Dropped(name, _)) if name == order.name),
+        assert_matches!(
+            Answer::read(&answer),
+            Some(Answer::Dropped(name, _)) if name == order.name,
             "{answer}"
         );
         assert_eq!(
@@ -334,7 +343,7 @@ mod tests {
         std::fs::create_dir_all(&into).expect("the receiver's folder");
         let arrived = Carried::arrivals();
         let user = User {
-            user: "sales-orders-to-erp".to_string(),
+            account: "sales-orders-to-erp".to_string(),
             password: "a password".to_string(),
             port: "Sales orders to ERP".to_string(),
         };
@@ -352,7 +361,7 @@ mod tests {
         .expect("ready");
         let mut client = transport_sftp::Client::connect(
             &sftp,
-            &user.user,
+            &user.account,
             Some(transport_sftp::Credential::Password(user.password.clone())),
             (Some(REACH), &transport::Pinned::in_memory()),
         )
@@ -363,11 +372,7 @@ mod tests {
             .place("", &claimant, "orders-0.edi", &order_bytes)
             .expect("put");
         let deadline = Instant::now() + REACH;
-        while !arrived
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .contains_key("orders-0.edi")
-        {
+        while !arrived.locked().contains_key("orders-0.edi") {
             assert!(Instant::now() < deadline, "the receiver never told of it");
             std::thread::yield_now();
         }

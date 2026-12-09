@@ -128,10 +128,27 @@ impl Member {
         }
     }
 
+    /// The process killed and waited for, its exit kept where the system
+    /// says it.
     pub(super) fn kill(&mut self) {
         if let Some(mut child) = self.child.take() {
-            child.kill().ok();
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "one that cannot be killed has ended already: the wait says how"
+            )]
+            let _ = child.kill();
             self.exit = child.wait().ok();
+        }
+    }
+
+    /// The process killed, never waited for: what a drop may do.
+    pub(super) fn signal_kill(&mut self) {
+        if let Some(child) = self.child.as_mut() {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "one that cannot be killed has ended already"
+            )]
+            let _ = child.kill();
         }
     }
 

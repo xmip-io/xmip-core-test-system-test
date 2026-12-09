@@ -34,6 +34,7 @@ use std::sync::Arc;
 use node::Stage;
 use observe::Snapshot;
 
+use crate::Error;
 use crate::drop_box::{DropBox, Taker};
 use crate::exchange::{RoundTrip, all_transports};
 use crate::fault::FaultPlan;
@@ -216,6 +217,16 @@ impl Relay {
         &self.hops
     }
 
+    /// The relay ended, its drop boxes' Locations waited for where it
+    /// receives: a drop only tells them to stop.
+    ///
+    /// # Errors
+    ///
+    /// As [`Taker::stop`]: a Location's reader that panicked, in its words.
+    pub fn stop(self) -> Result<(), Error> {
+        self.taker.map_or(Ok(()), Taker::stop)
+    }
+
     /// One round of this node's stage: judge, hand on what delivered, fold
     /// every verdict, and return the snapshot to publish.
     pub fn tick(&mut self) -> Snapshot {
@@ -241,7 +252,7 @@ impl Relay {
                     Err(why) => Err(why),
                 };
                 if let Err(why) = handed {
-                    verdict.outcome = Outcome::Failed(why);
+                    verdict.outcome = Outcome::Failed(why.to_string());
                     verdict.bytes = 0;
                 }
             }
@@ -275,19 +286,39 @@ impl Relay {
 
     /// Deliver `handoff` to a node that declared the next stage — the one the
     /// pair hashes to — and record the hop.
-    fn hand_on(&mut self, handoff: &Handoff, now: i64) -> Result<(), String> {
-        let next = self.stage.next().ok_or("no stage to hand on to")?;
+    fn hand_on(&mut self, handoff: &Handoff, now: i64) -> Result<(), Error> {
+        let next = self
+            .stage
+            .next()
+            .ok_or_else(|| Error::refused("no stage to hand on to"))?;
         let to = self
             .roster
             .target(&self.name, next, &handoff.transport, handoff.contract)
-            .ok_or("no node declares the role the next stage needs")?
-            .to_string();
+            .ok_or_else(|| Error::refused("no node declares the role the next stage needs"))?;
         self.sequence += 1;
-        Inbox::of(&self.shared, &to, next)
+        Inbox::of(&self.shared, to, next)
             .deliver(handoff, self.sequence)
-            .map_err(|error| format!("handoff to {to} failed: {error}"))?;
-        self.hops.record((&self.name, self.stage), (&to, next), now);
+            .map_err(|error| Error::failed(format!("handoff to {to} failed"), error))?;
+        self.hops.record((&self.name, self.stage), (to, next), now);
         Ok(())
+    }
+}
+
+impl std::fmt::Debug for Relay {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Relay")
+            .field("name", &self.name)
+            .field("stage", &self.stage)
+            .field("shared", &self.shared)
+            .field("transports", &self.transports.len())
+            .field("round", &self.round)
+            .field("cursor", &self.cursor)
+            .field("per_round", &self.per_round)
+            .field("workers", &self.workers)
+            .field("sequence", &self.sequence)
+            .field("unreadable", &self.unreadable)
+            .finish_non_exhaustive()
     }
 }
 
@@ -300,11 +331,12 @@ mod tests {
         cluster_root, declaring, path, path_roster, roster_text, scratch, test_cluster,
     };
     use observe::Health;
+    use std::assert_matches;
 
     /// The roster `text` declares, and the relay of `name` at the one stage
     /// it declared there.
     fn relay(name: &str, text: &str, dir: &Path) -> Relay {
-        let roster = Roster::parse(text).expect("a well-formed roster");
+        let roster = Roster::parse(text).expect("the roster should be well formed");
         let stage = roster.capability(name).stages()[0];
         let work = dir.join(name);
         Relay::new(
@@ -315,7 +347,7 @@ mod tests {
             &dir.join("shared"),
             &work,
         )
-        .expect("a node declaring a stage of a whole path")
+        .expect("a node declaring a stage of a whole path should relay it")
         .over(vec![
             Box::new(FileRoundTrip::new(&work)),
             Box::new(TcpRoundTrip),
@@ -473,13 +505,20 @@ mod tests {
             (receiving, "receiving"),
             (sending, "sending"),
         ]))
-        .expect("a roster with no process");
-        assert!(Relay::new(receiving, &root, Stage::Receive, &short, &dir, &dir).is_none());
+        .expect("a roster with no process should parse");
+        assert_matches!(
+            Relay::new(receiving, &root, Stage::Receive, &short, &dir, &dir),
+            None
+        );
         let whole = Roster::of(&[receiving.to_string()]);
-        assert!(Relay::new(receiving, &root, Stage::Receive, &whole, &dir, &dir).is_none());
-        let full = Roster::parse(&names).expect("a whole path");
-        assert!(
-            Relay::new(receiving, &root, Stage::Send, &full, &dir, &dir).is_none(),
+        assert_matches!(
+            Relay::new(receiving, &root, Stage::Receive, &whole, &dir, &dir),
+            None
+        );
+        let full = Roster::parse(&names).expect("a whole path should parse");
+        assert_matches!(
+            Relay::new(receiving, &root, Stage::Send, &full, &dir, &dir),
+            None,
             "a node runs only the stages it declared"
         );
     }

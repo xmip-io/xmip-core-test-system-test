@@ -3,10 +3,11 @@
 //!
 //! The System Tests' `RoundTrip` test runs the Xmip Applications held as
 //! sections of the Reference Environment,
-//! `configuration/Xmip-reference-environment.xmip` — business flows an ERP runs with its Parties —
-//! each Subscription picking up one kind of document by its message type and
-//! recipient and routing it to a Send Port the send stage serves (ADR-0028,
-//! amendments 2026-10-13 and 2026-11-11). A pair is the round trip's
+//! `configuration/Xmip-reference-environment.xmip` — business flows an ERP
+//! runs with its Parties — each Subscription picking up one kind of
+//! document by its message type and recipient and routing it to a Send Port
+//! the send stage serves (ADR-0028, amendments 2026-10-13 and 2026-11-11).
+//! A pair is the round trip's
 //! payload over its transport, never a document a Subscription reads: what
 //! the process stage publishes for it is the round's document, the Parties'
 //! and the ERP's own (`documents.rs`), and that Message's own bytes are what
@@ -42,9 +43,9 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use std::fmt;
+
 use action::Act;
-use codec::cursor::Cursor;
-use codec::field::{counted, read_counted, read_text, text};
 use journey::{Journey, JourneyState, Received};
 use message::{Message, MessageSection, MessageTreatment};
 use observe::Snapshot;
@@ -61,11 +62,11 @@ use xaudit::origin::Origin;
 use xaudit::program_audit::ProgramAudit;
 use xcore::{IdGenerator, MessageId, SectionId, StreamId, SystemClock, UuidV7Generator};
 
+use crate::Error;
 use crate::documents::{Document, Documents};
 use crate::handoff::Handoff;
 use crate::reference_environment::CLUSTER;
 use crate::roster::Roster;
-use crate::schedule::CONTRACTS;
 
 /// A node's Subscriptions, the runtime's pickup that holds them, and the
 /// node's own Storage node.
@@ -89,7 +90,21 @@ pub struct Subscribing {
     relayed: Vec<Document>,
 }
 
+impl fmt::Debug for Subscribing {
+    /// Its cluster and what it routes by: the runtime's parts say nothing
+    /// of themselves.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Subscribing")
+            .field("cluster", &self.cluster)
+            .field("published_at", &self.published_at)
+            .field("relayed", &self.relayed.len())
+            .finish_non_exhaustive()
+    }
+}
+
 /// A held pair let go of to hand on, and its Journey.
+#[derive(Debug)]
 pub struct Picked {
     pub handoff: Handoff,
     released: Released,
@@ -112,33 +127,30 @@ impl Subscribing {
         roster: &Roster,
         shared: &Path,
         audit: &ProgramAudit,
-    ) -> Result<Self, String> {
-        let designed = configure::applications(CLUSTER)?;
+    ) -> Result<Self, Error> {
+        let designed = configure::applications(CLUSTER).map_err(Error::told)?;
         let path = configured::configured(node, name, roster, shared)?;
         let text = path.display().to_string();
         let (document, applications, files) =
-            runtime::start::read(&text).map_err(|unread| unread.reason)?;
+            runtime::start::read(&text).map_err(|unread| Error::told(unread.reason))?;
         let declared = configure::Declarations::new();
         let (tree, _) =
             runtime::execution_tree::build_execution_tree(document, &applications, &declared)
-                .map_err(|report| report.errors.join("; "))?;
+                .map_err(|report| Error::told(report.errors.join("; ")))?;
         let configured = ConfiguredSubscription::of(&applications, &files);
         let storage = storage(shared, name)?;
-        let pickup = Pickup::open(node, configured, Arc::clone(&storage), Some(audit.clone()))?;
+        let pickup = Pickup::open(node, configured, Arc::clone(&storage), Some(audit.clone()))
+            .map_err(Error::told)?;
         let cluster = runtime::running::publication::cluster_location(&tree.service.cluster_name);
         let told = (None, Arc::new(SystemClock) as Arc<dyn xcore::Clock>);
         let send = SendStep::new((&cluster, node), Arc::clone(&storage), &tree.tuning, told);
         let documents = Documents::shipped()?;
         let published_at = designed
-            .iter()
+            .into_iter()
             .filter_map(|application| {
-                let first = application.receive_locations.first()?;
-                Some(
-                    application
-                        .subscriptions
-                        .iter()
-                        .map(|subscription| (subscription.id.clone(), first.name.clone())),
-                )
+                let first = application.receive_locations.into_iter().next()?.name;
+                let ids = application.subscriptions.into_iter();
+                Some(ids.map(move |subscription| (subscription.id, first.clone())))
             })
             .flatten()
             .collect();
@@ -163,14 +175,16 @@ impl Subscribing {
     /// # Errors
     /// Its Publication was not taken, in words: nothing of it is held, and
     /// it is not handed on.
-    pub fn route(&self, handoff: &Handoff) -> Result<bool, String> {
+    pub fn route(&self, handoff: &Handoff) -> Result<bool, Error> {
         // The round's document is the Message published: its own bytes are
         // what is promoted and routed, as a node routes what it took.
         let round = usize::try_from(handoff.round).unwrap_or(0);
         let document = self
             .relayed
             .get(round % self.relayed.len().max(1))
-            .ok_or("REFUSED: the System Tests ship no document to publish a pair as")?;
+            .ok_or_else(|| {
+                Error::refused("REFUSED: the System Tests ship no document to publish a pair as")
+            })?;
         // No Work Process step runs here: the node publishes the Message a
         // Work Process would (`Documents::published`; xmip-service runs it).
         let (context, promoted) = self.documents.published(&document.bytes)?;
@@ -187,7 +201,8 @@ impl Subscribing {
         let ids = UuidV7Generator;
         let stream = StreamId::new(ids.next_u128());
         let mut bytes = document.bytes.as_slice();
-        let kept = write_stream(self.storage.as_ref(), stream, &mut bytes, CHUNK)?;
+        let kept =
+            write_stream(self.storage.as_ref(), stream, &mut bytes, CHUNK).map_err(Error::told)?;
         let section = MessageSection {
             section_id: SectionId::new(ids.next_u128()),
             name: None,
@@ -227,8 +242,9 @@ impl Subscribing {
                 promoted: Some(&promoted),
                 facts: None,
             },
-            || said(handoff),
-        )?;
+            || handoff.encode(),
+        )
+        .map_err(Error::told)?;
         // Some Message no paused Subscription holds goes on to be sent.
         let departing = published.journeys.len() > published.holding.holds().len();
         Ok(departing)
@@ -265,7 +281,7 @@ impl Subscribing {
     /// The node handed `picked` on, or could not, `handed` says: released
     /// from its queue where it was, kept Failed where not. A write the
     /// Storage node did not take leaves it to be read again.
-    pub fn done(&self, picked: Picked, handed: &Result<(), String>) {
+    pub fn done(&self, picked: Picked, handed: &Result<(), Error>) {
         let Picked {
             released,
             mut journey,
@@ -287,8 +303,8 @@ impl Subscribing {
     ///
     /// # Errors
     /// The runtime's refusal, in its words.
-    pub fn act(&self, name: &str, act: Act, who: &str) -> Result<String, String> {
-        self.pickup.act(name, act, who)
+    pub fn act(&self, name: &str, act: Act, who: &str) -> Result<String, Error> {
+        self.pickup.act(name, act, who).map_err(Error::told)
     }
 
     /// Replay the Message `message` from the node's Dead Message Queue, by
@@ -296,8 +312,8 @@ impl Subscribing {
     ///
     /// # Errors
     /// The runtime's refusal, in its words.
-    pub fn replay(&self, message: &str, who: &str) -> Result<String, String> {
-        self.pickup.replay(message, who)
+    pub fn replay(&self, message: &str, who: &str) -> Result<String, Error> {
+        self.pickup.replay(message, who).map_err(Error::told)
     }
 
     /// Record every Subscription, and the oldest of the Dead Message Queue,
@@ -316,9 +332,9 @@ impl Subscribing {
     /// The pair `released` is and its Journey, read back from the Ledger;
     /// none where it is not a pair, which is passed over. A Failed one is
     /// let go of again only by a resume: the operator's retry.
-    fn read_back(&self, released: &Released) -> Result<Option<(Handoff, Journey)>, String> {
+    fn read_back(&self, released: &Released) -> Result<Option<(Handoff, Journey)>, Error> {
         let id = released.held.hold.journey;
-        let record = self.storage.read_journey(id).map_err(|e| e.to_string())?;
+        let record = self.storage.read_journey(id).map_err(Error::of)?;
         let journey = record.and_then(|record| Journey::from_record(&record.body).ok());
         let Some(journey) = journey else {
             self.pickup
@@ -331,7 +347,7 @@ impl Subscribing {
             return Ok(None);
         }
         let kept = runtime::sequence::Kept::read(&released.held.hold.body);
-        let Some(handoff) = kept.ok().and_then(|kept| pair(kept.identity)) else {
+        let Some(handoff) = kept.ok().and_then(|kept| Handoff::decode(kept.identity)) else {
             self.pickup
                 .unreadable(released, "it is not a pair this node held");
             return Ok(None);
@@ -343,15 +359,15 @@ impl Subscribing {
 /// The node's own embedded Storage node: `RocksDB` for the Ledger and
 /// `SQLite` for the administration and the audit databases, sealed under
 /// the machine's key store — DPAPI on Windows, a private file elsewhere.
-fn storage(shared: &Path, name: &str) -> Result<Arc<dyn XmipStorage>, String> {
+fn storage(shared: &Path, name: &str) -> Result<Arc<dyn XmipStorage>, Error> {
     let keys = shared.join("keys").join(name);
     let keys = cfg_select! {
         windows => Held::new(secret_dpapi::Dpapi::new(keys)),
         _ => Held::new(secret_file::KeyFile::new(keys)),
     };
-    let kek = KekName::new(runtime::storage::KEK).map_err(|error| error.to_string())?;
+    let kek = KekName::new(runtime::storage::KEK).map_err(Error::of)?;
     let directory = shared.join("storage").join(name);
-    std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+    std::fs::create_dir_all(&directory).map_err(Error::of)?;
     let opened = || -> Result<_, persist::PersistError> {
         let ledger = rocksdb::RocksDb::open(&directory.join("runtime"))?;
         let [_, administration, audit] = runtime::storage::FILES;
@@ -359,41 +375,7 @@ fn storage(shared: &Path, name: &str) -> Result<Arc<dyn XmipStorage>, String> {
         let audit = sqlite::Sqlite::open(&directory.join(audit))?;
         Embedded::open(ledger, administration, audit, &keys, &kek)
     };
-    Ok(Arc::new(opened().map_err(|error| error.to_string())?))
-}
-
-/// What the node keeps beside a held pair to hand it on once it is
-/// resumed: what the pair is, and its bytes — the Message's Stream is the
-/// document it was published as.
-fn said(handoff: &Handoff) -> Vec<u8> {
-    let mut out = Vec::new();
-    for field in [
-        handoff.transport.as_str(),
-        handoff.contract.name(),
-        &handoff.round.to_string(),
-        &handoff.from,
-    ] {
-        text(&mut out, field);
-    }
-    counted(&mut out, &handoff.bytes);
-    out
-}
-
-/// The pair a held one was, from what was said of it.
-fn pair(said: &[u8]) -> Option<Handoff> {
-    let mut cursor = Cursor::new(said);
-    let mut next = || read_text(&mut cursor).ok();
-    let (transport, contract, round, from) = (next()?, next()?, next()?, next()?);
-    let bytes = read_counted(&mut cursor).ok()?.to_vec();
-    Some(Handoff {
-        transport,
-        contract: CONTRACTS
-            .into_iter()
-            .find(|known| known.name() == contract)?,
-        round: round.parse().ok()?,
-        from,
-        bytes,
-    })
+    Ok(Arc::new(opened().map_err(Error::of)?))
 }
 
 #[cfg(test)]
@@ -402,34 +384,40 @@ mod tests {
     use crate::support::{path, path_roster, scratch, test_cluster};
     use crate::verdict::Contract;
     use audit_file::FileSink;
+    use std::assert_matches;
 
     /// The test cluster's work processing node, which takes up the Subscriptions.
     fn started(shared: &Path, audit: &ProgramAudit) -> Subscribing {
         let cluster = test_cluster();
         let [_, processing, _] = path(&cluster);
         let node = format!("{}/node/{processing}", cluster.scope());
-        let roster = Roster::parse(&path_roster(&cluster)).expect("a roster");
-        Subscribing::start(&node, processing, &roster, shared, audit).expect("started")
+        let roster =
+            Roster::parse(&path_roster(&cluster)).expect("the roster should be well formed");
+        Subscribing::start(&node, processing, &roster, shared, audit)
+            .expect("the Subscriptions should be taken up")
     }
 
     /// The Applications the shipped configuration holds.
     fn designed() -> Vec<configure::XmipApplication> {
-        configure::applications(CLUSTER).expect("the shipped configuration reads")
+        configure::applications(CLUSTER).expect("the shipped configuration should read")
     }
 
     /// The id of the Subscription the round's document is picked up by, and
     /// the Send Port it routes to, read from the configuration.
     fn routing(round: u64) -> (String, String) {
-        let documents = Documents::shipped().expect("read");
+        let documents = Documents::shipped().expect("the shipped documents should read");
         let relayed = documents.routable();
-        let document = &relayed[usize::try_from(round).expect("small") % relayed.len()];
-        let promoted = documents.promoted(&document.bytes).expect("promoted");
+        let round = usize::try_from(round).expect("the round should be small");
+        let document = &relayed[round % relayed.len()];
+        let promoted = documents
+            .promoted(&document.bytes)
+            .expect("it should be promoted");
         designed()
             .into_iter()
             .flat_map(|application| application.subscriptions)
             .find(|subscription| subscription.filter.evaluate(&promoted).holds())
             .map(|subscription| (subscription.id, subscription.destination.name().to_string()))
-            .expect("every document is picked up")
+            .expect("every document should be picked up")
     }
 
     #[test]
@@ -441,7 +429,8 @@ mod tests {
                 application.problems()
             );
         }
-        let routable = Documents::shipped().expect("read").routable().len() as u64;
+        let shipped = Documents::shipped().expect("the shipped documents should read");
+        let routable = shipped.routable().len() as u64;
         assert_eq!(
             routing(1),
             routing(1 + routable),
@@ -487,11 +476,11 @@ mod tests {
             .collect();
         let other = (2..60)
             .find(|round| routing(*round).0 != id)
-            .expect("another's");
+            .expect("another Subscription should take a round");
         let structured = snapshot
             .subscriptions()
             .find(|s| s.name == id)
-            .expect("configured");
+            .expect("the Subscription should be configured");
         assert!(
             structured.file.ends_with(".node.xmip"),
             "{}",
@@ -512,10 +501,14 @@ mod tests {
             structured.configuration
         );
 
-        let routed =
-            |subscribing: &Subscribing, round| subscribing.route(&pair(round)).expect("published");
+        let routed = |subscribing: &Subscribing, round| {
+            let published = subscribing.route(&pair(round));
+            published.expect("the pair should be published")
+        };
         assert!(routed(&subscribing, 1), "picked up");
-        subscribing.act(&id, Act::Pause, "alice").expect("paused");
+        subscribing
+            .act(&id, Act::Pause, "alice")
+            .expect("the pause should be taken");
         assert!(!routed(&subscribing, same[0]), "held");
         assert!(!routed(&subscribing, same[1]), "held");
         assert!(routed(&subscribing, other), "another Subscription's");
@@ -527,27 +520,30 @@ mod tests {
         let held = snapshot
             .subscriptions()
             .find(|s| s.name == id)
-            .expect("configured");
+            .expect("the Subscription should be configured");
         assert_eq!((held.state, held.held), (observe::PauseState::Paused, 2));
 
-        again.act(&id, Act::Resume, "alice").expect("resumed");
+        again
+            .act(&id, Act::Resume, "alice")
+            .expect("the resume should be taken");
         let released = again.released();
         let rounds: Vec<u64> = released.iter().map(|one| one.handoff.round).collect();
         assert_eq!(rounds, same, "oldest first, nothing lost");
         assert_eq!(released[1].handoff.bytes, Contract::Json.payload());
         // What a held pair published is the round's document itself: the
         // bytes promoted and routed, never the pair's (`route`).
-        let documents = Documents::shipped().expect("read");
+        let documents = Documents::shipped().expect("the shipped documents should read");
         let relayed = documents.routable();
-        let message = released[1].journey.messages().last().copied();
-        let stream = message.expect("its Message").stream_id;
-        let bytes = crate::ledger_stream::read_whole(&again.storage, stream).expect("read");
-        let round = usize::try_from(same[1]).expect("small");
+        let messages = released[1].journey.messages();
+        let message = messages.last().expect("the Journey should hold one");
+        let bytes = crate::ledger_stream::read_whole(&again.storage, message.stream_id)
+            .expect("its Stream should read back");
+        let round = usize::try_from(same[1]).expect("the round should be small");
         assert_eq!(bytes, relayed[round % relayed.len()].bytes);
         assert_eq!(documents.routed(&bytes), [port], "by its own bytes");
         let mut released = released.into_iter();
-        let first = released.next().expect("round 2");
-        again.done(first, &Err("the send stage is gone".to_string()));
+        let first = released.next().expect("round 2 should be released");
+        again.done(first, &Err(Error::refused("the send stage is gone")));
         for one in released {
             again.done(one, &Ok(()));
         }
@@ -556,10 +552,10 @@ mod tests {
         let held = snapshot
             .subscriptions()
             .find(|s| s.name == id)
-            .expect("configured");
+            .expect("the Subscription should be configured");
         assert_eq!(held.held, 1, "what was not handed on stays held");
         assert!(again.released().is_empty(), "Failed: not tried by itself");
-        assert!(again.act(&id, Act::Remove, "alice").is_err());
+        assert_matches!(again.act(&id, Act::Remove, "alice"), Err(_));
         drop(again);
     }
 }

@@ -71,6 +71,7 @@ impl Fault {
 
 /// One rule: on a stage, for a transport (or any) and a contract (or any), a
 /// fault of a kind fires for `rate` percent of rounds.
+#[derive(Clone, Copy, Debug)]
 pub struct FaultRule {
     stage: Stage,
     transport: Option<&'static str>,
@@ -99,8 +100,98 @@ impl FaultRule {
     }
 }
 
+/// The rules of [`FaultPlan::realistic`], one row per fault.
+const REALISTIC: [FaultRule; 10] = {
+    use Contract::{Bytes, Json, Xml};
+    use FaultKind::{Addressing, Contract as Held, Transport};
+    use Stage::{Process, Receive, Send};
+    [
+        FaultRule::new(
+            Receive,
+            Some("udp"),
+            None,
+            9,
+            Transport,
+            "the datagram never arrived",
+        ),
+        FaultRule::new(
+            Receive,
+            Some("tcp"),
+            Some(Bytes),
+            5,
+            Transport,
+            "bind failed: the receive port is already in use",
+        ),
+        FaultRule::new(
+            Receive,
+            Some("smtp"),
+            None,
+            4,
+            Transport,
+            "connection reset by peer",
+        ),
+        FaultRule::new(
+            Process,
+            None,
+            Some(Xml),
+            6,
+            Held,
+            "schema validation failed: unexpected element",
+        ),
+        FaultRule::new(
+            Process,
+            None,
+            Some(Json),
+            4,
+            Held,
+            "malformed content: unexpected token",
+        ),
+        FaultRule::new(
+            Send,
+            Some("http"),
+            None,
+            5,
+            Transport,
+            "the send target refused the connection",
+        ),
+        FaultRule::new(
+            Send,
+            Some("websocket"),
+            None,
+            3,
+            Transport,
+            "send timed out",
+        ),
+        FaultRule::new(
+            Send,
+            Some("http"),
+            None,
+            5,
+            Addressing,
+            "the target host did not resolve",
+        ),
+        FaultRule::new(
+            Send,
+            Some("tcp"),
+            None,
+            3,
+            Addressing,
+            "no route to the target host",
+        ),
+        FaultRule::new(
+            Send,
+            Some("smtp"),
+            None,
+            3,
+            Addressing,
+            "recipient address rejected (550 no such user)",
+        ),
+    ]
+};
+
 /// The faults the System Tests inject. Empty by default — a bare `Schedule` runs
 /// clean, which the tests rely on — and set to a realistic mix by the runner.
+#[derive(Debug)]
 pub struct FaultPlan {
     rules: Vec<FaultRule>,
 }
@@ -127,115 +218,10 @@ impl FaultPlan {
     /// fails, an ACME challenge cannot reach the host). Rates are low, so the
     /// board is mostly green with faults surfacing over time. `file`'s transport
     /// path carries no rule, so one transport's Receive and Send stay green.
-    ///
-    /// The length is a data table, not logic — one row per fault — so the
-    /// function-length lint is off for it.
     #[must_use]
-    #[allow(clippy::too_many_lines)]
     pub fn realistic() -> Self {
-        use Contract::{Bytes, Json, Xml};
-        use FaultKind::{Addressing, Contract as Held, Transport};
-        use Stage::{Process, Receive, Send};
-
-        type Spec = (
-            Stage,
-            Option<&'static str>,
-            Option<Contract>,
-            u8,
-            FaultKind,
-            &'static str,
-        );
-
-        let specs: &[Spec] = &[
-            (
-                Receive,
-                Some("udp"),
-                None,
-                9,
-                Transport,
-                "the datagram never arrived",
-            ),
-            (
-                Receive,
-                Some("tcp"),
-                Some(Bytes),
-                5,
-                Transport,
-                "bind failed: the receive port is already in use",
-            ),
-            (
-                Receive,
-                Some("smtp"),
-                None,
-                4,
-                Transport,
-                "connection reset by peer",
-            ),
-            (
-                Process,
-                None,
-                Some(Xml),
-                6,
-                Held,
-                "schema validation failed: unexpected element",
-            ),
-            (
-                Process,
-                None,
-                Some(Json),
-                4,
-                Held,
-                "malformed content: unexpected token",
-            ),
-            (
-                Send,
-                Some("http"),
-                None,
-                5,
-                Transport,
-                "the send target refused the connection",
-            ),
-            (
-                Send,
-                Some("websocket"),
-                None,
-                3,
-                Transport,
-                "send timed out",
-            ),
-            (
-                Send,
-                Some("http"),
-                None,
-                5,
-                Addressing,
-                "the target host did not resolve",
-            ),
-            (
-                Send,
-                Some("tcp"),
-                None,
-                3,
-                Addressing,
-                "no route to the target host",
-            ),
-            (
-                Send,
-                Some("smtp"),
-                None,
-                3,
-                Addressing,
-                "recipient address rejected (550 no such user)",
-            ),
-        ];
-
         Self {
-            rules: specs
-                .iter()
-                .map(|&(stage, transport, contract, rate, kind, reason)| {
-                    FaultRule::new(stage, transport, contract, rate, kind, reason)
-                })
-                .collect(),
+            rules: REALISTIC.to_vec(),
         }
     }
 
@@ -283,23 +269,24 @@ impl Default for FaultPlan {
 }
 
 /// Whether a rule of the given rate fires for this (stage, pair) this round.
-/// Deterministic: a hash of the composed key, taken modulo 100, under the rate.
+/// Deterministic: a hash of the key's parts, taken modulo 100, under the rate.
 fn fires(rate: u8, stage: Stage, transport: &str, contract: Contract, round: u64) -> bool {
-    let key = format!("{}{transport}{}", stage.name(), contract.name());
-    fires_keyed(rate, &key, round)
+    fires_keyed(rate, &[stage.name(), transport, contract.name()], round)
 }
 
-/// Whether a rule of the given rate fires for an arbitrary key this round.
-/// Deterministic: a hash of the key's bytes and the round, modulo 100, under the
-/// rate. Shared with `identity.rs` so the identity pipeline faults the same way —
-/// reproducible, varied across rounds, assertable in a test.
-pub(crate) fn fires_keyed(rate: u8, key: &str, round: u64) -> bool {
+/// Whether a rule of the given rate fires for an arbitrary key this round, the
+/// key given as its `parts`, in order. Deterministic: a hash of the parts'
+/// bytes in turn — the same as over the parts joined — and the round, modulo
+/// 100, under the rate. Shared with `identity.rs` so the identity pipeline
+/// faults the same way — reproducible, varied across rounds, assertable in a
+/// test.
+pub(crate) fn fires_keyed(rate: u8, parts: &[&str], round: u64) -> bool {
     if rate == 0 {
         return false;
     }
 
     let mut hash = round.wrapping_mul(0x9E37_79B9_7F4A_7C15);
-    for byte in key.bytes() {
+    for byte in parts.iter().flat_map(|part| part.bytes()) {
         hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01B3);
     }
 
@@ -352,6 +339,21 @@ mod tests {
             let first = plan.fault_for(Stage::Send, "smtp", Contract::Json, round);
             let again = plan.fault_for(Stage::Send, "smtp", Contract::Json, round);
             assert_eq!(first, again);
+        }
+    }
+
+    /// A key in parts fires as the same key joined did: every fault keeps
+    /// the rounds it fired in.
+    #[test]
+    fn a_key_in_parts_fires_as_the_parts_joined() {
+        for round in 0..2000 {
+            for rate in [1, 5, 50] {
+                assert_eq!(
+                    fires_keyed(rate, &["send", "smtp", "json"], round),
+                    fires_keyed(rate, &["sendsmtpjson"], round),
+                    "round {round}, rate {rate}"
+                );
+            }
         }
     }
 

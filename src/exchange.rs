@@ -15,6 +15,7 @@
 //! is the one adapter over all of them. A new transport is a `loopback()`
 //! constructor in its crate and one line in [`all_transports`].
 
+use std::fmt;
 use std::time::Duration;
 
 use net::ceiling;
@@ -24,6 +25,7 @@ use transport_tcp::TcpTransport;
 use transport_udp::UdpTransport;
 
 /// What one round returned.
+#[derive(Debug)]
 pub enum Exchange {
     /// It came back. Compare to what was sent.
     Returned(Vec<u8>),
@@ -90,6 +92,15 @@ pub trait RoundTrip: Send + Sync {
 /// protocol's [`Loopback`] does the dance, this reports the outcome.
 pub struct Looped<L: Loopback>(pub L);
 
+impl<L: Loopback> fmt::Debug for Looped<L> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_tuple("Looped")
+            .field(&self.0.name())
+            .finish()
+    }
+}
+
 impl<L: Loopback> RoundTrip for Looped<L> {
     fn transport(&self) -> &'static str {
         self.0.name()
@@ -140,10 +151,11 @@ pub fn all_transports(file_dir: impl Into<std::path::PathBuf>) -> Vec<Box<dyn Ro
     all
 }
 
-/// Where both ends are this machine's own objects: a directory, a database file, an OS pipe or socket, a serial line.
+/// Where both ends are this machine's own objects: a directory, a database
+/// file, an OS pipe or socket, a serial line.
 fn local(file_dir: &std::path::Path) -> Vec<Box<dyn RoundTrip>> {
     vec![
-        Box::new(Looped(transport_file::FileTransport::loopback(file_dir))),
+        Box::new(Looped(FileTransport::loopback(file_dir))),
         Box::new(Looped(transport_sqlite::SqliteTransport::loopback(
             file_dir.join("sqlite"),
         ))),
@@ -158,8 +170,8 @@ fn local(file_dir: &std::path::Path) -> Vec<Box<dyn RoundTrip>> {
 /// The internet protocols: a socket, a listener, a request and its answer.
 fn internet() -> Vec<Box<dyn RoundTrip>> {
     vec![
-        Box::new(Looped(transport_tcp::TcpTransport::loopback())),
-        Box::new(Looped(transport_udp::UdpTransport::loopback())),
+        Box::new(Looped(TcpTransport::loopback())),
+        Box::new(Looped(UdpTransport::loopback())),
         Box::new(Looped(transport_http::HttpTransport::loopback())),
         Box::new(Looped(transport_smtp::SmtpTransport::loopback())),
         Box::new(Looped(transport_websocket::WebSocketTransport::loopback())),
@@ -256,7 +268,8 @@ fn databases() -> Vec<Box<dyn RoundTrip>> {
     ]
 }
 
-/// The field, vehicle, meter, wireless and building protocols, over loopback buses, links and radios.
+/// The field, vehicle, meter, wireless and building protocols, over
+/// loopback buses, links and radios.
 fn field() -> Vec<Box<dyn RoundTrip>> {
     vec![
         Box::new(Looped(transport_modbus::ModbusTransport::loopback())),
@@ -302,6 +315,7 @@ fn field() -> Vec<Box<dyn RoundTrip>> {
 
 /// File over a directory: the file technology's own loopback, named here
 /// because the scenarios' tests build it by directory.
+#[derive(Debug)]
 pub struct FileRoundTrip(Looped<FileTransport>);
 
 impl FileRoundTrip {
@@ -323,6 +337,7 @@ impl RoundTrip for FileRoundTrip {
 
 /// TCP: the tcp technology's own loopback, named here for the tests that
 /// drive it by name.
+#[derive(Debug)]
 pub struct TcpRoundTrip;
 
 impl RoundTrip for TcpRoundTrip {
@@ -337,6 +352,7 @@ impl RoundTrip for TcpRoundTrip {
 
 /// UDP: the udp technology's own loopback, with the datagram ceiling it
 /// declares.
+#[derive(Debug)]
 pub struct UdpRoundTrip;
 
 impl RoundTrip for UdpRoundTrip {
@@ -357,6 +373,7 @@ impl RoundTrip for UdpRoundTrip {
 mod tests {
     use super::*;
     use crate::support::scratch;
+    use std::assert_matches;
 
     #[test]
     fn file_round_trips_a_payload() {
@@ -429,9 +446,9 @@ mod tests {
         crate::support::carries_the_edges(&UdpRoundTrip);
         let ceiling = transport_udp::MAX_DATAGRAM;
         let brim = crate::stress::patterned(ceiling);
-        assert!(matches!(UdpRoundTrip.exchange(&brim), Exchange::Returned(back) if back == brim));
+        assert_matches!(UdpRoundTrip.exchange(&brim), Exchange::Returned(back) if back == brim);
         let over = vec![0u8; ceiling + 1];
-        assert!(matches!(UdpRoundTrip.exchange(&over), Exchange::Failed(_)));
+        assert_matches!(UdpRoundTrip.exchange(&over), Exchange::Failed(_));
     }
 
     fn label(exchange: &Exchange) -> String {

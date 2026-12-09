@@ -17,7 +17,7 @@ fn a_spawned_cluster_publishes_its_nodes_and_stops_them_with_itself() {
     let [receiving, processing, sending] = path(&test);
     let roster = Roster::parse(&path_roster(&test))
         .and_then(|roster| roster.declaring(&format!("{receiving}=online")))
-        .expect("a well-formed roster");
+        .expect("the roster should be well formed");
     let orders = Orders::of(Stress::Calm, roster, 0).driving(&["round-trip".to_string()]);
     let published_to = dir.join(format!("{}-cluster.xmip", test.name));
     let mut cluster = Spawned::start(
@@ -27,7 +27,7 @@ fn a_spawned_cluster_publishes_its_nodes_and_stops_them_with_itself() {
         &dir.join("shared"),
         &published_to,
     )
-    .expect("the cluster process starts");
+    .expect("the cluster process should start");
 
     let root = test.scope();
     let mut published = false;

@@ -60,6 +60,20 @@ pub struct Filing {
     moved_bytes: u64,
 }
 
+impl std::fmt::Debug for Filing {
+    /// Its node, round, level and count; the cabinets are behind a trait
+    /// that says no more than its technology.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Filing")
+            .field("node", &self.node)
+            .field("round", &self.round)
+            .field("stress", &self.stress)
+            .field("filed", &self.filed)
+            .finish_non_exhaustive()
+    }
+}
+
 impl Filing {
     /// A filing publishing under `node`, over every cabinet, skipping none.
     /// `dir` is where the directory-rooted cabinets keep their files.
@@ -212,7 +226,7 @@ impl Filing {
         };
         fires_keyed(
             scaled_rate(SKIP_RATE, stress),
-            &format!("skip/{technology}/{}", contract.name()),
+            &["skip/", technology, "/", contract.name()],
             self.round,
         )
     }

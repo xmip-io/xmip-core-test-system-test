@@ -4,10 +4,10 @@
 //! is the node, copying what was dropped to where it delivers it.
 
 use std::path::{Path, PathBuf};
-use std::sync::PoisonError;
 
 use configure::placed::{Placed, Placement};
 use observe::{Health, HealthRecord, Snapshot, now_unix_nanos};
+use xcore::lock::Locked;
 
 use super::*;
 use crate::support::{scratch, test_cluster};
@@ -49,11 +49,7 @@ fn dropped(drop: &Binding, number: u64) -> String {
 fn delivered(name: &str, (drop, port): (&Binding, &Binding), arrived: &Arrived) {
     std::fs::copy(folder(drop).join(name), folder(port).join(name)).expect("delivered");
     let deadline = Instant::now() + Duration::from_secs(5);
-    while !arrived
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .contains_key(name)
-    {
+    while !arrived.locked().contains_key(name) {
         assert!(Instant::now() < deadline, "{name} was never told of");
         std::thread::sleep(Duration::from_millis(5));
     }
@@ -119,14 +115,11 @@ fn a_file_delivered_where_its_route_sends_it_is_fine_and_one_at_another_port_is_
         fine.evidence
     );
     assert!(
-        !folder(&erp).join(&first).exists(),
+        !std::fs::exists(folder(&erp).join(&first)).expect("the folder should read"),
         "taken off the Send Port's folder once judged"
     );
     assert!(
-        arrived
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .is_empty(),
+        arrived.locked().is_empty(),
         "an arrival is let go of once judged"
     );
 
@@ -178,11 +171,7 @@ fn a_file_arriving_under_another_name_is_paired_with_its_drop_by_its_stamp() {
     let renamed = "8f3a2c1e-0b7d-4e59-9a61-2d4c8b7e1f00.edi";
     std::fs::copy(folder(&drop).join(&first), folder(&erp).join(renamed)).expect("delivered");
     let deadline = Instant::now() + Duration::from_secs(5);
-    while !arrived
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .contains_key(renamed)
-    {
+    while !arrived.locked().contains_key(renamed) {
         assert!(Instant::now() < deadline, "{renamed} was never told of");
         std::thread::sleep(Duration::from_millis(5));
     }
@@ -196,7 +185,7 @@ fn a_file_arriving_under_another_name_is_paired_with_its_drop_by_its_stamp() {
         fine.evidence
     );
     assert!(
-        !folder(&erp).join(renamed).exists(),
+        !std::fs::exists(folder(&erp).join(renamed)).expect("the folder should read"),
         "taken off the Send Port's folder once paired"
     );
     std::mem::drop(carried);

@@ -54,13 +54,10 @@ impl Stress {
     /// The level a name means, case-insensitively.
     #[must_use]
     pub fn parse(name: &str) -> Option<Self> {
-        match name.trim().to_ascii_lowercase().as_str() {
-            "calm" => Some(Self::Calm),
-            "realistic" => Some(Self::Realistic),
-            "harsh" => Some(Self::Harsh),
-            "brutal" => Some(Self::Brutal),
-            _ => None,
-        }
+        let name = name.trim();
+        [Self::Calm, Self::Realistic, Self::Harsh, Self::Brutal]
+            .into_iter()
+            .find(|level| level.name().eq_ignore_ascii_case(name))
     }
 
     /// The level's name, as the board and a scope show it.
@@ -153,8 +150,6 @@ impl Stress {
 /// ten, so a pair is never red every round and the board still moves.
 pub const MAX_RATE: u8 = 90;
 
-/// Half the cores the machine has, never fewer than one: what `brutal`
-/// drives pairs from since 2026-09-11, having driven every core before. The
 /// A rate under a level: multiplied and capped.
 #[must_use]
 pub fn scaled_rate(rate: u8, stress: Stress) -> u8 {

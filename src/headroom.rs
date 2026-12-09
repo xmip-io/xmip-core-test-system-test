@@ -18,6 +18,8 @@
 use std::sync::Mutex;
 use std::time::Duration;
 
+use xcore::lock::Locked;
+
 /// The fraction of the machine free of other work at the last measure, and
 /// the counts the tests may run at within half of it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -36,20 +38,23 @@ static CURRENT: Mutex<Option<Headroom>> = Mutex::new(None);
 #[cfg(test)]
 pub(crate) fn held() -> std::sync::MutexGuard<'static, ()> {
     static HELD: Mutex<()> = Mutex::new(());
-    HELD.lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+    HELD.locked()
 }
 
 impl Headroom {
     /// What the tests may take of what is free.
     const SHARE: f64 = 0.5;
 
-    /// The measure the roll last took; taken now if none has been.
+    /// The measure the roll last took; taken now if none has been. The
+    /// first measure is taken outside the lock: it samples for seconds.
+    #[must_use]
     pub fn current() -> Self {
-        let mut current = CURRENT
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        *current.get_or_insert_with(Self::measure)
+        let last = *CURRENT.locked();
+        if let Some(current) = last {
+            return current;
+        }
+        let measured = Self::measure();
+        *CURRENT.locked().get_or_insert(measured)
     }
 
     /// Measure again and make it current. The roll calls this before every
@@ -63,9 +68,7 @@ impl Headroom {
     /// Make this the measure every scenario reads.
     #[must_use]
     pub fn make_current(self) -> Self {
-        *CURRENT
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(self);
+        *CURRENT.locked() = Some(self);
         self
     }
 
@@ -79,34 +82,39 @@ impl Headroom {
 
     /// The fraction of the machine that is free of other work.
     #[must_use]
-    pub const fn free(&self) -> f64 {
+    pub const fn free(self) -> f64 {
         self.free
     }
 
     /// The fraction of the machine the tests may use: half of what is free.
     #[must_use]
-    pub fn budget(&self) -> f64 {
+    pub fn budget(self) -> f64 {
         self.free * Self::SHARE
     }
 
     /// `whole` — a count that would take the whole machine — scaled to the
     /// budget, never fewer than one.
     #[must_use]
-    #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
-    #[allow(clippy::cast_sign_loss)]
-    pub fn share(&self, whole: usize) -> usize {
+    #[expect(
+        clippy::cast_precision_loss,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "whole is a count of cores or workers and the budget a fraction from 0 to 1, \
+                  so the product is a small count at or above zero, rounded"
+    )]
+    pub fn share(self, whole: usize) -> usize {
         ((whole as f64 * self.budget()).round() as usize).max(1)
     }
 
     /// The cores the tests may drive: the machine's, scaled to the budget.
     #[must_use]
-    pub fn cores(&self) -> usize {
+    pub fn cores(self) -> usize {
         self.share(std::thread::available_parallelism().map_or(1, usize::from))
     }
 
     /// One line for a board: what is free and what the tests take of it.
     #[must_use]
-    pub fn describe(&self) -> String {
+    pub fn describe(self) -> String {
         format!(
             "{:.0}% free of other work, tests at {:.0}%",
             self.free * 100.0,
@@ -143,8 +151,8 @@ cfg_select! {
                     .ok()?;
                 let text = String::from_utf8_lossy(&output.stdout);
                 let mut lines = text.lines().filter(|line| line.starts_with('"'));
-                let header: Vec<String> = fields(lines.next()?);
-                let last: Vec<String> = fields(lines.next_back()?);
+                let header = fields(lines.next()?);
+                let last = fields(lines.next_back()?);
                 let cores = std::thread::available_parallelism().map_or(1, usize::from);
                 let mut total = None;
                 let mut own = 0.0;
@@ -158,7 +166,10 @@ cfg_select! {
                         own += percent;
                     }
                 }
-                #[allow(clippy::cast_precision_loss)]
+                #[expect(
+                    clippy::cast_precision_loss,
+                    reason = "a count of cores is far below where a float loses a unit"
+                )]
                 let others = (total? - own / cores as f64).max(0.0);
                 Some((1.0 - others / 100.0).clamp(0.0, 1.0))
             }
@@ -174,9 +185,9 @@ cfg_select! {
             }
 
             /// One CSV line of `typeperf` into its quoted fields.
-            fn fields(line: &str) -> Vec<String> {
+            fn fields(line: &str) -> Vec<&str> {
                 line.split("\",\"")
-                    .map(|field| field.trim_matches('"').to_string())
+                    .map(|field| field.trim_matches('"'))
                     .collect()
             }
         }
@@ -196,7 +207,11 @@ cfg_select! {
                 if total == 0 {
                     return None;
                 }
-                #[allow(clippy::cast_precision_loss)]
+                #[expect(
+                    clippy::cast_precision_loss,
+                    reason = "half a second of clock ticks is far below where a float loses a \
+                              unit, and the result is a fraction"
+                )]
                 Some(((idle + own) as f64 / total as f64).clamp(0.0, 1.0))
             }
 

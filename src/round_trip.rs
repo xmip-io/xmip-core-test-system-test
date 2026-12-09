@@ -135,7 +135,7 @@ mod tests {
                 let (outcome, bytes) = round_trip_with(transport, contract, &payload);
                 let ceiling = transport
                     .ceiling()
-                    .or((transport.transport() == "udp").then_some(65_507));
+                    .or_else(|| (transport.transport() == "udp").then_some(65_507));
                 (
                     format!("{}/{}", transport.transport(), contract.name()),
                     payload.len(),

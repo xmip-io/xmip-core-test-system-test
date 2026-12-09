@@ -27,6 +27,7 @@ use std::time::Duration;
 use archive::{ArchiveError, ArchiveItem, ArchiveReceipt, ArchiveStore};
 use observe::{HealthRecord, Snapshot};
 use retain::{RetentionAction, RetentionPolicy};
+use xcore::lock::Locked;
 
 use crate::fault::fires_keyed;
 use crate::schedule::CONTRACTS;
@@ -53,6 +54,7 @@ const MAX_DAYS_PER_TICK: u64 = 60;
 /// The retention window as a real [`RetentionPolicy`]: keep while young, then
 /// archive. Never delete (ADR-0040). The one the test consults and the
 /// verdict checks.
+#[derive(Debug)]
 struct Windows;
 
 impl RetentionPolicy for Windows {
@@ -68,7 +70,7 @@ impl RetentionPolicy for Windows {
 /// An in-memory archive store: it keeps what it is given, and refuses an item
 /// whose identifier is marked poisoned — how the scenario exercises the store's
 /// error path without a real backend failing.
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct MemoryArchive {
     held: std::sync::Mutex<Vec<ArchiveItem>>,
 }
@@ -81,9 +83,7 @@ impl ArchiveStore for MemoryArchive {
             });
         }
         let location = format!("mem://{}/{}", item.data_type, item.identifier);
-        if let Ok(mut held) = self.held.lock() {
-            held.push(item);
-        }
+        self.held.locked().push(item);
         Ok(ArchiveReceipt {
             location,
             checksum: None,
@@ -99,6 +99,7 @@ impl ArchiveStore for MemoryArchive {
 
 /// One item the test is looking after, stamped with the simulated second it
 /// was created so its age is simulated, not real.
+#[derive(Debug)]
 struct Item {
     contract: Contract,
     created_secs: u64,
@@ -127,6 +128,7 @@ impl Sweep {
 /// against the window, and sweeps them from retained to archived, driving the
 /// real policy and store. Archived items accumulate — Xmip hands them off and
 /// never deletes them.
+#[derive(Debug)]
 pub struct Retention {
     node: String,
     policy: Windows,
@@ -270,7 +272,7 @@ impl Retention {
             return false;
         };
         let rate = scaled_rate(MISS_RATE, stress);
-        fires_keyed(rate, &format!("{kind}/{}", contract.name()), self.round)
+        fires_keyed(rate, &[kind, "/", contract.name()], self.round)
     }
 
     /// The verdict for one (stage, class) this round, folded over time.

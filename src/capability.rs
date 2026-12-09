@@ -10,6 +10,8 @@
 
 use node::Capability;
 
+use crate::Error;
+
 /// The declaration as the node binary's flags: its roles, and its Node
 /// capabilities by `+`, `online` among them where it may assume the internet
 /// (ADR-0056, amendment 2026-11-24).
@@ -28,9 +30,12 @@ pub fn flags(capability: &Capability) -> Vec<String> {
 ///
 /// # Errors
 ///
-/// REFUSED, as `Capability::node_capabilities` refuses a word that is none.
-pub fn read(said: &str) -> Result<Vec<String>, String> {
-    Capability::from_declared_entry(&format!("node={said}")).1
+/// REFUSED, as `Capability::node_capabilities` refuses a word that is none,
+/// in its words.
+pub fn read(said: &str) -> Result<Vec<String>, Error> {
+    Capability::from_declared_entry(&format!("node={said}"))
+        .1
+        .map_err(Error::told)
 }
 
 #[cfg(test)]
@@ -57,14 +62,15 @@ mod tests {
             flags(&Capability::none()),
             ["--role", "", "--capabilities", ""]
         );
+        let declared = read(&flags(&capability)[3]).expect("its own words");
         let read_back = Capability::parse(&flags(&capability)[1])
-            .and_then(|roles| roles.with_declared(&read(&flags(&capability)[3])?));
+            .and_then(|roles| roles.with_declared(&declared));
         assert_eq!(
             read_back,
             Ok(capability),
             "the node reads its flags back by the one parse"
         );
-        assert_eq!(read(""), Ok(Vec::new()));
+        assert_eq!(read("").expect("no words"), Vec::<String>::new());
         assert!(read("Online").is_err());
     }
 }

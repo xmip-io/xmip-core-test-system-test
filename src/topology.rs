@@ -74,17 +74,16 @@ pub fn cluster_topology(
     topology
         .links
         .extend(handoff::handoff_links(snapshot, configured, hops));
+    // `party::Party` reads owned names: the one copy of each, here.
+    let owned = |over: Vec<&str>| -> Vec<String> { over.into_iter().map(str::to_string).collect() };
     let sides: Vec<(&str, Vec<String>, Vec<String>)> = spread
         .parties()
         .all()
         .iter()
         .enumerate()
         .map(|(place, one)| {
-            (
-                one.name.as_str(),
-                spread.sends(place),
-                spread.receives(place),
-            )
+            let (sends, receives) = (spread.sends(place), spread.receives(place));
+            (one.name.as_str(), owned(sends), owned(receives))
         })
         .collect();
     let parties: Vec<party::Party<'_>> = sides
@@ -187,7 +186,9 @@ mod tests {
     /// The capability record a node publishes each round (ADR-0056), by the
     /// words `--role` takes.
     fn declares(roles: &str) -> String {
-        Capability::parse(roles).expect("a declaration").evidence()
+        Capability::parse(roles)
+            .expect("the roles should be a declaration")
+            .evidence()
     }
 
     /// `<r>` received over tcp and file, `<p>` processed, `<s>` sent over tcp
@@ -243,7 +244,7 @@ mod tests {
         Roster::parse(&named(
             "<r>=receiving,<p>=work-processing,<s>=sending,<z>=sending",
         ))
-        .expect("a roster")
+        .expect("the roster should be well formed")
     }
 
     fn drawn() -> Topology {
@@ -394,7 +395,7 @@ mod tests {
         let store = topology
             .links
             .last()
-            .expect("the store's links are drawn last");
+            .expect("the store's links should be drawn last");
         assert!((store.progress - 0.75).abs() < f64::EPSILON);
 
         let [only, ..] = nodes();
@@ -427,7 +428,7 @@ mod tests {
             .links
             .iter()
             .find(|link| link.to == named("node/<z>/send"))
-            .expect("the work processing node to the idle one is configured and drawn");
+            .expect("the work processing node to the idle one should be configured and drawn");
         assert_eq!((idle.origin, idle.volume), (Origin::Configured, 0));
         assert!(
             idle.evidence
@@ -442,7 +443,7 @@ mod tests {
             .links
             .iter()
             .find(|link| link.from == named("node/<s>/process"))
-            .expect("a delivered hop is drawn");
+            .expect("a delivered hop should be drawn");
         assert_eq!(link.origin, Origin::Observed);
 
         // Not relaying RoundTrip over stages: nothing is configured between
@@ -512,7 +513,7 @@ mod tests {
 
     /// The link between the Party and the node `party/<side>/<party>/<node>`
     /// says, by the one id rule (`observe::topology::link_id`).
-    fn link_in<'t>(topology: &'t Topology, said: &str) -> &'t observe::TopologyLink {
+    fn link_in<'t>(topology: &'t Topology, said: &str) -> &'t TopologyLink {
         let [_, side, party, node] = said.splitn(4, '/').collect::<Vec<_>>()[..] else {
             panic!("{said} names a side, a Party and a node");
         };
@@ -641,16 +642,17 @@ mod tests {
         let topology = drawn();
         let root = cluster_root();
 
-        let text = roll_toml(&root, &snapshot, Some(topology.clone()), None);
+        let text = roll_toml(&root, &snapshot, Some(topology.clone()), None)
+            .expect("the snapshot should be written");
         assert!(text.contains("[[topology.nodes]]"));
         assert!(text.contains("[[topology.links]]"));
-        let parsed: toml::Table = text.parse().expect("valid TOML");
+        let parsed: toml::Table = text.parse().expect("the snapshot should be valid TOML");
         assert_eq!(
             parsed["topology"]["nodes"].as_array().map(Vec::len),
             Some(topology.nodes.len())
         );
 
-        let back = Publication::read(&text).expect("reads back");
+        let back = Publication::read(&text).expect("the snapshot should read back");
         assert_eq!(back.records.len(), snapshot.health(&root).len());
         assert_eq!(back.topology, Some(topology));
     }

@@ -49,6 +49,7 @@
 //! `XMIP_AUDIT_DIRECTORY`, else the operating system's log
 //! (`process_audit.rs`).
 
+use std::fmt;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
@@ -59,7 +60,7 @@ use xmip_core_test_system_test::cluster::{Cluster, Orders, node_binary};
 use xmip_core_test_system_test::roster::Roster;
 use xmip_core_test_system_test::scenario;
 use xmip_core_test_system_test::stress::Stress;
-use xmip_core_test_system_test::{cluster_name, cluster_root, node_toml};
+use xmip_core_test_system_test::{Error, cluster_name, cluster_root, node_toml};
 use xmip_core_test_system_test::{image, process_audit};
 
 /// What the command line said.
@@ -103,16 +104,17 @@ fn main() -> ExitCode {
 
     let arguments = match parse(std::env::args().skip(1)) {
         Ok(arguments) => arguments,
-        Err(problem) => return refuse(&audit, &problem),
+        Err(problem) => return refuse(&audit, problem),
     };
     let root = cluster_root();
-    if cluster_name().as_deref() != Some(arguments.name.as_str()) {
+    let named = cluster_name();
+    if named.as_deref() != Some(arguments.name.as_str()) {
         return refuse(
             &audit,
-            &format!(
+            format_args!(
                 "REFUSED: the scope root is XMIP_SYSTEM_TEST_CLUSTER and it says {}, not {}; \
                  a cluster is started by a roll, which sets it.",
-                cluster_name().unwrap_or_else(|| "nothing".to_string()),
+                named.as_deref().unwrap_or("nothing"),
                 arguments.name
             ),
         );
@@ -125,29 +127,31 @@ fn main() -> ExitCode {
     audit.locate(&root);
     let said = ::node::executable::SYSTEM_TEST_CLUSTER.instance(&arguments.name, None);
     let _declared = ::node::Declaration::new(called, &root, ::node::Purpose::Test)
+        .map_err(Error::told)
         .map(|declaration| declaration.described(said.description))
         .and_then(|declaration| process_audit::declared(&declaration))
-        .map_err(|error| {
+        .inspect_err(|error| {
             let problem = format!("cluster {root}: could not declare itself: {error}");
             process_audit::fail(&audit, "declare", &problem);
-        });
+        })
+        .ok();
 
-    let orders = Orders::of(arguments.stress, arguments.nodes.clone(), 0)
+    let orders = Orders::of(arguments.stress, arguments.nodes, 0)
         .driving(&arguments.scenarios)
         .in_cluster(&arguments.name);
     if let Some(refusal) = orders.refusal() {
-        return refuse(&audit, &refusal);
+        return refuse(&audit, refusal);
     }
 
     let binary = match node_binary() {
         Ok(binary) => binary,
-        Err(error) => return refuse(&audit, &format!("REFUSED: {error}")),
+        Err(error) => return refuse(&audit, format_args!("REFUSED: {error}")),
     };
     process_audit::start(
         &audit,
         &[
             ("cluster", &root),
-            ("nodes", &arguments.nodes.text()),
+            ("nodes", &orders.roster.text()),
             ("stress", arguments.stress.name()),
             ("scenarios", &arguments.scenarios.join(",")),
             ("rounds", &arguments.rounds.to_string()),
@@ -169,7 +173,9 @@ fn main() -> ExitCode {
     let stop = arguments.shared.join("stop");
     let mut round = 0;
     while arguments.rounds == 0 || round < arguments.rounds {
-        if stop.exists() {
+        // A stop file that cannot be looked for is no stop: the roll's own
+        // wait ends the cluster then.
+        if std::fs::exists(&stop).unwrap_or(false) {
             break;
         }
         round += 1;
@@ -183,8 +189,11 @@ fn main() -> ExitCode {
             }
             continue;
         }
-        let text = node_toml(&root, cluster.view(), cluster.hops());
-        if let Err(error) = write_atomic(&arguments.snapshot, &text) {
+        // A view that cannot be written is audited like a file that cannot:
+        // the last good file stays either way.
+        let published = node_toml(&root, cluster.view(), cluster.hops())
+            .and_then(|text| write_atomic(&arguments.snapshot, &text).map_err(Error::of));
+        if let Err(error) = published {
             let problem = format!(
                 "cluster {root}: could not publish to {}: {error}",
                 arguments.snapshot.display()
@@ -208,14 +217,18 @@ fn main() -> ExitCode {
 
 /// Say what was wrong and what would be right, audit it as the failure to
 /// `start`, and start nothing (ADR-0055).
-fn refuse(audit: &ProgramAudit, problem: &str) -> ExitCode {
-    process_audit::fail(audit, "start", &format!("cluster: {problem}"));
+#[expect(
+    clippy::print_stderr,
+    reason = "the usage goes where a person who started the cluster by hand reads it"
+)]
+fn refuse(audit: &ProgramAudit, problem: impl fmt::Display) -> ExitCode {
+    process_audit::fail(audit, "start", format_args!("cluster: {problem}"));
     eprintln!("{USAGE}");
     ExitCode::from(2)
 }
 
 /// `--flag value` pairs, every required one present and well-formed.
-fn parse(args: impl Iterator<Item = String>) -> Result<Arguments, String> {
+fn parse(args: impl Iterator<Item = String>) -> Result<Arguments, Error> {
     let mut name = None;
     let mut shared = None;
     let mut nodes = None;
@@ -228,7 +241,9 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Arguments, String> {
 
     let mut args = args.peekable();
     while let Some(flag) = args.next() {
-        let value = args.next().ok_or_else(|| format!("{flag} needs a value"))?;
+        let value = args
+            .next()
+            .ok_or_else(|| Error::refused(format!("{flag} needs a value")))?;
         match flag.as_str() {
             "--name" => name = Some(cluster_named(&value)?),
             "--shared" => shared = Some(PathBuf::from(value)),
@@ -240,67 +255,80 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Arguments, String> {
             "--snapshot" => snapshot = Some(PathBuf::from(value)),
             "--interval-ms" => interval = Duration::from_millis(number(&flag, &value)?),
             other => {
-                return Err(format!(
+                return Err(Error::refused(format!(
                     "REFUSED: no flag is called {other}; the flags are --name, --shared, \
                      --nodes, --capabilities, --stress, --scenarios, --rounds, --snapshot and \
                      --interval-ms"
-                ));
+                )));
             }
         }
     }
 
-    let nodes: Roster = nodes.ok_or(
-        "REFUSED: --nodes is required; --nodes <node>=receiving,<node>=work-processing,\
-         <node>=sending names them and what each declares",
-    )?;
+    let nodes: Roster = nodes.ok_or_else(|| {
+        Error::refused(
+            "REFUSED: --nodes is required; --nodes <node>=receiving,<node>=work-processing,\
+             <node>=sending names them and what each declares",
+        )
+    })?;
     Ok(Arguments {
-        name: name.ok_or("REFUSED: --name is required; a cluster is named, never invented")?,
-        shared: shared.ok_or("REFUSED: --shared is required; it is the store the nodes share")?,
+        name: name.ok_or_else(|| {
+            Error::refused("REFUSED: --name is required; a cluster is named, never invented")
+        })?,
+        shared: shared.ok_or_else(|| {
+            Error::refused("REFUSED: --shared is required; it is the store the nodes share")
+        })?,
         nodes: nodes.declaring(declared.as_deref().unwrap_or_default())?,
-        stress: stress.ok_or(format!(
-            "REFUSED: --stress is required; it is one of {}",
-            Stress::NAMES.join(", ")
-        ))?,
+        stress: stress.ok_or_else(|| {
+            Error::refused(format!(
+                "REFUSED: --stress is required; it is one of {}",
+                Stress::NAMES.join(", ")
+            ))
+        })?,
         scenarios,
-        rounds: rounds.ok_or("REFUSED: --rounds is required; 0 rolls until stopped")?,
-        snapshot: snapshot
-            .ok_or("REFUSED: --snapshot is required; it is where the cluster publishes")?,
+        rounds: rounds.ok_or_else(|| {
+            Error::refused("REFUSED: --rounds is required; 0 rolls until stopped")
+        })?,
+        snapshot: snapshot.ok_or_else(|| {
+            Error::refused("REFUSED: --snapshot is required; it is where the cluster publishes")
+        })?,
         interval,
     })
 }
 
 /// A cluster's name: letters, digits and hyphens, starting with a letter —
-/// the same shape a node's name takes, `Start-XmipTest -Nodes`.
-fn cluster_named(value: &str) -> Result<String, String> {
+/// the same shape a node's name takes, `Start-XmipTest -Nodes`
+/// ([`image::shaped`]).
+fn cluster_named(value: &str) -> Result<String, Error> {
     let named = value.trim();
-    let shaped = named.starts_with(|first: char| first.is_ascii_alphabetic())
-        && named
-            .chars()
-            .all(|letter| letter.is_ascii_alphanumeric() || letter == '-');
-    if shaped {
+    if image::shaped(named) {
         Ok(named.to_string())
     } else {
-        Err(format!(
+        Err(Error::refused(format!(
             "REFUSED: a cluster's name is letters, digits and hyphens starting with a \
              letter: not {named}"
-        ))
+        )))
     }
 }
 
 /// A stress level by name, or a refusal naming the four there are.
-fn level(value: &str) -> Result<Stress, String> {
+fn level(value: &str) -> Result<Stress, Error> {
     Stress::parse(value).ok_or_else(|| {
-        format!(
+        Error::refused(format!(
             "REFUSED: no stress level is called {value}; the levels are {}",
             Stress::NAMES.join(", ")
-        )
+        ))
     })
 }
 
-fn number(flag: &str, value: &str) -> Result<u64, String> {
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the flag and the value are the words the person reads; the parser's own \
+              would change what the refusal says"
+)]
+fn number(flag: &str, value: &str) -> Result<u64, Error> {
     value
         .parse()
-        .map_err(|_| format!("REFUSED: {flag} wants a whole number, not {value}"))
+        .map_err(|_| Error::refused(format!("REFUSED: {flag} wants a whole number, not {value}")))
 }
 
 #[cfg(test)]
@@ -317,7 +345,7 @@ mod tests {
         (cluster.name, path)
     }
 
-    fn arguments(extra: &[&str]) -> Result<Arguments, String> {
+    fn arguments(extra: &[&str]) -> Result<Arguments, Error> {
         let (cluster, [receiving, processing, sending]) = named();
         let nodes = format!("{receiving}=receiving,{processing}=work-processing,{sending}=sending");
         let snapshot = format!("{cluster}-cluster.xmip");
@@ -399,7 +427,8 @@ mod tests {
         ] {
             let refusal = arguments(&extra)
                 .err()
-                .unwrap_or_else(|| panic!("{extra:?}"));
+                .unwrap_or_else(|| panic!("{extra:?}"))
+                .to_string();
             assert!(refusal.starts_with("REFUSED"), "{refusal}");
             assert!(refusal.contains(wrong), "{refusal}");
             assert!(refusal.contains(right), "{refusal}");
@@ -426,13 +455,12 @@ mod tests {
             .chain(["--stress", "calm", "--rounds", "0", "--snapshot", "z.xmip"])
             .map(ToString::to_string)
             .collect();
-            let without: Vec<String> = given
+            let without = given
                 .chunks(2)
                 .filter(|pair| pair[0] != missing)
                 .flatten()
-                .cloned()
-                .collect();
-            let refusal = parse(without.into_iter()).err().expect(missing);
+                .cloned();
+            let refusal = parse(without).err().expect(missing).to_string();
             assert!(refusal.contains(missing), "{refusal}");
         }
     }

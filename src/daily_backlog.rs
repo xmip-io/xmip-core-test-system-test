@@ -45,6 +45,7 @@ const CEILING: usize = 150;
 
 /// A day's drain: a real file backlog, a capacity that escalates when it cannot
 /// keep up.
+#[derive(Debug)]
 pub struct DailyBacklog {
     node: String,
     dir: PathBuf,
@@ -70,7 +71,12 @@ impl DailyBacklog {
     #[must_use]
     pub fn new(node: impl Into<String>, dir: impl Into<PathBuf>) -> Self {
         let dir = dir.into();
-        std::fs::remove_dir_all(&dir).ok();
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "a directory that is not there is the usual start, and one not removed shows \
+                      as the backlog it still holds"
+        )]
+        let _ = std::fs::remove_dir_all(&dir);
         Self::shared(node, dir)
     }
 
@@ -79,7 +85,11 @@ impl DailyBacklog {
     #[must_use]
     pub fn shared(node: impl Into<String>, dir: impl Into<PathBuf>) -> Self {
         let dir = dir.into();
-        std::fs::create_dir_all(&dir).ok();
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "a directory not made shows as arrivals that never land, round by round"
+        )]
+        let _ = std::fs::create_dir_all(&dir);
         Self {
             node: node.into(),
             dir,
@@ -145,7 +155,12 @@ impl DailyBacklog {
         for _ in 0..ARRIVAL {
             self.seq += 1;
             let path = self.dir.join(format!("daily_{}_{:08}", self.tag, self.seq));
-            std::fs::write(&path, b"x").ok();
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "an arrival not written is one file fewer in the backlog the round \
+                          measures on disk"
+            )]
+            let _ = std::fs::write(&path, b"x");
         }
     }
 

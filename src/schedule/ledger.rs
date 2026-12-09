@@ -19,6 +19,7 @@ use super::tally::{Tally, over_time};
 use crate::verdict::{Outcome, Verdict};
 
 /// What the verdicts published under one node scope have added up to.
+#[derive(Debug)]
 pub struct Ledger {
     node: String,
     tallies: BTreeMap<String, Tally>,
@@ -121,14 +122,18 @@ impl Ledger {
     /// node publishes no Messages, rather than a zero that says none were
     /// sent where the truth is that it sends nothing.
     pub fn close(&self, snapshot: &mut Snapshot, now: i64) {
-        let published: BTreeSet<String> = snapshot
+        let published: BTreeSet<&str> = snapshot
             .health_records()
-            .map(|record| record.scope.clone())
+            .map(|record| record.scope.as_str())
             .collect();
-        for (scope, tally) in &self.tallies {
-            if !published.contains(scope) {
-                snapshot.record_health(over_time(scope, tally, now));
-            }
+        let waited: Vec<_> = self
+            .tallies
+            .iter()
+            .filter(|(scope, _)| !published.contains(scope.as_str()))
+            .map(|(scope, tally)| over_time(scope, tally, now))
+            .collect();
+        for record in waited {
+            snapshot.record_health(record);
         }
 
         // `Counted::Retrying` is deliberately absent: nothing in the System Tests

@@ -14,13 +14,14 @@
 //! nodes to present. The file protocol's directory is the Party's own under
 //! the drop box, as it was.
 
+use std::fmt;
 use std::net::TcpListener;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use ed25519_dalek::SigningKey;
-use provision::{Order, Purpose, Source};
+use provision::{Order, Provisioned, Purpose, Source};
 use provision_self_signed::{SETTINGS, SelfSigned, TECHNOLOGY};
 use transport::concurrent::Concurrent;
 use transport::{Configured, Login, NodeStart, Transport};
@@ -31,7 +32,7 @@ use transport_sftp::directory::Directory;
 use xcore::settings::Given;
 
 use super::DropBox;
-use crate::login;
+use crate::{Error, login};
 
 /// Every protocol a Party drops over: the file family.
 pub const PROTOCOLS: [&str; 4] = ["file", "ftp", "ftps", "sftp"];
@@ -47,27 +48,36 @@ const PATIENCE: Duration = Duration::from_secs(30);
 const HOST_SEED: [u8; 32] = [0x5e; 32];
 
 /// A transport one side speaks to a Party's directory with.
-pub type Speaking = Box<dyn Transport + Send + Sync>;
+pub(crate) type Speaking = Box<dyn Transport + Send + Sync>;
 
 /// Whether `protocol` reaches its far end over a socket, each transfer a
 /// connection of its own for FTP: its bursts are paced, and a node lists it
 /// no oftener than its poll interval (`taker.rs`), so the machine's ports
 /// are never spent.
 #[must_use]
-pub fn remote(protocol: &str) -> bool {
+pub(crate) fn remote(protocol: &str) -> bool {
     protocol != "file"
 }
 
 /// Every how many rounds a Party drops a burst over `protocol`: every
 /// round on a directory, every fifth over a server.
 #[must_use]
-pub fn bursts_every(protocol: &str) -> u64 {
+pub(crate) fn bursts_every(protocol: &str) -> u64 {
     if remote(protocol) { 5 } else { 1 }
 }
 
 /// The far ends the roll stands up; dropped, they stop accepting.
 pub struct FarEnds {
-    _serving: Vec<Concurrent>,
+    serving: Vec<Concurrent>,
+}
+
+impl fmt::Debug for FarEnds {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("FarEnds")
+            .field("serving", &self.serving.len())
+            .finish()
+    }
 }
 
 impl FarEnds {
@@ -77,18 +87,21 @@ impl FarEnds {
     /// # Errors
     /// A certificate not made, a port not bound, an address not written,
     /// in words.
-    pub fn start(drop_box: &DropBox, parties: &[&str]) -> Result<Self, String> {
-        let (chain, key, anchor) = certificate()?;
-        std::fs::create_dir_all(drop_box.servers()).map_err(|error| error.to_string())?;
-        std::fs::write(drop_box.anchor(), anchor).map_err(|error| error.to_string())?;
+    pub fn start(drop_box: &DropBox, parties: &[&str]) -> Result<Self, Error> {
+        let held = certificate()?;
+        std::fs::create_dir_all(drop_box.servers()).map_err(Error::of)?;
+        std::fs::write(
+            drop_box.anchor(),
+            held.anchors.as_deref().unwrap_or_default(),
+        )
+        .map_err(Error::of)?;
         let guard = Arc::new(
-            tls::server_config(chain.as_bytes(), key.as_bytes())
-                .map_err(|error| error.to_string())?,
+            tls::server_config(held.chain.as_bytes(), held.key.as_bytes()).map_err(Error::of)?,
         );
         let mut serving = Vec::new();
         for party in parties {
             for protocol in PROTOCOLS.into_iter().filter(|one| remote(one)) {
-                let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
+                let listener = TcpListener::bind("127.0.0.1:0").map_err(Error::of)?;
                 // The Party's own login, its password checked by the
                 // password gate (open problem 59); no key is enrolled, as
                 // no Party logs in by one, so every key is refused.
@@ -108,15 +121,14 @@ impl FarEnds {
                         (protocol == "ftps").then(|| Arc::clone(&guard)),
                     ),
                 }
-                .map_err(|error| format!("{protocol} for {party}: {error}"))?;
-                std::fs::write(drop_box.secret(protocol, party), secret)
-                    .map_err(|error| error.to_string())?;
+                .map_err(|error| Error::failed(format!("{protocol} for {party}"), error))?;
+                std::fs::write(drop_box.secret(protocol, party), secret).map_err(Error::of)?;
                 std::fs::write(drop_box.address(protocol, party), far.address())
-                    .map_err(|error| error.to_string())?;
+                    .map_err(Error::of)?;
                 serving.push(far);
             }
         }
-        Ok(Self { _serving: serving })
+        Ok(Self { serving })
     }
 }
 
@@ -126,12 +138,12 @@ impl FarEnds {
 ///
 /// # Errors
 /// A transport that could not be built, in words.
-pub fn transport(
+pub(crate) fn transport(
     drop_box: &DropBox,
     protocol: &str,
     party: &str,
     node: Option<&NodeStart>,
-) -> Option<Result<Speaking, String>> {
+) -> Option<Result<Speaking, Error>> {
     if protocol == "file" {
         let file = FileTransport::new(drop_box.location(party));
         return Some(on(file, node));
@@ -142,7 +154,12 @@ pub fn transport(
     let address = address.trim();
     let secret = match std::fs::read_to_string(drop_box.secret(protocol, party)) {
         Ok(secret) => secret,
-        Err(error) => return Some(Err(format!("{protocol} for {party}'s secret: {error}"))),
+        Err(error) => {
+            return Some(Err(Error::failed(
+                format!("{protocol} for {party}'s secret"),
+                error,
+            )));
+        }
     };
     let ftp = || {
         FtpTransport::new(address)
@@ -168,41 +185,39 @@ pub fn transport(
 fn on<T: Configured + Transport + Send + Sync + 'static>(
     built: T,
     node: Option<&NodeStart>,
-) -> Result<Speaking, String> {
+) -> Result<Speaking, Error> {
     match node {
         Some(node) => built
             .on_node(node)
             .map(|built| Box::new(built) as Speaking)
-            .map_err(|error| error.to_string()),
+            .map_err(Error::of),
         None => Ok(Box::new(built)),
     }
 }
 
 /// FTPS checked against the anchor at `anchor`, for the servers' name.
-fn trusted(anchor: &Path) -> Result<tls::ClientSettings, String> {
-    let pem = std::fs::read(anchor).map_err(|error| error.to_string())?;
-    let config = tls::trusting(&pem).map_err(|error| error.to_string())?;
+fn trusted(anchor: &Path) -> Result<tls::ClientSettings, Error> {
+    let pem = std::fs::read(anchor).map_err(Error::of)?;
+    let config = tls::trusting(&pem).map_err(Error::of)?;
     Ok(tls::ClientSettings::trusting(Arc::new(config)).named(SERVER_NAME))
 }
 
 /// A certificate for the servers' name from the estate's own self-signed
 /// source: its chain, its key and the anchor a client trusts, as PEM.
-fn certificate() -> Result<(String, String, String), String> {
+fn certificate() -> Result<Provisioned, Error> {
     let given = [
         ("source".to_string(), Given::Text(TECHNOLOGY.to_string())),
         ("names".to_string(), Given::Text(SERVER_NAME.to_string())),
         ("lifetime".to_string(), Given::Text("24h".to_string())),
     ];
-    let read = provision::read("node", &given, &[SETTINGS]).map_err(|error| error.to_string())?;
-    let names = vec![SERVER_NAME.to_string()];
+    let read = provision::read("node", &given, &[SETTINGS]).map_err(Error::of)?;
+    let names = [SERVER_NAME.to_string()];
     let order = Order {
         purpose: Purpose::Node,
         names: &names,
         keep: Path::new("."),
     };
-    let held = SelfSigned::configured(&read.settings)
+    SelfSigned::configured(&read.settings)
         .obtain(&order)
-        .map_err(|error| error.to_string())?;
-    let anchor = held.anchors.clone().unwrap_or_default();
-    Ok((held.chain.clone(), held.key.to_string(), anchor))
+        .map_err(Error::of)
 }

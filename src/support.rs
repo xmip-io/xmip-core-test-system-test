@@ -25,13 +25,13 @@ cfg_select! {
         /// The test cluster's name (`configure::fixture`), read once: in this
         /// crate's tests, and in its programs that spawn its binaries
         /// (`test-support`).
-        #[allow(
+        #[expect(
             clippy::unnecessary_wraps,
             reason = "the same signature as the variant outside tests, which has none"
         )]
         fn test_cluster_name() -> Option<String> {
             static NAME: std::sync::LazyLock<String> =
-                std::sync::LazyLock::new(|| configure::fixture::test_cluster().name);
+                std::sync::LazyLock::new(|| test_cluster().name);
             Some(NAME.clone())
         }
     }
@@ -49,6 +49,13 @@ cfg_select! {
 #[must_use]
 pub fn cluster_root() -> String {
     format!("xmip:///{}", cluster_name().unwrap_or_default())
+}
+
+/// What a thread gave back, `ended` as its join says it. A panic in it goes
+/// on in the caller with the thread's own payload, so its message is told
+/// whole rather than lost in a join error.
+pub(crate) fn joined<T>(ended: std::thread::Result<T>) -> T {
+    ended.unwrap_or_else(|payload| std::panic::resume_unwind(payload))
 }
 
 /// Three transports, one of each kind a schedule meets — a directory, a
@@ -78,10 +85,13 @@ pub(crate) fn scratch(name: &str) -> file::temporary::Folder {
     file::temporary::Folder::new(&format!("system-test-{name}"))
 }
 
-/// The test cluster, what every test takes its cluster's and its nodes'
-/// names from.
+/// The test cluster's shape, as `test_cluster` gives it.
 #[cfg(test)]
-pub(crate) use configure::fixture::{TestCluster, test_cluster};
+pub(crate) use configure::fixture::TestCluster;
+/// The test cluster, what every test takes its cluster's and its nodes'
+/// names from, and the programs that spawn this crate's binaries its name.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) use configure::fixture::test_cluster;
 
 /// A scope beneath the test cluster's, `xmip:///<cluster>/<path>`.
 #[cfg(test)]
@@ -92,11 +102,16 @@ pub(crate) fn scope(path: &str) -> String {
 /// A roster's text, `<node>=<role>,...`, for the nodes and roles `declared`.
 #[cfg(test)]
 pub(crate) fn roster_text(declared: &[(&str, &str)]) -> String {
-    declared
-        .iter()
-        .map(|(name, role)| format!("{name}={role}"))
-        .collect::<Vec<_>>()
-        .join(",")
+    let mut text = String::new();
+    for (name, role) in declared {
+        if !text.is_empty() {
+            text.push(',');
+        }
+        text.push_str(name);
+        text.push('=');
+        text.push_str(role);
+    }
+    text
 }
 
 /// The test cluster's receiving, work processing and sending node, a

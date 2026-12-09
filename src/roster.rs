@@ -18,9 +18,12 @@
 //! `<node>=receiving,<node>=work-processing,<node>=sending`, or `<node>,<node>`
 //! where neither declares a role.
 
+use std::fmt;
+
 use node::{Capability, NodeRole, Stage};
 use observe::topology::relate::Member;
 
+use crate::Error;
 use crate::verdict::Contract;
 
 /// Every node of a cluster, in the order they were named, with what each
@@ -58,14 +61,15 @@ impl Roster {
     /// # Errors
     ///
     /// When a word is no role, as [`Capability::parse`] refuses it.
-    pub fn parse(raw: &str) -> Result<Self, String> {
+    pub fn parse(raw: &str) -> Result<Self, Error> {
         let mut nodes = Vec::new();
-        for entry in raw.split(',').map(str::trim) {
-            if entry.is_empty() {
-                continue;
-            }
+        for entry in raw
+            .split(',')
+            .map(str::trim)
+            .filter(|entry| !entry.is_empty())
+        {
             let (name, capability) = Capability::from_entry(entry);
-            nodes.push((name.to_string(), capability?));
+            nodes.push((name.to_string(), capability.map_err(Error::told)?));
         }
         Ok(Self {
             nodes,
@@ -86,21 +90,21 @@ impl Roster {
     ///
     /// When the text is not a cluster's file, a word is no role, or a Node
     /// capability is none, as `configure::cluster::capabilities` refuses it.
-    pub fn of_cluster(cluster: &str) -> Result<Self, String> {
+    pub fn of_cluster(cluster: &str) -> Result<Self, Error> {
         Ok(Self {
-            nodes: configure::cluster::capabilities(cluster)?,
-            places: configure::cluster::storage_places(cluster)?,
+            nodes: configure::cluster::capabilities(cluster).map_err(Error::told)?,
+            places: configure::cluster::storage_places(cluster).map_err(Error::told)?,
         })
     }
 
     /// The roster as `--nodes` takes it back: each node and its roles.
     #[must_use]
     pub fn text(&self) -> String {
-        self.nodes
-            .iter()
-            .map(|(name, capability)| capability.entry(name))
-            .collect::<Vec<String>>()
-            .join(",")
+        listed(
+            self.nodes
+                .iter()
+                .map(|(name, capability)| capability.entry(name)),
+        )
     }
 
     /// Its nodes' Node capabilities as `--capabilities` takes them back:
@@ -108,12 +112,12 @@ impl Roster {
     /// left out (`node::Capability::declared_entry`).
     #[must_use]
     pub fn capabilities_text(&self) -> String {
-        self.nodes
-            .iter()
-            .filter(|(_, capability)| !capability.declared().is_empty())
-            .map(|(name, capability)| capability.declared_entry(name))
-            .collect::<Vec<String>>()
-            .join(",")
+        listed(
+            self.nodes
+                .iter()
+                .filter(|(_, capability)| !capability.declared().is_empty())
+                .map(|(name, capability)| capability.declared_entry(name)),
+        )
     }
 
     /// The same roster with the Node capabilities `--capabilities` says,
@@ -123,22 +127,25 @@ impl Roster {
     ///
     /// REFUSED where an entry names no node of the roster, naming the nodes
     /// there are, or a word that is no Node capability.
-    pub fn declaring(mut self, raw: &str) -> Result<Self, String> {
+    pub fn declaring(mut self, raw: &str) -> Result<Self, Error> {
         for entry in raw.split(',').map(str::trim).filter(|one| !one.is_empty()) {
             let (name, words) = Capability::from_declared_entry(entry);
-            let words = words?;
+            let words = words.map_err(Error::told)?;
             let Some(at) = self
                 .nodes
                 .iter()
                 .position(|(one, _)| one.eq_ignore_ascii_case(name))
             else {
-                return Err(format!(
+                return Err(Error::refused(format!(
                     "REFUSED: --capabilities names {name}, which --nodes does not; the nodes are \
                      {}.",
                     self.names().join(", ")
-                ));
+                )));
             };
-            self.nodes[at].1 = self.nodes[at].1.clone().with_declared(&words)?;
+            let held = &mut self.nodes[at].1;
+            *held = std::mem::replace(held, Capability::none())
+                .with_declared(&words)
+                .map_err(Error::told)?;
         }
         Ok(self)
     }
@@ -172,12 +179,16 @@ impl Roster {
     /// simulates where some nodes run on machines of their own and are
     /// never spawned (ADR-0028, amendment 2026-10-21).
     #[must_use]
-    pub fn without(&self, real: &[String]) -> Self {
+    pub fn without<Name: AsRef<str>>(&self, real: &[Name]) -> Self {
         Self {
             nodes: self
                 .nodes
                 .iter()
-                .filter(|(name, _)| !real.iter().any(|one| one.eq_ignore_ascii_case(name)))
+                .filter(|(name, _)| {
+                    !real
+                        .iter()
+                        .any(|one| one.as_ref().eq_ignore_ascii_case(name))
+                })
                 .cloned()
                 .collect(),
             places: self.places.clone(),
@@ -256,14 +267,14 @@ impl Roster {
         if !self.serves_any_stage() {
             return format!("{count} {many}, none serving a stage: whole tests in each");
         }
-        let dealt: Vec<String> = Stage::ALL
-            .into_iter()
-            .map(|stage| {
+        let dealt = fmt::from_fn(|out| {
+            for stage in Stage::ALL {
                 let role = NodeRole::serving(stage);
-                format!("{} {}", self.with(stage).len(), role.name())
-            })
-            .collect();
-        format!("{count} {many}, {}", dealt.join(", "))
+                write!(out, ", {} {}", self.with(stage).len(), role.name())?;
+            }
+            Ok(())
+        });
+        format!("{count} {many}{dealt}")
     }
 
     /// Why `RoundTrip` cannot run across these nodes, if it cannot: the path
@@ -325,18 +336,32 @@ impl Roster {
         }
         // Salted with the stage, so a pair's index at one stage says nothing
         // of its index at the next.
-        let hash = fnv1a(&format!("{}/{transport}/{}", stage.name(), contract.name()));
+        let hash = fnv1a(&[stage.name(), "/", transport, "/", contract.name()]);
         let at = usize::try_from(hash % nodes.len() as u64).unwrap_or(0);
         Some(nodes[at])
     }
 }
 
-/// FNV-1a over a string, then mixed: stable across processes, platforms and
-/// builds, which `std`'s hasher does not promise. The mix matters — FNV's
-/// lowest bit is only the parity of the bytes', so unmixed and taken modulo
-/// two, a pair's process node decided its send node (seen 2026-09-19).
-fn fnv1a(text: &str) -> u64 {
-    let hash = text.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+/// `entries` comma separated, written into one text.
+fn listed(entries: impl Iterator<Item = String>) -> String {
+    let mut text = String::new();
+    for (at, entry) in entries.enumerate() {
+        if at > 0 {
+            text.push(',');
+        }
+        text.push_str(&entry);
+    }
+    text
+}
+
+/// FNV-1a over `parts` one after another, as over the text they make, then
+/// mixed: stable across processes, platforms and builds, which `std`'s
+/// hasher does not promise. The mix matters — FNV's lowest bit is only the
+/// parity of the bytes', so unmixed and taken modulo two, a pair's process
+/// node decided its send node (seen 2026-09-19).
+fn fnv1a(parts: &[&str]) -> u64 {
+    let bytes = parts.iter().flat_map(|part| part.bytes());
+    let hash = bytes.fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
         (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
     });
     let mixed = (hash ^ (hash >> 33)).wrapping_mul(0xff51_afd7_ed55_8ccd);
@@ -348,9 +373,10 @@ mod tests {
     use super::*;
     use crate::schedule::CONTRACTS;
     use crate::support::test_cluster;
+    use std::assert_matches;
 
     fn roster(text: &str) -> Roster {
-        Roster::parse(text).expect("a well-formed roster")
+        Roster::parse(text).expect("the roster should be well formed")
     }
 
     /// `N` names that say nothing: the test cluster's nodes', in the order
@@ -410,7 +436,7 @@ mod tests {
         );
         let refusal = roster(&format!("{a}=receiving,{b}=receiving,{c}=sending"))
             .refusal()
-            .expect("nobody processes");
+            .expect("nobody processing should be refused");
         assert!(refusal.starts_with("REFUSED"), "{refusal}");
         assert!(
             refusal.ends_with("no node declares work-processing."),
@@ -418,7 +444,7 @@ mod tests {
         );
         let refusal = roster(&format!("{a}=receiving"))
             .refusal()
-            .expect("two missing");
+            .expect("two missing roles should be refused");
         assert!(
             refusal.ends_with("declares work-processing or sending."),
             "{refusal}"
@@ -440,11 +466,11 @@ mod tests {
         let two = [a.clone(), b.clone()];
         assert_eq!(Roster::of(&two).text(), format!("{a},{b}"));
 
-        assert!(Roster::parse(&format!("{a}=relay")).is_err());
-        assert!(Roster::parse(&format!("{c}=relay")).is_err());
+        assert_matches!(Roster::parse(&format!("{a}=relay")), Err(_));
+        assert_matches!(Roster::parse(&format!("{c}=relay")), Err(_));
 
-        let own = roster(&format!("{a},{b}=sending"))
-            .declared(&a, Capability::parse("receiving").expect("receiving"));
+        let receiving = Capability::parse("receiving").expect("receiving should be a role");
+        let own = roster(&format!("{a},{b}=sending")).declared(&a, receiving);
         assert_eq!(own.with(Stage::Receive), [a.as_str()]);
         assert_eq!(
             own.names(),
@@ -512,12 +538,13 @@ mod tests {
     #[test]
     fn the_roster_is_the_cluster_file_s_nodes_with_the_roles_each_declares() {
         let cluster = test_cluster();
-        let read = Roster::of_cluster(&cluster.text).expect("the test cluster reads");
-        let every = configure::cluster::nodes(&cluster.text).expect("the file's nodes");
+        let read = Roster::of_cluster(&cluster.text).expect("the test cluster should read");
+        let every = configure::cluster::nodes(&cluster.text).expect("the file's nodes should read");
         assert_eq!(read.names(), every, "in the file's order");
         for node in &cluster.nodes {
             let declared = node.roles.join(",");
-            let expected = Capability::parse(&declared).expect("the test cluster's roles");
+            let expected =
+                Capability::parse(&declared).expect("the test cluster's roles should be roles");
             assert_eq!(
                 read.capability(&node.name).roles(),
                 expected.roles(),
@@ -528,14 +555,15 @@ mod tests {
         assert!(read.covers_the_path());
 
         let [a, b] = names();
-        let bare = Roster::of_cluster(&format!("[nodes.{a}]\n\n[nodes.{b}]\n")).expect("reads");
+        let bare = Roster::of_cluster(&format!("[nodes.{a}]\n\n[nodes.{b}]\n"))
+            .expect("two bare nodes should read");
         assert!(!bare.serves_any_stage() && !bare.covers_the_path());
         assert_eq!(bare.refusal(), None);
         // Each node's Node capabilities come with it, and cross as
         // `--capabilities` beside `--nodes` (ADR-0056, amendment 2026-11-24).
         let online =
             format!("[nodes.{a}]\ncapabilities = [\"online\", \"erp-direct\"]\n[nodes.{b}]\n");
-        let declaring = Roster::of_cluster(&online).expect("reads");
+        let declaring = Roster::of_cluster(&online).expect("the declaring nodes should read");
         assert_eq!(
             declaring.capability(&a).declared(),
             ["online", "erp-direct"]
@@ -546,25 +574,21 @@ mod tests {
         );
         let crossed = Roster::parse(&declaring.text())
             .and_then(|roster| roster.declaring(&declaring.capabilities_text()))
-            .expect("crosses");
-        assert_eq!(
-            crossed,
-            declaring.without(&[]),
-            "the same roster on the far side"
-        );
+            .expect("the roster should cross");
+        assert_eq!(crossed, declaring, "the same roster on the far side");
         let stranger = bare
-            .clone()
             .declaring("nobody=online")
-            .expect_err("no such node");
+            .expect_err("no such node should be declared")
+            .to_string();
         assert!(
             stranger.contains("--capabilities names nobody"),
             "{stranger}"
         );
         let unknown = format!("[nodes.{a}]\nroles = \"relay\"\n");
-        assert!(Roster::of_cluster(&unknown).is_err(), "no role is no role");
+        assert_matches!(Roster::of_cluster(&unknown), Err(_), "no role is no role");
         assert!(
             Roster::of_cluster("[service]\n")
-                .expect("no nodes")
+                .expect("a file of no nodes should read")
                 .is_empty()
         );
     }

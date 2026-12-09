@@ -54,14 +54,13 @@ impl Ring {
     }
 
     /// The `p`-th percentile (0..=100) of what is held, in microseconds.
-    fn percentile(&self, p: u64) -> u64 {
+    fn percentile(&self, p: usize) -> u64 {
         if self.samples.is_empty() {
             return 0;
         }
         let mut sorted = self.samples.clone();
         sorted.sort_unstable();
-        let rank = ((p * (sorted.len() as u64 - 1)) / 100) as usize;
-        sorted[rank]
+        sorted[p * (sorted.len() - 1) / 100]
     }
 
     fn len(&self) -> usize {
@@ -146,8 +145,6 @@ impl LowLatency {
         self
     }
 
-    /// Run every pair once, time it, fold it into the pair's ring, and return the
-    /// snapshot to publish.
     /// Time at most `pairs` pairs a round, the matrix rotating under it, as
     /// the schedule does; a pair that waits keeps its percentiles and its
     /// health on the board.
@@ -157,6 +154,8 @@ impl LowLatency {
         self
     }
 
+    /// Run every pair once, time it, fold it into the pair's ring, and return the
+    /// snapshot to publish.
     pub fn tick(&mut self) -> Snapshot {
         self.round += 1;
         let now = now_unix_nanos();
@@ -171,32 +170,32 @@ impl LowLatency {
         for &(at, contract) in &pairs {
             let transport = &self.transports[at];
             let name = transport.transport();
-            {
-                let scope = format!("{}/{}/{}", self.node, name, contract.name());
-                driven.insert(scope.clone());
+            let scope = format!("{}/{}/{}", self.node, name, contract.name());
+            let payload = contract.payload();
+
+            let started = Instant::now();
+            let exchange = transport.exchange(&payload);
+            let measured = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
+
+            let record = match exchange {
+                Exchange::Returned(back) if back == payload => {
+                    if self.round > WARMUP {
+                        let sample = self.sample(name, contract, measured);
+                        self.rings.entry(scope.clone()).or_default().record(sample);
+                    }
+                    self.health(&scope, name, now)
+                }
+                Exchange::OneSided(why) => yellow(&scope, why, now),
+                Exchange::Returned(_) => {
+                    red(&scope, "what came back did not match".to_string(), now)
+                }
+                Exchange::Failed(why) => red(&scope, why, now),
+            };
+            snapshot.record_health(record);
+            if !self.seen.contains_key(&scope) {
                 self.seen.insert(scope.clone(), name);
-                let payload = contract.payload();
-
-                let started = Instant::now();
-                let exchange = transport.exchange(&payload);
-                let measured = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
-
-                let record = match exchange {
-                    Exchange::Returned(back) if back == payload => {
-                        if self.round > WARMUP {
-                            let sample = self.sample(name, contract, measured);
-                            self.rings.entry(scope.clone()).or_default().record(sample);
-                        }
-                        self.health(&scope, name, now)
-                    }
-                    Exchange::OneSided(why) => yellow(&scope, why, now),
-                    Exchange::Returned(_) => {
-                        red(&scope, "what came back did not match".to_string(), now)
-                    }
-                    Exchange::Failed(why) => red(&scope, why, now),
-                };
-                snapshot.record_health(record);
             }
+            driven.insert(scope);
         }
         for (scope, name) in &self.seen {
             if !driven.contains(scope) {
@@ -217,7 +216,7 @@ impl LowLatency {
         if let Some(stress) = self.stress
             && transport != "file"
         {
-            let key = format!("spike/{transport}/{}", contract.name());
+            let key = ["spike/", transport, "/", contract.name()];
             if fires_keyed(scaled_rate(SPIKE_RATE, stress), &key, self.round) {
                 return budget_micros(transport) * 3;
             }
@@ -257,18 +256,41 @@ impl LowLatency {
             severity,
             evidence: format!(
                 "p50 {} p99 {} (budget {}) over {n}",
-                millis(p50),
-                millis(p99),
-                millis(budget)
+                Millis(p50),
+                Millis(p99),
+                Millis(budget)
             ),
             observed_unix_nanos: now,
         }
     }
 }
 
-#[allow(clippy::cast_precision_loss)] // a latency for display
-fn millis(micros: u64) -> String {
-    format!("{:.1}ms", micros as f64 / 1000.0)
+impl std::fmt::Debug for LowLatency {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("LowLatency")
+            .field("node", &self.node)
+            .field("transports", &self.transports.len())
+            .field("stress", &self.stress)
+            .field("round", &self.round)
+            .field("rings", &self.rings)
+            .field("per_round", &self.per_round)
+            .field("cursor", &self.cursor)
+            .finish_non_exhaustive()
+    }
+}
+
+/// A latency in microseconds, said in milliseconds to a tenth: `12.3ms`.
+struct Millis(u64);
+
+impl std::fmt::Display for Millis {
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a latency said to a tenth of a millisecond; no latency nears 2^52 microseconds"
+    )]
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{:.1}ms", self.0 as f64 / 1000.0)
+    }
 }
 
 fn yellow(scope: &str, why: String, now: i64) -> HealthRecord {

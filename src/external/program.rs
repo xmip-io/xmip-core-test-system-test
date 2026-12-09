@@ -19,11 +19,13 @@
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use runtime::directory_watch::DirectoryWatch;
+use xcore::lock::Locked;
 
+use crate::Error;
 use crate::carried::{Arrived, spot};
 
 /// One file a sender is to drop: its bytes, stamped by the rig
@@ -44,16 +46,27 @@ impl Order {
     /// # Errors
     ///
     /// Where a part holds a tab or a line break, which no line can carry.
-    pub fn line(&self) -> Result<String, String> {
-        let parts = [
-            codec::base64::encode(&self.bytes),
-            self.to.clone(),
-            self.name.clone(),
-        ];
-        if let Some(part) = parts.iter().find(|part| part.contains(['\t', '\n', '\r'])) {
-            return Err(format!("{part} cannot be ordered on one line"));
+    pub fn line(&self) -> Result<String, Error> {
+        Self::line_of(&self.bytes, &self.to, &self.name)
+    }
+
+    /// The order of `bytes`, to go `to` as `name`, as one line, never held
+    /// as an [`Order`] of its own: as [`Order::line`].
+    ///
+    /// # Errors
+    ///
+    /// Where a part holds a tab or a line break, which no line can carry.
+    pub fn line_of(bytes: &[u8], to: &str, name: &str) -> Result<String, Error> {
+        // Base64 holds neither; the two texts are looked at.
+        if let Some(part) = [to, name]
+            .into_iter()
+            .find(|part| part.contains(['\t', '\n', '\r']))
+        {
+            return Err(Error::refused(format!(
+                "{part} cannot be ordered on one line"
+            )));
         }
-        Ok(parts.join("\t"))
+        Ok(format!("{}\t{to}\t{name}", codec::base64::encode(bytes)))
     }
 
     /// The order a line says, if it says one.
@@ -78,17 +91,16 @@ impl Order {
     /// # Errors
     ///
     /// The push or the drop refused, in words.
-    pub fn carried(&self) -> Result<i64, String> {
+    pub fn carried(&self) -> Result<i64, Error> {
         if self.to.starts_with("http://") || self.to.starts_with("https://") {
             use transport::Transport as _;
             let began = observe::now_unix_nanos();
             transport_http::HttpTransport::new("0.0.0.0:0")
                 .send(&self.to, &self.bytes)
-                .map_err(|error| error.to_string())?;
+                .map_err(Error::of)?;
             return Ok(began);
         }
-        spot::put(Path::new(&self.to), &self.name, &self.bytes)
-            .map_err(|error| error.to_string())?;
+        spot::put(Path::new(&self.to), &self.name, &self.bytes).map_err(Error::of)?;
         Ok(observe::now_unix_nanos())
     }
 }
@@ -146,14 +158,21 @@ impl Arrival {
     /// The arrival as one line, its bytes in Base64 where it carries them.
     #[must_use]
     pub fn line(&self) -> String {
-        let said = format!(
-            "arrived\t{}\t{}\t{}",
-            self.port, self.name, self.at_unix_nanos
-        );
-        if self.bytes.is_empty() {
-            return said;
+        Self::line_of(&self.port, &self.name, self.at_unix_nanos, &self.bytes)
+    }
+
+    /// The arrival of `name` at `port`, taken `at_unix_nanos`, carrying
+    /// `bytes`, as one line, never held as an [`Arrival`] of its own: as
+    /// [`Arrival::line`].
+    #[must_use]
+    pub fn line_of(port: &str, name: &str, at_unix_nanos: i64, bytes: &[u8]) -> String {
+        if bytes.is_empty() {
+            return format!("arrived\t{port}\t{name}\t{at_unix_nanos}");
         }
-        format!("{said}\t{}", codec::base64::encode(&self.bytes))
+        format!(
+            "arrived\t{port}\t{name}\t{at_unix_nanos}\t{}",
+            codec::base64::encode(bytes)
+        )
     }
 
     /// The arrival a line says, if it says one.
@@ -180,11 +199,7 @@ impl Arrival {
     /// the instant it was taken.
     pub fn told(self, arrived: &Arrived) {
         let at = instant_of(self.at_unix_nanos);
-        arrived
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .entry(self.name)
-            .or_insert((self.port, at));
+        arrived.locked().entry(self.name).or_insert((self.port, at));
     }
 }
 
@@ -205,6 +220,12 @@ pub const READY: &str = "ready";
 /// A sender: [`READY`] said, then each [`Order`] read from `input` dropped
 /// and answered on `output`, until `input` ends; how many it dropped.
 pub fn sending(input: impl BufRead, output: &mut impl Write) -> u64 {
+    sending_each(input.lines().map_while(Result::ok), output)
+}
+
+/// A sender over `lines`, wherever they are read from — a process's input,
+/// or a session on a machine of its own (`serving.rs`): as [`sending`].
+pub(crate) fn sending_each(lines: impl Iterator<Item = String>, output: &mut impl Write) -> u64 {
     let mut dropped = 0;
     if writeln!(output, "{READY}")
         .and_then(|()| output.flush())
@@ -212,7 +233,7 @@ pub fn sending(input: impl BufRead, output: &mut impl Write) -> u64 {
     {
         return dropped;
     }
-    for line in input.lines().map_while(Result::ok) {
+    for line in lines {
         let Some(order) = Order::read(&line) else {
             continue;
         };
@@ -221,7 +242,7 @@ pub fn sending(input: impl BufRead, output: &mut impl Write) -> u64 {
                 dropped += 1;
                 Answer::Dropped(order.name, at)
             }
-            Err(problem) => Answer::Failed(order.name, problem),
+            Err(problem) => Answer::Failed(order.name, problem.to_string()),
         };
         if writeln!(output, "{}", answer.line())
             .and_then(|()| output.flush())
@@ -246,14 +267,15 @@ pub fn receiving(
     ports: &[(String, PathBuf)],
     input: impl BufRead,
     output: impl Write + Send + 'static,
-) -> Result<u64, String> {
-    std::fs::create_dir_all(into).map_err(|error| format!("{}: {error}", into.display()))?;
+) -> Result<u64, Error> {
+    std::fs::create_dir_all(into)
+        .map_err(|error| Error::failed(into.display().to_string(), error))?;
     let output = Arc::new(Mutex::new(output));
     let taken = Arc::new(AtomicU64::new(0));
     let mut watching = Vec::new();
     for (port, folder) in ports {
         std::fs::create_dir_all(folder)
-            .map_err(|error| format!("{}: {error}", folder.display()))?;
+            .map_err(|error| Error::failed(folder.display().to_string(), error))?;
         let taking = Arc::new(Taking {
             port: port.clone(),
             folder: folder.clone(),
@@ -265,16 +287,11 @@ pub fn receiving(
         // the two is taken either way.
         let watched = Arc::clone(&taking);
         let watch = DirectoryWatch::spawn(folder, move || watched.took())
-            .map_err(|error| format!("{}: {error}", folder.display()))?;
+            .map_err(|error| Error::failed(folder.display().to_string(), error))?;
         watching.push(watch);
         taking.took();
     }
-    {
-        let mut said = output.lock().unwrap_or_else(PoisonError::into_inner);
-        writeln!(said, "{READY}")
-            .and_then(|()| said.flush())
-            .map_err(|error| format!("could not say it is ready: {error}"))?;
-    }
+    said(&output, READY).map_err(|error| Error::failed("could not say it is ready", error))?;
     for _ in input.lines().map_while(Result::ok) {}
     drop(watching);
     Ok(taken.load(Ordering::Relaxed))
@@ -298,20 +315,33 @@ impl<W: Write> Taking<W> {
                 continue;
             }
             self.taken.fetch_add(1, Ordering::Relaxed);
-            let arrival = Arrival {
-                port: self.port.clone(),
-                name,
-                at_unix_nanos: observe::now_unix_nanos(),
-                bytes: Vec::new(),
-            };
-            let mut output = self.output.lock().unwrap_or_else(PoisonError::into_inner);
-            let _ = writeln!(output, "{}", arrival.line()).and_then(|()| output.flush());
+            let arrival = Arrival::line_of(&self.port, &name, observe::now_unix_nanos(), &[]);
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "an output that fails is a roll that has ended: no one is left to \
+                          tell, and the file is in the receiver's folder all the same"
+            )]
+            let _ = said(&self.output, &arrival);
         }
     }
 }
 
+/// `line` said on the far end's `output`, one line, flushed: the output's
+/// lock is its one writer, held for the line alone.
+///
+/// # Errors
+///
+/// Where the output takes no more.
+pub(crate) fn said<W: Write>(output: &Mutex<W>, line: &str) -> std::io::Result<()> {
+    let mut output = output.locked();
+    writeln!(output, "{line}")?;
+    output.flush()
+}
+
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use super::*;
     use crate::support::scratch;
 
@@ -374,11 +404,9 @@ mod tests {
         let mut lines = answered.lines();
         assert_eq!(lines.next(), Some(READY), "ready first");
         let before = observe::now_unix_nanos();
-        assert!(
-            matches!(
-                lines.next().and_then(Answer::read),
-                Some(Answer::Dropped(name, at)) if name == order.name && at <= before
-            ),
+        assert_matches!(
+            lines.next().and_then(Answer::read),
+            Some(Answer::Dropped(name, at)) if name == order.name && at <= before,
             "dropped, saying when"
         );
         let bytes = std::fs::read(dropping.join(&order.name)).expect("dropped whole");
@@ -404,7 +432,7 @@ mod tests {
             std::thread::sleep(Duration::from_millis(5));
         }
         drop(ending);
-        assert_eq!(receiver.join().expect("ended"), 1);
+        assert_eq!(crate::support::joined(receiver.join()), 1);
         let said = said_now();
         let arrival = said.lines().find_map(Arrival::read).expect("an arrival");
         assert_eq!(
@@ -413,7 +441,7 @@ mod tests {
         );
         assert_eq!(std::fs::read(into.join(&order.name)).expect("taken"), bytes);
         assert!(
-            !out.join(&order.name).exists(),
+            !std::fs::exists(out.join(&order.name)).expect("the folder should read"),
             "taken off the Send Port's folder"
         );
     }
@@ -423,8 +451,12 @@ mod tests {
 
     impl std::io::Read for Stopping {
         fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
-            let _ = self.0.recv();
-            Ok(0)
+            match self.0.recv() {
+                Err(std::sync::mpsc::RecvError) => Ok(0),
+                Ok(()) => Err(std::io::Error::other(
+                    "nothing should be sent: the sender's drop ends it",
+                )),
+            }
         }
     }
 
@@ -433,7 +465,7 @@ mod tests {
 
     impl Write for Shared {
         fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            self.0.lock().expect("said").extend_from_slice(bytes);
+            self.0.locked().extend_from_slice(bytes);
             Ok(bytes.len())
         }
 

@@ -55,6 +55,7 @@ use configure::placed::{Placed, Placement};
 use observe::{Activity, Snapshot};
 use runtime::directory_watch::DirectoryWatch;
 
+use crate::Error;
 use crate::documents::{Document, Documents};
 use crate::external::Externals;
 use spot::seen;
@@ -119,6 +120,22 @@ pub struct Carried {
     far: Option<Externals>,
 }
 
+impl std::fmt::Debug for Carried {
+    /// The run's tag, its counts and its far ends: the watches and the
+    /// activity behind it are other owners' and say nothing of themselves.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Carried")
+            .field("run", &self.run)
+            .field("drops", &self.drops.len())
+            .field("ports", &self.ports.len())
+            .field("dropped", &self.dropped.len())
+            .field("rounds", &self.rounds)
+            .field("far", &self.far)
+            .finish_non_exhaustive()
+    }
+}
+
 impl Carried {
     /// Drive `bindings` itself: each folder made and each Send Port's
     /// watched; a far end's Send Port directories tell `arrived`, which they
@@ -129,7 +146,7 @@ impl Carried {
     ///
     /// A folder that cannot be made or watched, the documents that do not
     /// read, or a Receive Location with none, in words.
-    pub fn new(bindings: &[Binding], arrived: Arrived) -> Result<Self, String> {
+    pub fn new(bindings: &[Binding], arrived: Arrived) -> Result<Self, Error> {
         Self::built(bindings, arrived, None)
     }
 
@@ -145,7 +162,7 @@ impl Carried {
         bindings: &[Binding],
         arrived: Arrived,
         far: (Externals, Vec<Binding>),
-    ) -> Result<Self, String> {
+    ) -> Result<Self, Error> {
         Self::built(bindings, arrived, Some(far))
     }
 
@@ -153,7 +170,7 @@ impl Carried {
         bindings: &[Binding],
         arrived: Arrived,
         far: Option<(Externals, Vec<Binding>)>,
-    ) -> Result<Self, String> {
+    ) -> Result<Self, Error> {
         let (far, judged) = far.map_or((None, Vec::new()), |(far, judged)| (Some(far), judged));
         let documents = Documents::shipped()?;
         let mut watching = Vec::new();
@@ -167,7 +184,7 @@ impl Carried {
             }
             if let Spot::Folder(folder) = &binding.spot {
                 std::fs::create_dir_all(folder)
-                    .map_err(|error| format!("{}: {error}", folder.display()))?;
+                    .map_err(|error| Error::failed(folder.display().to_string(), error))?;
             }
             match binding.placement.placed {
                 Placed::Send => {
@@ -182,7 +199,7 @@ impl Carried {
                         let watch = DirectoryWatch::spawn(folder, move || {
                             seen(&seeing, &port, &telling, Instant::now());
                         })
-                        .map_err(|error| format!("{}: {error}", folder.display()))?;
+                        .map_err(|error| Error::failed(folder.display().to_string(), error))?;
                         watching.push(watch);
                     }
                     ports.insert(binding.placement.name.clone(), binding.clone());
@@ -244,22 +261,28 @@ impl Carried {
             .flatten();
         let mut failed: Vec<(usize, String)> = Vec::new();
         for location in 0..self.drops.len() {
+            // The Location's documents lent out for the drop, never copied:
+            // `dropping` writes the rest of the rig.
             let place = &mut self.drops[location];
-            let document = place.documents[place.next % place.documents.len()].clone();
+            let documents = std::mem::take(&mut place.documents);
+            let at = place.next % documents.len();
             place.next += 1;
-            if let Err(problem) = self.dropping(root, location, &document, now) {
-                failed.push((location, problem));
+            if let Err(problem) = self.dropping(root, location, &documents[at], now) {
+                failed.push((location, problem.to_string()));
             }
+            self.drops[location].documents = documents;
         }
         let turn = seconds / crate::rotation::PERIOD;
         if let Some(location) = struck.filter(|_| self.struck_turn != Some(turn)) {
             self.struck_turn = Some(turn);
             let index = usize::try_from(turn).unwrap_or(0) % self.unrouted.len().max(1);
-            if let Some(document) = self.unrouted.get(index).cloned()
-                && let Err(problem) = self.dropping(root, location, &document, now)
+            let unrouted = std::mem::take(&mut self.unrouted);
+            if let Some(document) = unrouted.get(index)
+                && let Err(problem) = self.dropping(root, location, document, now)
             {
-                failed.push((location, problem));
+                failed.push((location, problem.to_string()));
             }
+            self.unrouted = unrouted;
         }
         self.rounds += 1;
         self.judge(root, now);
@@ -301,8 +324,12 @@ impl Carried {
     /// The far ends carrying the files ended, each by the end of its input
     /// and waited for, as the run ends: their images then go with the
     /// run's. Said in [`Carried::words`] first; nothing is dropped after.
-    pub fn end(&mut self) {
-        drop(self.far.take());
+    ///
+    /// # Errors
+    ///
+    /// As [`Externals::end`]: a far end that did not end.
+    pub fn end(&mut self) -> Result<(), Error> {
+        self.far.take().map_or(Ok(()), Externals::end)
     }
 
     /// The judgment so far, in words.

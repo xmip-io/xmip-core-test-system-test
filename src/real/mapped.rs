@@ -9,6 +9,7 @@
 
 use std::net::SocketAddr;
 
+use crate::Error;
 use crate::environment::Machines;
 use crate::reference_environment::CLUSTER;
 
@@ -23,48 +24,53 @@ use crate::reference_environment::CLUSTER;
 /// and the `Deploy-XmipEnvironment` that makes them.
 pub(super) fn mapped(
     cluster: &str,
-    names: &[String],
+    names: &[&str],
     machines: &Machines,
-) -> Result<Vec<(String, SocketAddr)>, String> {
+) -> Result<Vec<(String, SocketAddr)>, Error> {
     let mut mapped = Vec::new();
     let mut unmapped = Vec::new();
-    for name in names {
+    for &name in names {
         let port = operate_port(cluster, Some(name))?;
         match machines.reached(name, port) {
-            Some(at) => mapped.push((name.clone(), at)),
-            None => unmapped.push(name.as_str()),
+            Some(at) => mapped.push((name.to_string(), at)),
+            None => unmapped.push(name),
         }
     }
     if unmapped.is_empty() {
         return Ok(mapped);
     }
     let has = if unmapped.len() == 1 { "has" } else { "have" };
-    Err(format!(
+    Err(Error::refused(format!(
         "REFUSED: {} {has} no virtual machine in the environment deployed for cluster \
          {cluster}: on virtual machines every node of the run is the machine \
          Deploy-XmipEnvironment made for it, and none is spawned in its place; \
          Deploy-XmipEnvironment -Path <the Reference Environment> makes them",
         unmapped.join(", ")
-    ))
+    )))
 }
 
 /// The port the Reference Environment says `node` is operated on — the
 /// first node it declares where `node` is none of them, or none is named —
 /// as `[operate] listen` says it, read through the configuration's own
 /// slice and reader.
-pub(super) fn operate_port(cluster: &str, node: Option<&str>) -> Result<u16, String> {
-    let declared = configure::cluster::nodes(CLUSTER)?;
+pub(super) fn operate_port(cluster: &str, node: Option<&str>) -> Result<u16, Error> {
+    let declared = configure::cluster::nodes(CLUSTER).map_err(Error::told)?;
     let asked = node
         .filter(|name| declared.iter().any(|one| one == name))
         .or_else(|| declared.first().map(String::as_str))
-        .ok_or("REFUSED: the Reference Environment declares no node")?;
-    let document = configure::parse_toml(&configure::slice_named(CLUSTER, asked, cluster)?)?;
+        .ok_or_else(|| Error::refused("REFUSED: the Reference Environment declares no node"))?;
+    let slice = configure::slice_named(CLUSTER, asked, cluster).map_err(Error::told)?;
+    let document = configure::parse_toml(&slice).map_err(Error::told)?;
     let listen = document
         .operate
         .and_then(|operate| operate.listen)
-        .ok_or_else(|| format!("REFUSED: the Reference Environment operates {asked} nowhere"))?;
+        .ok_or_else(|| {
+            Error::refused(format!(
+                "REFUSED: the Reference Environment operates {asked} nowhere"
+            ))
+        })?;
     listen
         .rsplit_once(':')
         .and_then(|(_, port)| port.parse().ok())
-        .ok_or_else(|| format!("REFUSED: [operate] listen {listen} names no port"))
+        .ok_or_else(|| Error::refused(format!("REFUSED: [operate] listen {listen} names no port")))
 }

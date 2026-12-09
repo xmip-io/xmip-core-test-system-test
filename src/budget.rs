@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 
 /// The two limits of a roll: an optional maximum wall-clock time, and a factor
 /// on time (`1.0` is real time; smaller runs simulated time faster).
+#[derive(Debug)]
 pub struct Budget {
     max: Option<Duration>,
     factor: f64,

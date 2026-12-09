@@ -120,10 +120,20 @@ impl Reader<'_> {
             .create_new(true)
             .open(done)
         {
-            file.write_all(format!("{order}{note}").as_bytes()).ok();
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the record's creation is the holder's signature; a body not written \
+                          reads back as order 0, and the judge reads it as it is"
+            )]
+            let _ = write!(file, "{order}{note}");
         }
         if !injected {
-            std::fs::remove_file(item).ok();
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "an item not removed is left for the next reader, and a lane that does \
+                          not drain says so"
+            )]
+            let _ = std::fs::remove_file(item);
         }
     }
 }
@@ -134,7 +144,12 @@ impl Reader<'_> {
 /// subject. `None` when the lane could not be made.
 pub(super) fn stage_lane(lane: &Path) -> Option<usize> {
     let staging = lane.with_file_name(format!(".{}", name_of(lane)));
-    std::fs::remove_dir_all(&staging).ok();
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "an earlier run's staging is usually not there; one that stays makes the \
+                  rename below fail, which says None"
+    )]
+    let _ = std::fs::remove_dir_all(&staging);
     std::fs::create_dir_all(&staging).ok()?;
 
     let mut count = 0;
@@ -200,7 +215,7 @@ pub(super) fn ledger(lane: &Path) -> Vec<Processed> {
     entries
         .flatten()
         .filter_map(|entry| {
-            let name = entry.file_name().to_str()?.to_string();
+            let name = entry.file_name().into_string().ok()?;
             let (item, holder) = name.split_once(".done.")?;
             let content = std::fs::read_to_string(entry.path()).unwrap_or_default();
             let (key, seq) = parse(item);

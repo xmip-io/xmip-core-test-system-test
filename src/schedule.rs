@@ -20,6 +20,8 @@ pub mod ledger;
 pub mod tally;
 pub(crate) mod workers;
 
+use std::fmt;
+
 use node::Stage;
 use observe::{Activity, Snapshot};
 
@@ -37,7 +39,7 @@ use observe::now_unix_nanos;
 pub use ledger::Ledger;
 pub use tally::Tally;
 use workers::drive_selected;
-pub(crate) use workers::{all_pairs, drive_each, drive_pairs, slice};
+pub(crate) use workers::{all_pairs, drive_each, drive_pairs, named, slice};
 
 /// Every contract the System Tests exercise today: the three local shapes and
 /// every contract technology the estate has landed. ADR-0028's matrix is every
@@ -89,6 +91,22 @@ pub struct Schedule {
     per_round: Option<usize>,
     /// Where the next bounded round starts in the matrix.
     cursor: usize,
+}
+
+impl fmt::Debug for Schedule {
+    /// The transports by name and where the schedule stands: an adapter
+    /// says nothing of itself.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Schedule")
+            .field("transports", &named(&self.transports))
+            .field("stress", &self.stress)
+            .field("round", &self.round)
+            .field("per_round", &self.per_round)
+            .field("cursor", &self.cursor)
+            .field("ledger", &self.ledger)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Schedule {
@@ -351,8 +369,8 @@ mod tests {
     /// delivered, a rollup that tells the truth. Returns the last snapshot.
     fn stress_rounds(schedule: &mut Schedule, rounds: u64) -> Snapshot {
         let (pairs, workers) = schedule.shape();
-        let budget = TIMEOUT * 3 * u32::try_from(pairs).expect("few pairs")
-            / u32::try_from(workers).expect("few workers");
+        let budget = TIMEOUT * 3 * u32::try_from(pairs).expect("the pairs should be few")
+            / u32::try_from(workers).expect("the workers should be few");
         let mut snapshot = Snapshot::new();
         for round in 1..=rounds {
             let started = Instant::now();
@@ -474,12 +492,8 @@ mod tests {
             .collect();
         assert!(
             red.is_empty(),
-            "no pair fails without a fault:
-{}",
-            red.join(
-                "
-"
-            )
+            "no pair fails without a fault:\n{}",
+            red.join("\n")
         );
         // A yellow leaf rolls up as Holding (ADR-0041); red never appears.
         assert_ne!(snapshot.worst(&cluster_root()), Some(Health::Done));
@@ -491,9 +505,9 @@ mod tests {
         let mut schedule = Schedule::new(cluster_root(), &dir)
             .with_faults(FaultPlan::realistic())
             .over(vec![
-                Box::new(crate::exchange::FileRoundTrip::new(&dir)),
-                Box::new(crate::exchange::TcpRoundTrip),
-                Box::new(crate::exchange::UdpRoundTrip),
+                Box::new(FileRoundTrip::new(&dir)),
+                Box::new(TcpRoundTrip),
+                Box::new(UdpRoundTrip),
             ]);
 
         let mut snapshot = schedule.tick();

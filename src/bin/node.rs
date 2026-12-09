@@ -80,6 +80,11 @@
 //!
 //! Its command line is read by the library's `node_arguments.rs`.
 
+#![expect(
+    clippy::print_stderr,
+    reason = "a refused node says why where a person who started it by hand reads it"
+)]
+
 use std::process::ExitCode;
 use std::sync::Arc;
 
@@ -88,10 +93,11 @@ use observe::publication::write_atomic;
 use xaudit::program_audit::ProgramAudit;
 use xmip_core_test_system_test::eventing::Eventing;
 use xmip_core_test_system_test::node_arguments::{Arguments, USAGE, parse};
+use xmip_core_test_system_test::roster::Roster;
 use xmip_core_test_system_test::scenario::{DAILY_BACKLOG, EXCLUSIVE_CLAIM, ROUND_TRIP, drives};
 use xmip_core_test_system_test::subscribing::Subscribing;
 use xmip_core_test_system_test::{
-    DailyBacklog, ExclusiveClaim, Heartbeat, Relay, cluster_name, cluster_root, node_toml,
+    DailyBacklog, Error, ExclusiveClaim, Heartbeat, Relay, cluster_name, cluster_root, node_toml,
 };
 use xmip_core_test_system_test::{image, process_audit};
 
@@ -113,7 +119,7 @@ fn refused_without_cluster(audit: &ProgramAudit) -> Option<ExitCode> {
     }
     let problem = "REFUSED: a node is of a cluster, and none is named; the cluster \
                    that spawns it sets XMIP_SYSTEM_TEST_CLUSTER.";
-    process_audit::fail(audit, "start", &format!("node: {problem}"));
+    process_audit::fail(audit, "start", format_args!("node: {problem}"));
     eprintln!("{problem}");
     Some(ExitCode::from(2))
 }
@@ -139,7 +145,7 @@ fn main() -> ExitCode {
     let arguments = match parsed {
         Ok(arguments) => arguments,
         Err(problem) => {
-            process_audit::fail(&audit, "start", &format!("node: {problem}"));
+            process_audit::fail(&audit, "start", format_args!("node: {problem}"));
             eprintln!("{USAGE}");
             return ExitCode::from(2);
         }
@@ -159,16 +165,23 @@ fn main() -> ExitCode {
     // parses this command line again.
     let _declared = declaration(called, &node, &arguments)
         .and_then(|declaration| process_audit::declared(&declaration))
-        .map_err(|error| {
+        .inspect_err(|error| {
             let problem = format!("node {}: could not declare itself: {error}", arguments.name);
             process_audit::fail(&audit, "declare", &problem);
-        });
+        })
+        .ok();
     say_started(&audit, &node, &arguments);
 
     let shared = &arguments.shared;
     let chosen = &arguments.scenarios;
-    let subscribing = subscribing(&arguments, &node, &audit);
-    let mut relays = relays(&arguments, &node, subscribing.as_ref());
+    // This node's own `--role` is the last word on itself; the roster says
+    // what the others declared, so it knows who can take the next stage.
+    let roster = arguments
+        .roster
+        .clone()
+        .declared(&arguments.name, arguments.capability.clone());
+    let subscribing = subscribing(&arguments, &roster, &node, &audit);
+    let mut relays = relays(&arguments, &roster, &node, subscribing.as_ref());
     let mut exclusive_claim = drives(chosen, EXCLUSIVE_CLAIM).then(|| {
         let scope = format!("{node}/{EXCLUSIVE_CLAIM}");
         ExclusiveClaim::shared(scope, shared.join(EXCLUSIVE_CLAIM)).at(arguments.stress)
@@ -184,7 +197,9 @@ fn main() -> ExitCode {
 
     let mut round = 0;
     while arguments.rounds == 0 || round < arguments.rounds {
-        if stop.exists() {
+        // A stop file that cannot be looked for is no stop: the cluster's
+        // own wait ends the node then.
+        if std::fs::exists(&stop).unwrap_or(false) {
             break;
         }
         round += 1;
@@ -210,8 +225,11 @@ fn main() -> ExitCode {
             .iter()
             .flat_map(|relay| relay.hops().links().cloned())
             .collect();
-        let text = node_toml(&node, &snapshot, hops);
-        if let Err(error) = write_atomic(&arguments.snapshot, &text) {
+        // A snapshot that cannot be written is audited like a file that
+        // cannot: the last good file stays either way.
+        let published = node_toml(&node, &snapshot, hops)
+            .and_then(|text| write_atomic(&arguments.snapshot, &text).map_err(Error::of));
+        if let Err(error) = published {
             let problem = format!(
                 "node {}: could not publish to {}: {error}",
                 arguments.name,
@@ -228,12 +246,25 @@ fn main() -> ExitCode {
         }
     }
 
-    drop(heart);
+    stop_all(&audit, &arguments.name, relays, heart);
     process_audit::stop(&audit, &[("node", &node), ("rounds", &round.to_string())]);
     ExitCode::SUCCESS
 }
 
-/// The node's `start` record: its scope and everything it was told.
+/// Each relay's readers stopped and waited for, as the drop of one did
+/// until the operation redo (2026-12-09), and the heart last; a panic in
+/// either is audited as a failure.
+fn stop_all(audit: &ProgramAudit, name: &str, relays: Vec<Relay>, heart: Option<Heartbeat>) {
+    for relay in relays {
+        if let Err(error) = relay.stop() {
+            process_audit::fail(audit, "receive", format_args!("node {name}: {error}"));
+        }
+    }
+    if let Some(Err(error)) = heart.map(Heartbeat::stop) {
+        process_audit::fail(audit, "beat", format_args!("node {name}: {error}"));
+    }
+}
+
 /// The node's declaration: its name, its scope and its purpose, and the
 /// flags it runs by, each under the key a reader of the declaration takes it
 /// by (ADR-0053), and in words which node of which cluster it is (amendment
@@ -242,7 +273,7 @@ fn declaration(
     called: String,
     node: &str,
     arguments: &Arguments,
-) -> Result<::node::Declaration, String> {
+) -> Result<::node::Declaration, Error> {
     let interval = arguments.interval.as_millis().to_string();
     let cluster = cluster_name().unwrap_or_default();
     let described = ::node::executable::SYSTEM_TEST_NODE.instance(&arguments.name, Some(&cluster));
@@ -258,12 +289,16 @@ fn declaration(
         ("capabilities", arguments.capability.declared().join("+")),
     ];
 
-    said.into_iter().try_fold(
-        ::node::Declaration::new(called, node, ::node::Purpose::Test)?,
-        |declaration, (key, value)| declaration.with(key, value),
-    )
+    let declaration =
+        ::node::Declaration::new(called, node, ::node::Purpose::Test).map_err(Error::told)?;
+    said.into_iter()
+        .try_fold(declaration, |declaration, (key, value)| {
+            declaration.with(key, value)
+        })
+        .map_err(Error::told)
 }
 
+/// The node's `start` record: its scope and everything it was told.
 fn say_started(audit: &ProgramAudit, node: &str, arguments: &Arguments) {
     process_audit::start(
         audit,
@@ -286,34 +321,31 @@ fn say_started(audit: &ProgramAudit, node: &str, arguments: &Arguments) {
 /// without it.
 fn subscribing(
     arguments: &Arguments,
+    roster: &Roster,
     node: &str,
     audit: &ProgramAudit,
 ) -> Option<Arc<Subscribing>> {
-    let roster = arguments
-        .roster
-        .clone()
-        .declared(&arguments.name, arguments.capability.clone());
     let processes = arguments.capability.can(::node::Stage::Process);
     if !drives(&arguments.scenarios, ROUND_TRIP) || !processes || roster.refusal().is_some() {
         return None;
     }
-    Subscribing::start(node, &arguments.name, &roster, &arguments.shared, audit)
+    Subscribing::start(node, &arguments.name, roster, &arguments.shared, audit)
         .map(Arc::new)
-        .map_err(|problem| process_audit::fail(audit, "subscribe", &problem))
+        .inspect_err(|problem| process_audit::fail(audit, "subscribe", problem))
         .ok()
 }
 
 /// One relay per stage this node's roles serve, when `RoundTrip` was
-/// chosen. This node's own `--role` is the last word on itself; the roster
-/// says what the others declared, so it knows who can take the next stage.
-fn relays(arguments: &Arguments, node: &str, subscribing: Option<&Arc<Subscribing>>) -> Vec<Relay> {
+/// chosen, each knowing from `roster` who can take the next stage.
+fn relays(
+    arguments: &Arguments,
+    roster: &Roster,
+    node: &str,
+    subscribing: Option<&Arc<Subscribing>>,
+) -> Vec<Relay> {
     if !drives(&arguments.scenarios, ROUND_TRIP) {
         return Vec::new();
     }
-    let roster = arguments
-        .roster
-        .clone()
-        .declared(&arguments.name, arguments.capability.clone());
     let shared = &arguments.shared;
     let work = shared.join("work").join(&arguments.name);
     arguments
@@ -325,7 +357,7 @@ fn relays(arguments: &Arguments, node: &str, subscribing: Option<&Arc<Subscribin
                 &arguments.name,
                 node.to_string(),
                 stage,
-                &roster,
+                roster,
                 shared,
                 &work,
             )

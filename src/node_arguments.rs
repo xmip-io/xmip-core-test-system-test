@@ -7,11 +7,13 @@ use std::time::Duration;
 
 use node::Capability;
 
+use crate::Error;
 use crate::roster::Roster;
 use crate::scenario;
 use crate::stress::Stress;
 
 /// What the command line said.
+#[derive(Debug)]
 pub struct Arguments {
     pub name: String,
     pub shared: PathBuf,
@@ -51,7 +53,7 @@ pub const USAGE: &str = "usage: node --name <name> --shared <dir> --stress <leve
 /// A flag with no value, an unknown flag, a value that does not read, a
 /// required flag missing, and REFUSED for a word that is no role or no
 /// scenario, naming the ones there are.
-pub fn parse(args: impl Iterator<Item = String>) -> Result<Arguments, String> {
+pub fn parse(args: impl Iterator<Item = String>) -> Result<Arguments, Error> {
     let mut name = None;
     let mut shared = None;
     let mut stress = None;
@@ -66,43 +68,53 @@ pub fn parse(args: impl Iterator<Item = String>) -> Result<Arguments, String> {
 
     let mut args = args.peekable();
     while let Some(flag) = args.next() {
-        let value = args.next().ok_or_else(|| format!("{flag} needs a value"))?;
+        let value = args
+            .next()
+            .ok_or_else(|| Error::refused(format!("{flag} needs a value")))?;
         match flag.as_str() {
             "--name" => name = Some(value),
             "--shared" => shared = Some(PathBuf::from(value)),
             "--stress" => {
-                stress = Some(Stress::parse(&value).ok_or(format!("unknown stress {value}"))?);
+                let level = Stress::parse(&value)
+                    .ok_or_else(|| Error::refused(format!("unknown stress {value}")))?;
+                stress = Some(level);
             }
             "--rounds" => rounds = Some(number(&flag, &value)?),
             "--snapshot" => snapshot = Some(PathBuf::from(value)),
             "--interval-ms" => interval = Duration::from_millis(number(&flag, &value)?),
             "--beat-ms" => beat = Duration::from_millis(number(&flag, &value)?.max(1)),
             "--capabilities" => declared = crate::capability::read(&value)?,
-            "--role" => role = Capability::parse(&value)?,
+            "--role" => role = Capability::parse(&value).map_err(Error::told)?,
             "--nodes" => roster = Roster::parse(&value)?,
             "--scenarios" => scenarios = scenario::chosen(Some(&value))?,
-            other => return Err(format!("unknown flag {other}")),
+            other => return Err(Error::refused(format!("unknown flag {other}"))),
         }
     }
 
+    let required = |flag: &str| Error::refused(format!("{flag} is required"));
     Ok(Arguments {
-        name: name.ok_or("--name is required")?,
-        shared: shared.ok_or("--shared is required")?,
-        stress: stress.ok_or("--stress is required")?,
-        rounds: rounds.ok_or("--rounds is required")?,
-        snapshot: snapshot.ok_or("--snapshot is required")?,
+        name: name.ok_or_else(|| required("--name"))?,
+        shared: shared.ok_or_else(|| required("--shared"))?,
+        stress: stress.ok_or_else(|| required("--stress"))?,
+        rounds: rounds.ok_or_else(|| required("--rounds"))?,
+        snapshot: snapshot.ok_or_else(|| required("--snapshot"))?,
         interval,
         beat,
-        capability: role.with_declared(&declared)?,
+        capability: role.with_declared(&declared).map_err(Error::told)?,
         roster,
         scenarios,
     })
 }
 
-fn number(flag: &str, value: &str) -> Result<u64, String> {
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the words name the flag and its value, all a person needs; the parse \
+              error's own words add nothing"
+)]
+fn number(flag: &str, value: &str) -> Result<u64, Error> {
     value
         .parse()
-        .map_err(|_| format!("{flag} wants a number, not {value}"))
+        .map_err(|_| Error::refused(format!("{flag} wants a number, not {value}")))
 }
 
 #[cfg(test)]
@@ -116,7 +128,7 @@ mod tests {
         ["receiving", "work-processing", "sending"].map(|role| cluster.with_role(role).name.clone())
     }
 
-    fn arguments(extra: &[&str]) -> Result<Arguments, String> {
+    fn arguments(extra: &[&str]) -> Result<Arguments, Error> {
         let [name, ..] = path();
         let snapshot = format!("{name}.xmip");
         let required = [
@@ -136,7 +148,7 @@ mod tests {
 
     #[test]
     fn the_scenarios_and_the_roster_are_read_and_absent_means_every_one() {
-        let bare = arguments(&[]).expect("the required flags suffice");
+        let bare = arguments(&[]).expect("the required flags should suffice");
         assert!(bare.scenarios.is_empty() && bare.roster.is_empty());
         assert_eq!(
             bare.beat,
@@ -161,19 +173,18 @@ mod tests {
             "--capabilities",
             "online+erp-direct",
         ])
-        .expect("all four are well formed");
+        .expect("all four should be well formed");
         assert_eq!(told.scenarios, ["round-trip"]);
         assert_eq!(told.roster.names(), [receiving, processing, sending]);
         assert_eq!(told.capability.words(), "receiving");
         assert_eq!(told.capability.declared(), ["online", "erp-direct"]);
-        assert!(
-            arguments(&["--capabilities", "Online"])
-                .err()
-                .is_some_and(|refused| refused.contains("no Node capability"))
-        );
+        let refused = arguments(&["--capabilities", "Online"])
+            .expect_err("a capability in capitals should be refused")
+            .to_string();
+        assert!(refused.contains("no Node capability"), "{refused}");
         assert_eq!(
             arguments(&["--scenarios", ""])
-                .expect("empty is every one")
+                .expect("empty should be every one")
                 .scenarios,
             [] as [String; 0]
         );
@@ -182,8 +193,8 @@ mod tests {
     #[test]
     fn an_unknown_scenario_or_role_is_refused_with_the_names_there_are() {
         let refusal = arguments(&["--scenarios", "round-trip,pingpong"])
-            .err()
-            .expect("pingpong is no scenario");
+            .expect_err("pingpong should be no scenario")
+            .to_string();
         assert!(refusal.starts_with("REFUSED"), "{refusal}");
         assert!(
             refusal.contains("pingpong") && refusal.contains("exclusive-claim"),
@@ -193,9 +204,10 @@ mod tests {
         let [name, ..] = path();
         let relaying = format!("{name}=relay");
         for extra in [["--role", "relay"], ["--nodes", &relaying]] {
-            let refusal = arguments(&extra)
-                .err()
-                .unwrap_or_else(|| panic!("{extra:?}"));
+            let Err(refusal) = arguments(&extra) else {
+                panic!("{extra:?} should be refused");
+            };
+            let refusal = refusal.to_string();
             assert!(refusal.starts_with("REFUSED"), "{refusal}");
             assert!(
                 refusal.contains("relay")

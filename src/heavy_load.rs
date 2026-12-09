@@ -76,6 +76,20 @@ pub struct HeavyLoad {
     cursor: usize,
 }
 
+impl std::fmt::Debug for HeavyLoad {
+    /// Its node, size, level and round; the transports are behind a trait
+    /// that says no more than its name.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("HeavyLoad")
+            .field("node", &self.node)
+            .field("bytes", &self.bytes)
+            .field("stress", &self.stress)
+            .field("round", &self.round)
+            .finish_non_exhaustive()
+    }
+}
+
 impl HeavyLoad {
     /// A size exercise publishing under `node`, with no injected drops.
     #[must_use]
@@ -211,7 +225,11 @@ impl HeavyLoad {
     }
 
     /// Carry one load over one transport, and judge it.
-    #[allow(clippy::cast_precision_loss)] // display throughput, not arithmetic that must be exact
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "sizes and throughput are shown to a tenth, not counted: a float's 52 bits \
+                  carry any size a machine holds to that"
+    )]
     fn carry(&self, transport: &dyn RoundTrip, contract: Contract) -> Line {
         let name = transport.transport();
         let size = self.size_this_round();
@@ -283,7 +301,7 @@ impl HeavyLoad {
         if transport == "file" || transport == "udp" {
             return false;
         }
-        let key = format!("drop/{transport}/{}", contract.name());
+        let key = ["drop/", transport, "/", contract.name()];
         fires_keyed(scaled_rate(DROP_RATE, stress), &key, self.round)
     }
 }

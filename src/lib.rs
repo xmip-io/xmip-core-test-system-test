@@ -1,4 +1,9 @@
-#![forbid(unsafe_code)]
+#![expect(
+    clippy::print_stdout,
+    clippy::print_stderr,
+    reason = "the System Tests are a program run from a console: their board, roll and \
+              audit lines are printed, and the PowerShell side reads them"
+)]
 
 //! The Xmip System Tests: the tool that exercises Xmip. ADR-0028.
 //!
@@ -60,6 +65,7 @@ pub mod database;
 pub mod documents;
 pub mod drop_box;
 pub mod environment;
+pub mod error;
 pub mod eventing;
 pub mod exchange;
 pub mod exclusive_claim;
@@ -112,6 +118,7 @@ pub use cluster::Cluster;
 pub use contracts::ContentContract;
 pub use curve::record_round;
 pub use daily_backlog::DailyBacklog;
+pub use error::Error;
 pub use exchange::{Exchange, FileRoundTrip, RoundTrip, TcpRoundTrip, UdpRoundTrip};
 pub use exclusive_claim::ExclusiveClaim;
 pub use fault::{Fault, FaultKind, FaultPlan};

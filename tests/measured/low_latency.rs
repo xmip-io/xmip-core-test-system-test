@@ -88,7 +88,10 @@ fn a_clean_run_holds_its_budget_with_large_traffic_beside_it() {
         let mut exercise = LowLatency::new(scope("low-latency"), &dir).over(sample(&dir));
         let snapshot = ticked(&mut exercise, 16);
         done.store(true, Ordering::Release);
-        (snapshot, heavy.join().expect("the large traffic ended"))
+        let carried = heavy
+            .join()
+            .unwrap_or_else(|payload| std::panic::resume_unwind(payload));
+        (snapshot, carried)
     });
     assert!(carried > 0, "large traffic ran beside it");
     assert_eq!(

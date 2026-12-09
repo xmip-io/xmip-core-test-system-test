@@ -84,11 +84,12 @@ fn a_served_round_holds_only_the_nodes_and_draws_a_struck_location_as_it_is() {
         bound(Placed::Receive, LOCATION, &receiving, base.join("in")),
         bound(Placed::Send, PORT, &sending, base.join("out")),
     ];
-    let mut carried = Carried::new(&bindings, Carried::arrivals()).expect("driven");
+    let mut carried =
+        Carried::new(&bindings, Carried::arrivals()).expect("the bindings should be driven");
     carried.strike(true);
     let read = [receiving.clone(), sending.clone()];
-    let roster =
-        Roster::parse(&format!("{receiving}=receiving,{sending}=sending")).expect("a roster");
+    let roster = Roster::parse(&format!("{receiving}=receiving,{sending}=sending"))
+        .expect("the roster should be well formed");
     let spread = crate::Parties::configured().spread(&["tcp"]);
     let drawing = Drawing {
         roster: &roster,
@@ -97,7 +98,7 @@ fn a_served_round_holds_only_the_nodes_and_draws_a_struck_location_as_it_is() {
         read: &read,
     };
     // The first second of a turn: the one Location placed is struck.
-    let struck = i64::try_from(PERIOD * 1_000_000).expect("small") * 1_000_000_000;
+    let struck = i64::try_from(PERIOD * 1_000_000).expect("a turn should be short") * 1_000_000_000;
     let mut reading = published(&root, (&receiving, &sending));
     let mut in_process = scenarios(true, || panic!("a served run runs no scenario"));
 
@@ -127,7 +128,7 @@ fn a_served_round_holds_only_the_nodes_and_draws_a_struck_location_as_it_is() {
         .collect();
     assert!(astray.is_empty(), "beneath the root only node: {astray:?}");
 
-    let topology = topology.expect("drawn");
+    let topology = topology.expect("the round should be drawn");
     let id = format!("node/{receiving}/receive/{LOCATION}");
     let location = topology
         .nodes

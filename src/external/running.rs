@@ -13,7 +13,9 @@ use std::sync::mpsc::{self, Receiver};
 use std::thread::JoinHandle;
 
 use super::program::{self, Arrival};
+use crate::Error;
 use crate::carried::Arrived;
+
 /// One far end running: its name, its process on this computer or none
 /// where it runs on a machine of its own, what it is told through — the
 /// process's input, or the connection to it — what it says, and how many
@@ -24,6 +26,19 @@ pub(super) struct Running {
     pub(super) input: Option<Box<dyn Write + Send>>,
     pub(super) said: Receiver<String>,
     pub(super) carried: Arc<AtomicU64>,
+}
+
+impl std::fmt::Debug for Running {
+    /// Its name, its process and its count: what it is told through says
+    /// no more than that it is a writer.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Running")
+            .field("name", &self.name)
+            .field("child", &self.child)
+            .field("carried", &self.carried)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Running {
@@ -39,11 +54,13 @@ impl Running {
         (cluster, name, area): (&str, &str, &Path),
         arguments: &[String],
         arrived: Option<&Arrived>,
-    ) -> Result<Self, String> {
+    ) -> Result<Self, Error> {
         // Named for which far end of which cluster it is (ADR-0053, amendment
         // 2026-09-20); which way it carries, it declares.
-        let image = crate::image::of(program, (cluster, &format!("external-{name}")))
-            .map_err(|error| format!("REFUSED: the far end {name}'s image: {error}"))?;
+        let image =
+            crate::image::of(program, (cluster, &format!("external-{name}"))).map_err(|error| {
+                Error::failed(format!("REFUSED: the far end {name}'s image"), error)
+            })?;
         let mut command = Command::new(&image);
         command
             .arg("--name")
@@ -63,11 +80,18 @@ impl Running {
             const CREATE_NO_WINDOW: u32 = 0x0800_0000;
             command.creation_flags(CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW);
         }
-        let mut child = command
-            .spawn()
-            .map_err(|error| format!("REFUSED: the far end {name} did not start: {error}"))?;
-        let output = child.stdout.take().ok_or("the far end's output")?;
-        let words = last_words(child.stderr.take().ok_or("the far end's error output")?);
+        let mut child = command.spawn().map_err(|error| {
+            Error::failed(format!("REFUSED: the far end {name} did not start"), error)
+        })?;
+        let output = child
+            .stdout
+            .take()
+            .ok_or_else(|| Error::refused("the far end's output"))?;
+        let errors = child
+            .stderr
+            .take()
+            .ok_or_else(|| Error::refused("the far end's error output"))?;
+        let words = last_words(errors);
         let input = child
             .stdin
             .take()
@@ -89,7 +113,7 @@ impl Running {
         input: Option<Box<dyn Write + Send>>,
         output: impl Read + Send + 'static,
         told: Told<'_>,
-    ) -> Result<Self, String> {
+    ) -> Result<Self, Error> {
         let carried = Arc::new(AtomicU64::new(0));
         let (tell, said) = mpsc::channel();
         let counting = Arc::clone(&carried);
@@ -109,6 +133,11 @@ impl Running {
                         arrival.told(arrived);
                     }
                     _ => {
+                        #[expect(
+                            clippy::let_underscore_must_use,
+                            reason = "a line no one hears is one said after the roll let go of \
+                                      the far end"
+                        )]
                         let _ = tell.send(line);
                     }
                 }
@@ -141,24 +170,32 @@ impl Running {
     /// ready, or ended without a word: its process, where it is one of this
     /// computer's, ended, and how it exited and what it last said on its
     /// error output named.
-    fn refused(mut self, said: Option<String>, words: Option<JoinHandle<String>>) -> String {
+    fn refused(mut self, said: Option<String>, words: Option<JoinHandle<String>>) -> Error {
         let what = said.map_or_else(
             || "ended before it said it is ready".to_string(),
             |line| format!("said '{line}' where it says it is ready"),
         );
         let exited = self.child.as_mut().and_then(|child| {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "one that cannot be killed has ended already; how it exited is read next"
+            )]
             let _ = child.kill();
             child.wait().ok()
         });
         let exited = exited.map_or_else(String::new, |status| format!(", {status}"));
         let last = words
-            .and_then(|words| words.join().ok())
+            .map(|words| {
+                words.join().unwrap_or_else(|thrown| {
+                    Error::panicked("its error output's reader", &*thrown).to_string()
+                })
+            })
             .filter(|last| !last.is_empty())
             .map_or_else(String::new, |last| format!(", its last words: {last}"));
-        format!(
+        Error::refused(format!(
             "REFUSED: the far end {} {what}{exited}{last}; its audit says where its start went",
             self.name
-        )
+        ))
     }
 }
 
@@ -215,10 +252,11 @@ mod tests {
             saying
         });
 
-        let running = Running::ready(("slow", None), None, output, NOWHERE).map(|one| one.name);
+        let running = Running::ready(("slow", None), None, output, NOWHERE)
+            .expect("taken once it says it is ready");
 
-        assert_eq!(running.as_deref(), Ok("slow"));
-        drop(speaking.join());
+        assert_eq!(running.name, "slow");
+        drop(crate::support::joined(speaking.join()));
     }
 
     /// One that says anything else first, or ends without a word, is
@@ -230,6 +268,7 @@ mod tests {
         let Err(other) = Running::ready(("busy", None), None, output, NOWHERE) else {
             panic!("taken without saying it is ready");
         };
+        let other = other.to_string();
         assert!(
             other.contains("busy said 'busy' where it says it is ready"),
             "{other}"
@@ -240,6 +279,7 @@ mod tests {
         let Err(ended) = Running::ready(("gone", None), None, output, NOWHERE) else {
             panic!("taken without saying it is ready");
         };
+        let ended = ended.to_string();
         assert!(
             ended.starts_with("REFUSED: the far end gone ended before it said it is ready;"),
             "{ended}"
