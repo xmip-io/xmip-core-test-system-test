@@ -31,7 +31,7 @@
 
 # The short name every operator surface shows for the cluster, its tooltip
 # carrying this file's name, the cluster's name and this file (the owner,
-# 2026-11-28: *Lets keep the file name as Xmip-reference-environment, add a
+# 2026-11-28: *Let's keep the file name as Xmip-reference-environment, add a
 # short name to be shown, use CRE for the short name*; *The short name
 # should be declared in the xmip file*; ADR-0028, amendment 2026-11-28).
 # Declaring no cluster_name, this file names its cluster by it: the scope
@@ -245,7 +245,7 @@ offline = true
 
 # Two Xmip Applications (ADR-0064), each a business flow an ERP runs with
 # its Parties: order to cash and procure to pay. The Parties trade real
-# documents, UN/EDIFACT interchanges (`documents/`), and the company's ERP —
+# documents, UN/EDIFACT interchanges (the System Test's `documents/`), and the company's ERP —
 # played by the rig — sends its own to them through the ERP's Receive
 # Locations and is delivered theirs through the "… to ERP" Send Ports. A
 # Stream arrives at a node that declared receive, is published, and each
@@ -485,7 +485,7 @@ id = "Purchase orders"
 destination = { send-port = "Purchase orders to Party-B" }
 filter = "\"content:edi:UNH/2/1\" = 'ORDERS' and \"content:edi:UNB/3/1\" = 'PARTY-B'"
 
-# The item master travels as a price catalogue, PRICAT.
+# The item master travels as a price catalog, PRICAT.
 [[xmip_applications.subscriptions]]
 id = "Item master"
 destination = { send-port = "Item master to Party-D" }
@@ -683,7 +683,7 @@ tpm = false
 
 [environment.images.Windows11]
 name = "Windows 11 Enterprise"
-sha256 ="bc3f24086ebadc94489066b5ad78089e2cf5c3491e90e790bb81a2b199c10e38"
+sha256 = "bc3f24086ebadc94489066b5ad78089e2cf5c3491e90e790bb81a2b199c10e38"
 family = "Windows"
 edition = "Windows 11 Enterprise Evaluation"
 secureBootTemplate = "MicrosoftWindows"
@@ -691,7 +691,7 @@ tpm = true
 
 [environment.images.AlmaLinux10]
 name = "AlmaLinux 10"
-sha256 ="90244ac532f67c978831a381b420da8bda363729e1f4cf8fb8991daca70ee287"
+sha256 = "90244ac532f67c978831a381b420da8bda363729e1f4cf8fb8991daca70ee287"
 family = "Linux"
 secureBootTemplate = "MicrosoftUEFICertificateAuthority"
 tpm = false
@@ -700,7 +700,7 @@ tpm = false
 # installs the environment group named here and starts the graphical target.
 [environment.images.AlmaLinux10Desktop]
 name = "AlmaLinux 10 with a desktop"
-sha256 ="90244ac532f67c978831a381b420da8bda363729e1f4cf8fb8991daca70ee287"
+sha256 = "90244ac532f67c978831a381b420da8bda363729e1f4cf8fb8991daca70ee287"
 family = "Linux"
 environment = "workstation-product-environment"
 secureBootTemplate = "MicrosoftUEFICertificateAuthority"
