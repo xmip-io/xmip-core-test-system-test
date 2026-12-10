@@ -1,7 +1,7 @@
 //! The MySQL family's logins over a real loopback connection, with the
 //! plugins' own modules on both ends: the near end presents through
 //! `transport::sql::plugins`, as a node's Location does, and the far end
-//! checks through what `MySql::admitting` hands it, its claims passed
+//! checks through what `Plugged::admitting` hands it, its claims passed
 //! through real gates. `caching_sha2_password` in full, its password sealed
 //! to the server's RSA key in the clear and as it is under TLS; the fast
 //! login its cache then takes; a switch to `mysql_native_password`; and a
@@ -19,9 +19,10 @@ use authenticate::store::CredentialStore;
 use authenticate_password::PasswordAuthenticator;
 use library_mariadb::{Expecting, Session};
 use transport::secured::Kept;
+use transport::sql::family::{Plugged, accept_one, taken};
 use transport::sql::plugins;
 use transport::{Configured, Transport, TransportError};
-use transport_mysql::{MySql, MySqlTransport, accept_one, taken};
+use transport_mysql::MySqlTransport;
 use xcore::SecretKind;
 use xmip_authenticate_caching_sha2_password::{
     Cache, CachingSha2Authenticator, CachingSha2Inward, CachingSha2Presenter, PLUGIN, ServerKey,
@@ -60,7 +61,7 @@ fn account(password: &str, cache: &Arc<Cache>) -> Arc<dyn Admit> {
 /// A far end on a fresh port checking a login by `admit`.
 fn bound(admit: Arc<dyn Admit>) -> (MySqlTransport, TcpListener, String) {
     let far_end = MySqlTransport::new("127.0.0.1:0", "orders", USER)
-        .with_wire(MySql::default().admitting(admit))
+        .with_wire(Plugged::default().admitting(admit))
         .timing_out_after(WAIT);
     let (listener, address) = far_end.bind().expect("binding");
     (far_end, listener, address)
@@ -135,7 +136,7 @@ fn a_full_login_under_tls_sends_the_password_inside_it() {
     let (far_end, listener, address) = bound(account("secret", &cache));
     let sender = std::thread::spawn(move || {
         near(&address, "secret")
-            .with_wire(MySql::guarded(checked))
+            .with_wire(Plugged::guarded(checked))
             .send("inbox/payload", b"guarded")
     });
     let mut session = accepted(&far_end, &listener, Some(Arc::new(served)), None);

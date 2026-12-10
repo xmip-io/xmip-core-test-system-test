@@ -254,10 +254,14 @@ fn receiving(
     };
     for _ in lines {}
     // The session ended: no Send Port puts here now, and what was told is
-    // said before the count is.
-    drop(serving);
+    // said before the count is. The far end is stopped and waited for, so
+    // the next session binds its port.
+    let stopped = serving
+        .stop()
+        .map_err(|error| format!("the far end did not stop: {error}"));
     let _ = tell.send((String::new(), String::new(), 0));
-    Ok(telling.join().unwrap_or_default())
+    let taken = telling.join().unwrap_or_default();
+    stopped.map(|()| taken)
 }
 
 /// The far end `name` served on its machine, its certificate in `folder`,

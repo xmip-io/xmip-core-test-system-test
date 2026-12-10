@@ -193,7 +193,7 @@ impl S3Cabinet {
         let authenticator = SigV4Authenticator::new().holding(ACCESS_KEY, secret);
         let admit = proving(vec![Arc::new(SigV4Inward)], vec![Arc::new(authenticator)]);
         let mut session =
-            transport_aws_s3::Session::new(REGION, Some(admit)).timing_out_after(TIMEOUT);
+            transport_aws_s3::Session::new(REGION, Some(admit)).timing_out_after(Some(TIMEOUT));
         for _ in 0..OBJECT_REQUESTS {
             if let transport_aws_s3::Event::Refused(code) = session.serve_one(listener)? {
                 return Err(protocol_error(format!("the session refused: {code}")));
@@ -287,7 +287,7 @@ pub struct GcsCabinet;
 impl GcsCabinet {
     fn serve(listener: &TcpListener) -> transport::Result<()> {
         let mut session =
-            transport_google_cloud_storage::Session::new(TOKEN).timing_out_after(TIMEOUT);
+            transport_google_cloud_storage::Session::new(TOKEN).timing_out_after(Some(TIMEOUT));
         for _ in 0..OBJECT_REQUESTS {
             if let transport_google_cloud_storage::Event::Refused(reason) =
                 session.serve_one(listener)?
@@ -310,7 +310,7 @@ impl Cabinet for GcsCabinet {
             Err(error) => return Filed::Failed(format!("bind failed: {error}")),
         };
         serve_filing(listener, &address, Self::serve, |address| {
-            let authorization = transport_google_cloud_storage::session::bearer(TOKEN);
+            let authorization = transport_http::bearer::authorization(TOKEN);
             let store = GcsArchive::new(format!("http://{address}"), authorization, STORE)
                 .with_prefix(PREFIX)
                 .timing_out_after(TIMEOUT);
