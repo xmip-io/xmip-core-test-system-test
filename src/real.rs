@@ -433,8 +433,7 @@ mod tests {
     #[test]
     fn a_node_with_no_certificate_to_ask_it_is_refused_by_name() {
         let refused = answering_at("R", "192.0.2.1:7401", None)
-            .err()
-            .expect("a node with no certificate to ask it should be refused")
+            .expect_err("a node with no certificate to ask it should be refused")
             .to_string();
         assert!(
             refused.starts_with("REFUSED: R, at 192.0.2.1:7401"),

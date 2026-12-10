@@ -156,7 +156,7 @@ mod tests {
             .expect("the cluster should declare the unit's module");
         assert_eq!(
             module["manifest"]["entrypoint"]["library_path"].as_str(),
-            declared[0].manifest.entrypoint.library_path.as_deref(),
+            declared[0].manifest.entrypoint.library(),
             "the cluster names the library as the generator does"
         );
     }
