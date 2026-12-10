@@ -6,7 +6,7 @@
 //! And, in a run's first round, every pair the firewall refuses tried, each
 //! judged as a health record of its own (ADR-0028, amendment 2026-12-08),
 //! and every crossing the proxy settings put through a proxy probed through
-//! it, each judged the same way (ADR-0078).
+//! it, each judged the same way (ADR-0079).
 
 use std::time::Instant;
 

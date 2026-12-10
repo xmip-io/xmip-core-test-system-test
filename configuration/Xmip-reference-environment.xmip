@@ -100,7 +100,7 @@ capabilities = ["online", "firewall-party-a"]
 
 # The reverse proxy in front of RX1, which the proxy settings beside this
 # file place there, is trusted to tell whom each connection is for by the
-# PROXY protocol v2, TLS passed through it to the node (ADR-0078): Xmip's to
+# PROXY protocol v2, TLS passed through it to the node (ADR-0079): Xmip's to
 # declare, once. Where the name resolves to nothing, as on a computer of
 # its own, it trusts nothing.
 [[nodes.RX1.proxy.trusted]]
@@ -518,7 +518,7 @@ filter = "\"content:edi:UNH/2/1\" = 'PAYMUL' and \"content:edi:UNB/3/1\" = 'PART
 # tries every crossing against it. The proxy settings the infrastructure
 # sets, a file of its own beside this one the same way (the owner,
 # 2026-12-09: "Xmip may reach, but firewall and proxy settings make the
-# rules for reach of Xmip"; ADR-0078): Deploy-XmipEnvironment sets them on
+# rules for reach of Xmip"; ADR-0079): Deploy-XmipEnvironment sets them on
 # each machine, and the Proxy Report judges every crossing within them.
 [environment]
 firewall = "reference-environment-firewall.toml"
@@ -547,7 +547,7 @@ disk_gb = 32
 # Renamed here, the firewall's file names them too: nothing in the System
 # Tests' code names one. The proxies the proxy settings name, each on an
 # AlmaLinux machine of its own: PRX1 an HTTP CONNECT proxy, PRX2 a SOCKS5
-# one, RPX1 the reverse proxy in front of RX1 (ADR-0078).
+# one, RPX1 the reverse proxy in front of RX1 (ADR-0079).
 [environment.far_ends]
 senders = ["EXTTX1", "EXTTX2", "EXTTX3"]
 receivers = ["EXTRX1", "EXTRX2", "EXTRX3"]

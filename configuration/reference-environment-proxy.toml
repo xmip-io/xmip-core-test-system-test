@@ -1,5 +1,5 @@
 # The proxy settings the infrastructure sets for the Reference Environment
-# (ADR-0078). The owner, 2026-12-09: "Xmip may reach, but firewall and proxy
+# (ADR-0079). The owner, 2026-12-09: "Xmip may reach, but firewall and proxy
 # settings make the rules for reach of Xmip", and "Reach or accept". They
 # stand in for the network's own, so they are not Xmip's configuration: the
 # cluster's file names this file in [environment], which no node is given,

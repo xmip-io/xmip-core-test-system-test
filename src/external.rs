@@ -32,7 +32,7 @@
 //!
 //! **The proxies.** The forward proxies the Reference Environment's proxy
 //! settings name run as far ends of their own too ([`proxying`];
-//! ADR-0078), each reaching every far end at the door the roll holds open,
+//! ADR-0079), each reaching every far end at the door the roll holds open,
 //! and in the first round the roll probes through them every crossing the
 //! settings put through a proxy ([`proxied`]).
 

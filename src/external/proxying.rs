@@ -1,5 +1,5 @@
 //! A forward proxy the Reference Environment's proxy settings name, run as
-//! a far end of its own as local processes (ADR-0078; the owner, 2026-12-09:
+//! a far end of its own as local processes (ADR-0079; the owner, 2026-12-09:
 //! *Xmip may reach, but firewall and proxy settings make the rules for reach
 //! of Xmip*). On machines the proxies are machines of the environment, a
 //! Squid and a Dante (Deploy-XmipEnvironment); on this computer the proxy

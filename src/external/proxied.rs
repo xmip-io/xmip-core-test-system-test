@@ -1,6 +1,6 @@
 //! Every crossing of the Reference Environment the proxy settings put
 //! through a proxy, probed by the roll in a run's first round through the
-//! proxy as it runs as a far end of its own (`proxying.rs`; ADR-0078: the
+//! proxy as it runs as a far end of its own (`proxying.rs`; ADR-0079: the
 //! System Tests exercise every proxy the settings name): one judged
 //! *reached through* opens its tunnel, one judged *blocked* is refused. The
 //! crossings and their verdicts are `xmip-core-proxy`'s, the ones the Proxy

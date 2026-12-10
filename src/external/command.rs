@@ -26,7 +26,7 @@ pub enum Does {
     Listens,
     /// As local processes, a forward proxy the Reference Environment's
     /// proxy settings name, of the kind they reach it as, the far ends
-    /// they name reached at `door` (`proxying.rs`; ADR-0078).
+    /// they name reached at `door` (`proxying.rs`; ADR-0079).
     Proxies { door: String },
 }
 

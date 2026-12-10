@@ -296,7 +296,7 @@ stop says each count after *carried*.
 
 **The proxies** the Reference Environment's proxy settings name stand
 beside the far ends, `configuration/reference-environment-proxy.toml`
-beside its file in `[environment] proxy` (ADR-0078; the owner, 2026-12-09:
+beside its file in `[environment] proxy` (ADR-0079; the owner, 2026-12-09:
 *Xmip may reach, but firewall and proxy settings make the rules for reach
 of Xmip*; *Reach or accept*): PRX1, an HTTP CONNECT proxy TX3 reaches its
 far ends through, and WP2 too but for the one its `no_proxy` lets past;

@@ -44,7 +44,7 @@ pub fn firewall() -> Result<Firewall, String> {
 /// `[environment] proxy`, beside it: the infrastructure's own, standing in
 /// for what IT sets on each machine, and so no Xmip configuration (the
 /// owner, 2026-12-09: *Xmip may reach, but firewall and proxy settings make
-/// the rules for reach of Xmip*; ADR-0078).
+/// the rules for reach of Xmip*; ADR-0079).
 pub const PROXY: &str = include_str!("../configuration/reference-environment-proxy.toml");
 
 /// The Reference Environment's proxy settings: every node's of [`PROXY`],

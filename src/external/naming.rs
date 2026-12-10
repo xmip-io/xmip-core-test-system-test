@@ -1,7 +1,7 @@
 //! The far ends a cluster file names in `[environment.far_ends]`, each by
 //! a name its process is called by (ADR-0028, amendment 2026-11-22): its
 //! senders, its receivers and the proxies its proxy settings name
-//! (ADR-0078).
+//! (ADR-0079).
 
 /// Where a cluster file names its far ends.
 const FAR_ENDS: &str = "cluster.xmip's [environment.far_ends]";
@@ -12,7 +12,7 @@ pub struct Named {
     pub senders: Vec<String>,
     pub receivers: Vec<String>,
     /// The proxies the proxy settings beside it name, each run as a far end
-    /// of its own (ADR-0078); none where it names none.
+    /// of its own (ADR-0079); none where it names none.
     pub proxies: Vec<String>,
 }
 
