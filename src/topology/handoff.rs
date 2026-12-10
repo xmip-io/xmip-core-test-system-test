@@ -67,10 +67,12 @@ fn configured_pairs(roster: &Roster) -> Vec<Pair> {
 fn link(snapshot: &Snapshot, pair: &Pair, configured: bool, count: u64) -> TopologyLink {
     let (sender, from, receiver, to) = pair;
     let root = cluster_root();
-    let ends = [
-        format!("{root}/node/{sender}/{}", from.name()),
-        format!("{root}/node/{receiver}/{}", to.name()),
-    ];
+    // Each end's stage beneath each kind on it (`Stage::begins`; ADR-0027,
+    // amendment 2026-12-09).
+    let ends: Vec<String> = [(sender, from), (receiver, to)]
+        .into_iter()
+        .flat_map(|(node, stage)| stage.begins(&format!("{root}/node/{node}")))
+        .collect();
     let worse = ends
         .iter()
         .filter_map(|scope| worst(snapshot, scope))
@@ -109,5 +111,6 @@ fn link(snapshot: &Snapshot, pair: &Pair, configured: bool, count: u64) -> Topol
         progress: 0.0,
         attempts: 0,
         evidence: format!("{said}; worst leaf at either end: {worst_said}"),
+        over: Vec::new(),
     }
 }

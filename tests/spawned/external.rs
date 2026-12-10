@@ -51,6 +51,7 @@ fn sales_orders(dropping: &Path, out: &Path) -> [Binding; 2] {
             application: "Order to cash".to_string(),
             name: name.to_string(),
             node: opened_at(direction, path),
+            port: None,
         },
         spot: Spot::Folder(folder.to_path_buf()),
     };
@@ -238,6 +239,7 @@ fn a_far_end_that_ends_unready_is_refused_naming_its_last_words() {
             application: "Order to cash".to_string(),
             name: "Sales orders to ERP".to_string(),
             node: opened_at(Direction::Outbound, "sales-orders-to-erp"),
+            port: None,
         },
         spot: Spot::Folder(blocker.join("out")),
     }];

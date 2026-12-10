@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
 use configure::placed::Placement;
+use node::artifact::{self, ArtifactKind};
 
 /// Each file arrived, by name: the Send Port whose spot it reached and when
 /// it was first seen whole there.
@@ -40,9 +41,23 @@ pub(super) fn placed_name(placement: &Placement) -> String {
     format!("{} [{}]", placement.name, placement.node)
 }
 
-/// The scope of a placed Receive Location on its node, beneath `root`.
+/// The scope of a placed Receive Location on its node, beneath `root`, as
+/// its node publishes it: by kind and name, beneath its Receive Port where
+/// its design names one (ADR-0027, amendment 2026-12-09).
 pub(super) fn located(root: &str, placement: &Placement) -> String {
-    format!("{root}/node/{}/receive/{}", placement.node, placement.name)
+    let node = format!("{root}/node/{}", placement.node);
+    let within = match &placement.port {
+        Some(port) => artifact::beneath(&node, ArtifactKind::ReceivePort, port),
+        None => node,
+    };
+    artifact::beneath(&within, ArtifactKind::ReceiveLocation, &placement.name)
+}
+
+/// The scope of a placed Send Port on its node, beneath `root`, by kind
+/// and name.
+pub(super) fn port_located(root: &str, placement: &Placement) -> String {
+    let node = format!("{root}/node/{}", placement.node);
+    artifact::beneath(&node, ArtifactKind::SendPort, &placement.name)
 }
 
 /// Where a Receive Location's verdict is published: beneath it, on the node

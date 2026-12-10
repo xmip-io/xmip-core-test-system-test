@@ -312,6 +312,7 @@ mod tests {
                     application: application.name.clone(),
                     name: location.name.clone(),
                     node: String::new(),
+                    port: None,
                 }
                 .folded();
                 let own = documents

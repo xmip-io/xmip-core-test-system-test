@@ -434,7 +434,7 @@ mod tests {
             .evidence();
         for (leaf, evidence) in [
             ("capability", declares.as_str()),
-            ("receive/tcp/json", "3/3 rounds passed"),
+            ("ReceiveLocation/tcp/json", "3/3 rounds passed"),
         ] {
             snapshot.record_health(observe::HealthRecord {
                 scope: format!("{at}/{leaf}"),
@@ -445,7 +445,7 @@ mod tests {
             });
         }
         snapshot.record_count(observe::Count {
-            scope: format!("{at}/receive/tcp"),
+            scope: format!("{at}/ReceiveLocation/tcp"),
             counted: observe::Counted::Streams,
             value: received,
             window_start_unix_nanos: 7,
@@ -514,6 +514,7 @@ mod tests {
                 progress: 0.0,
                 attempts: 0,
                 evidence: String::new(),
+                over: Vec::new(),
             }],
             ..observe::Topology::default()
         };

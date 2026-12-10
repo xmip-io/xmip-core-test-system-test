@@ -131,7 +131,7 @@ mod tests {
     fn a_written_snapshot_reads_back_whole() {
         let dir = crate::support::scratch("report-readback");
         let root = cluster_root();
-        let receive = format!("{root}/receive");
+        let receive = format!("{root}/ReceiveLocation");
         let mut schedule = Schedule::new(root.as_str(), &*dir).over(crate::support::three(&dir));
         let written = schedule.tick();
 
@@ -155,7 +155,7 @@ mod tests {
             written
                 .measure(&receive, Counted::Streams)
                 .map(|count| count.value),
-            "a count stays at the stage it was taken at, so a stage has figures"
+            "a count stays at the kind it was taken at, so a stage has figures"
         );
         assert!(read.measure(&receive, Counted::Streams).is_some());
         assert!(node_from_toml("not = [toml").is_err());
@@ -176,7 +176,7 @@ mod tests {
         };
         let mut snapshot = Snapshot::new();
         snapshot.record_health(observe::HealthRecord {
-            scope: format!("{node}/receive/tcp"),
+            scope: format!("{node}/ReceiveLocation/tcp"),
             health: observe::Health::Fine,
             severity: 0,
             evidence: "3/3".to_string(),

@@ -165,13 +165,17 @@ roles = "storage"
 # here: nothing in the System Tests' code names a Party. Each Party is
 # written with its id, a UUIDv7 minted once with it, and each identity
 # with the mechanism that verifies it and what it is for (the owner,
-# 2026-10-19).
+# 2026-10-19). Each Send Port delivering to a Party names it (`party`), and
+# the map and every from and to say that Party by its name (ADR-0052,
+# amendment 2026-12-09); its send identity is what a Send Location naming no
+# secret of its own presents to it (ADR-0019 clause 3).
 
 [[parties]]
 id = "01a1577b-4402-7ccf-8dbc-c2e0d7ec5189"
 name = "Party-A"
 identities = [
   { mechanism = "mutual-tls", purpose = "receive", value = "CN=party-a.example" },
+  { mechanism = "mutual-tls", purpose = "send", value = "CN=xmip.party-a.example", secret = "party-a.tls" },
 ]
 
 [[parties]]
@@ -179,6 +183,7 @@ id = "01a1577b-4418-7c64-8ea4-cd84a22a31f4"
 name = "Party-B"
 identities = [
   { mechanism = "mutual-tls", purpose = "receive", value = "CN=party-b.example" },
+  { mechanism = "mutual-tls", purpose = "send", value = "CN=xmip.party-b.example", secret = "party-b.tls" },
 ]
 
 [[parties]]
@@ -186,6 +191,7 @@ id = "01a1577b-441a-7aba-9cfa-9328e46f7004"
 name = "Party-C"
 identities = [
   { mechanism = "mutual-tls", purpose = "receive", value = "CN=party-c.example" },
+  { mechanism = "mutual-tls", purpose = "send", value = "CN=xmip.party-c.example", secret = "party-c.tls" },
 ]
 
 [[parties]]
@@ -193,6 +199,7 @@ id = "01a1577b-441b-7160-af1d-8d6bc087d827"
 name = "Party-D"
 identities = [
   { mechanism = "mutual-tls", purpose = "receive", value = "CN=party-d.example" },
+  { mechanism = "mutual-tls", purpose = "send", value = "CN=xmip.party-d.example", secret = "party-d.tls" },
 ]
 
 [[parties]]
@@ -200,6 +207,7 @@ id = "01a1577b-441c-7945-a51b-11efd67a0878"
 name = "Party-E"
 identities = [
   { mechanism = "mutual-tls", purpose = "receive", value = "CN=party-e.example" },
+  { mechanism = "mutual-tls", purpose = "send", value = "CN=xmip.party-e.example", secret = "party-e.tls" },
 ]
 
 # The Work Process unit "Order approval" is: `order-approval.bpmn` beside
@@ -323,11 +331,13 @@ requires = ["firewall-erp"]
 
 [[xmip_applications.send_ports]]
 name = "Order responses to Party-A"
+party = "Party-A"
 retry = { attempts = 8, backoff = "2s" }
 requires = ["firewall-party-a"]
 
 [[xmip_applications.send_ports]]
 name = "Dispatch advices to Party-A"
+party = "Party-A"
 retry = { attempts = 8, backoff = "2s" }
 requires = ["firewall-party-a"]
 
@@ -335,6 +345,7 @@ requires = ["firewall-party-a"]
 # failed its retries.
 [[xmip_applications.send_ports]]
 name = "Invoices to Party-A"
+party = "Party-A"
 retry = { attempts = 8, backoff = "2s" }
 requires = ["firewall-party-a"]
 send_locations = ["Invoices to Party-A", "Invoices to Party-A, failover"]
@@ -433,6 +444,7 @@ requires = ["firewall-erp"]
 
 [[xmip_applications.send_ports]]
 name = "Purchase orders to Party-B"
+party = "Party-B"
 retry = { attempts = 8, backoff = "2s" }
 requires = ["firewall-party-b"]
 
@@ -443,11 +455,13 @@ requires = ["erp-direct"]
 
 [[xmip_applications.send_ports]]
 name = "Item master to Party-D"
+party = "Party-D"
 retry = { attempts = 8, backoff = "2s" }
 requires = ["firewall-party-d"]
 
 [[xmip_applications.send_ports]]
 name = "Payments to Party-E"
+party = "Party-E"
 retry = { attempts = 8, backoff = "2s" }
 requires = ["firewall-party-e", "online"]
 

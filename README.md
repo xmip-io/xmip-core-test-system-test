@@ -108,7 +108,6 @@ the run. Rate- and latency-based scenarios ignore it; they answer in real time.
 
 ### The stress level
 
-
 Loopback never fails, one payload never surprises, one round at a time never
 contends. A **stress level** — `calm`, `realistic`, `harsh`, `brutal` — turns
 each of those up together, and every scenario takes the level rather than its
@@ -238,7 +237,8 @@ document says, whatever its file is called where it arrives — which the
 cluster's Subscriptions route by their
 message type and recipient, promoted from the document (`content:edi:UNH/2/1`,
 `content:edi:UNB/3/1`), to a Send Port another node sends. Beneath each
-Receive Location on its node, `…/receive/<Location>/delivery` says how many
+Receive Location on its node, by kind and name as its node publishes it,
+`…/ReceivePort/<Port>/ReceiveLocation/<Location>/delivery` says how many
 arrived whole where their route sends them, how long each took, and Done
 for one lost, at another Send Port or with other bytes. At Realistic stress
 every fifty seconds one Receive Location's Party also sends a document no
@@ -690,15 +690,19 @@ each share rotates through the rounds so a round still lands in seconds. Per
 pair:
 
 - the receiving node lets the Stream arrive through the transport and
-  publishes `xmip:///<cluster>/node/<name>/receive/<transport>/<contract>`,
+  publishes `xmip:///<cluster>/node/<name>/ReceiveLocation/<transport>/<contract>`,
   the identity steps beneath it, then hands what arrived to a node that
   declared `process`;
 - that node holds the content contract over it, publishes
-  `.../node/<name>/process/<transport>/<contract>`, and hands it to a node
+  `.../node/<name>/Subscription/<transport>/<contract>`, and hands it to a node
   that declared `send`;
 - that node sends it out through the same transport, publishes
-  `.../node/<name>/send/<transport>/<contract>` with the identity presentation
+  `.../node/<name>/SendPort/<transport>/<contract>` with the identity presentation
   beneath it, and closes the verdict: bytes are counted here.
+
+Each verdict stands at the kind its stage configures (`Stage::configured`;
+ADR-0027, amendment 2026-12-09): a Receive Location, a Subscription, a Send
+Port.
 
 The node a pair goes to next is a stable hash of the stage and the pair over
 the nodes that declared it, so every sender agrees without asking. A node that
@@ -708,7 +712,8 @@ the table's decided by the round the receiving node took the pair in and the
 rotation's by the second the stage judges it; a stage that fails
 hands nothing on. The tally, the standing between a pair's turns and the counts
 are the schedule's own (`schedule/ledger.rs`), not a copy; each count sits at
-the stage and transport that took it, `<node>/<stage>/<transport>` — Streams at receive, Journeys at
+the stage and transport that took it, at the kind its stage configures,
+`<node>/ReceiveLocation/<transport>` — Streams at receive, Journeys at
 process, Messages and Bytes at send, Failed at each — and the roll publishes
 every count where it was recorded, so a surface sums a node, a stage or the
 cluster from one file. When any node
@@ -753,7 +758,8 @@ ADR-0028, amendment 2026-10-13): every Party of the configuration's
 sends into and once as a receiver linked from every send stage that
 delivers to it — never a box per transport far end. Each link's volume is
 what its stage counted over the Party's own transports (Streams at receive,
-Messages at send; the ledger counts per transport, `<node>/<stage>/<transport>`,
+Messages at send; the ledger counts per transport, `<node>/ReceiveLocation/<transport>`
+and `<node>/SendPort/<transport>`,
 and a stage's figure is their sum), its mood the worst leaf beneath the
 Party's endpoints, and its evidence names that leaf's transport.
 
@@ -827,7 +833,6 @@ with how late, and one not taken yet *waits*, both Stressed; and one taken
 twice, or not taken a minute after its drop, is named, with who took it,
 and Done.
 
-
 **The run says what it was started with** (`run.rs` fills `observe::Run`): the snapshot carries a
 `[run]` table — `cluster`, `tests`, `nodes`, `roles`, `capabilities`, `stress` —
 that a reader which does not know it skips, and the web operations tool shows as one line
@@ -835,8 +840,6 @@ on every view. `roles` is what each node was started with, `RX1=receiving` or
 `WP1=work-processing+sending`, a node that declared nothing listed by name alone;
 `capabilities` is each node's Node capabilities, `RX1=online+erp-direct`, a
 node declaring none left out (ADR-0056, amendment 2026-11-24).
-
-
 
 ## Running it
 

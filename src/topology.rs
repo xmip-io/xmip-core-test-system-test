@@ -41,9 +41,10 @@ use crate::support::cluster_root;
 /// delivered — every node related by its roles and the order of `[storage]
 /// nodes` (`observe::topology::relate`), the Parties outside them, each over
 /// its own transports as `spread` says for a simulated node, and for each
-/// node the run reads, `read`, whose endpoints are its Locations, the
-/// TX-Party and RX-Party facing it, as a running node draws itself
-/// (`party::facing`), numbered in the order the nodes stand on the map; and
+/// node the run reads, `read`, whose endpoints are its Locations, each Party
+/// a Send Port names it delivers to, and the TX-Party and RX-Party facing it
+/// over the rest, as a running node draws itself (`party::facing`),
+/// numbered in the order the nodes stand on the map; and
 /// the shared store with its links when a node ran a test over it.
 #[must_use]
 pub fn cluster_topology(
@@ -97,15 +98,18 @@ pub fn cluster_topology(
     let reads = |name: &&str| read.iter().any(|one| one == *name);
     let simulated: Vec<&str> = names.iter().copied().filter(|name| !reads(name)).collect();
     party::draw(snapshot, &root, &simulated, &parties, &mut topology);
-    // A node the run reads cannot say which Parties its Locations take: one
-    // TX-Party and one RX-Party facing it, numbered across the cluster in
-    // the order its nodes stand on the map, never by a name.
+    // A node the run reads cannot say which Parties its Receive Locations
+    // take: one TX-Party facing it, numbered across the cluster in the order
+    // its nodes stand on the map, never by a name. Each Party a Send Port
+    // names it delivers to by that name, and one RX-Party over the rest, as
+    // the node draws itself (ADR-0052, amendment 2026-12-09).
     let served: Vec<&str> = layout::place_order(&members)
         .into_iter()
         .map(|member| member.node.as_str())
         .filter(reads)
         .collect();
-    party::facing(snapshot, &root, &served, &[], &mut topology);
+    let delivered = spread.parties().delivered();
+    party::facing(snapshot, &root, &served, (&[], delivered), &mut topology);
     shared::draw(snapshot, &names, &mut topology);
     topology
 }
@@ -202,14 +206,30 @@ mod tests {
         }
         for (leaf, health, evidence) in [
             ("<r>/system-process", Health::Fine, "alive"),
-            ("<r>/receive/tcp/json", Health::Fine, "3/3 rounds passed"),
-            ("<r>/receive/tcp/json/identification", Health::Fine, "held"),
-            ("<r>/receive/file/text", Health::Fine, "3/3 rounds passed"),
+            (
+                "<r>/ReceiveLocation/tcp/json",
+                Health::Fine,
+                "3/3 rounds passed",
+            ),
+            (
+                "<r>/ReceiveLocation/tcp/json/identification",
+                Health::Fine,
+                "held",
+            ),
+            (
+                "<r>/ReceiveLocation/file/text",
+                Health::Fine,
+                "3/3 rounds passed",
+            ),
             ("<p>/system-process", Health::Fine, "alive"),
-            ("<p>/process/tcp/json", Health::Fine, "3/3 rounds passed"),
+            (
+                "<p>/Subscription/tcp/json",
+                Health::Fine,
+                "3/3 rounds passed",
+            ),
             ("<s>/system-process", Health::Fine, "alive"),
             (
-                "<s>/send/tcp/json",
+                "<s>/SendPort/tcp/json",
                 Health::Stressed,
                 "2/3 rounds passed, 1 failed",
             ),
@@ -323,7 +343,11 @@ mod tests {
                 endpoint.scope.as_str(),
                 endpoint.state.word()
             ),
-            ("tcp", named("<root>/node/<s>/send/tcp").as_str(), "holding")
+            (
+                "tcp",
+                named("<root>/node/<s>/SendPort/tcp").as_str(),
+                "holding"
+            )
         );
         let idle = find(&topology, &named("node/<z>/send"));
         assert_eq!(
@@ -484,15 +508,15 @@ mod tests {
     fn faced() -> Topology {
         let mut snapshot = published();
         snapshot.record_health(record(
-            &named("<root>/node/<r>/receive/file/text/authorization"),
+            &named("<root>/node/<r>/ReceiveLocation/file/text/authorization"),
             Health::Stressed,
             "the party is not permitted on this Receive Location",
         ));
         for (endpoint, counted, value) in [
-            ("<r>/receive/file", Counted::Streams, 40),
-            ("<r>/receive/tcp", Counted::Streams, 2),
-            ("<s>/send/tcp", Counted::Messages, 31),
-            ("<s>/send/tcp", Counted::Bytes, 9000),
+            ("<r>/ReceiveLocation/file", Counted::Streams, 40),
+            ("<r>/ReceiveLocation/tcp", Counted::Streams, 2),
+            ("<s>/SendPort/tcp", Counted::Messages, 31),
+            ("<s>/SendPort/tcp", Counted::Bytes, 9000),
         ] {
             snapshot.record_count(Count {
                 scope: named(&format!("<root>/node/{endpoint}")),
