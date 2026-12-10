@@ -3,12 +3,12 @@
 //! proxy as it runs as a far end of its own (`proxying.rs`; ADR-0079: the
 //! System Tests exercise every proxy the settings name): one judged
 //! *reached through* opens its tunnel, one judged *blocked* is refused. The
-//! crossings and their verdicts are `xmip-core-proxy`'s, the ones the Proxy
-//! Report presents; as local processes the far ends listen on no network
+//! crossings and their verdicts are `xmip-core-proxy`'s, the ones the
+//! Firewall & Proxy Report presents; as local processes the far ends listen on no network
 //! address of their own, so each proxy reaches every far end at the
 //! [`Door`] the roll holds open, which the roll opens as it starts them
 //! (`Externals::proxying`). On machines the proxies are machines of the
-//! environment, and the Proxy Report probes them.
+//! environment, and the Firewall & Proxy Report probes them.
 
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::Path;

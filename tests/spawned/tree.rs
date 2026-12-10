@@ -34,7 +34,7 @@ fn a_spawned_cluster_publishes_its_nodes_and_stops_them_with_itself() {
     let mut sent = false;
     for _ in 0..40 {
         let snapshot = cluster.tick();
-        sent = published(&snapshot, &format!("{root}/node/{sending}"), Stage::Send);
+        sent = published(snapshot, &format!("{root}/node/{sending}"), Stage::Send);
         if sent {
             break;
         }

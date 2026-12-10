@@ -32,7 +32,7 @@
 # opening lets it reach is refused and audited, as a firewall would drop it,
 # and the System Tests try every pair it refuses. Run on machines,
 # Deploy-XmipEnvironment writes the same openings as the machines' firewall
-# rules. The Firewall Report tries every crossing against it ("And now you
+# rules. The Firewall & Proxy Report tries every crossing against it ("And now you
 # have an illusory firewall, for the firewall report", the owner,
 # 2026-12-08).
 

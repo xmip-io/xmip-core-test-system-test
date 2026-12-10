@@ -514,12 +514,12 @@ filter = "\"content:edi:UNH/2/1\" = 'PAYMUL' and \"content:edi:UNB/3/1\" = 'PART
 # beside this one: it stands in for the network's own, so it is no Xmip
 # configuration (the owner, 2026-12-08: "Keep it in a TOML file"; ADR-0028,
 # amendment 2026-12-08). The far ends enforce it as local processes, the
-# machines' own firewall rules on virtual machines, and the Firewall Report
-# tries every crossing against it. The proxy settings the infrastructure
+# machines' own firewall rules on virtual machines, and the Firewall & Proxy
+# Report tries every crossing against it. The proxy settings the infrastructure
 # sets, a file of its own beside this one the same way (the owner,
 # 2026-12-09: "Xmip may reach, but firewall and proxy settings make the
 # rules for reach of Xmip"; ADR-0079): Deploy-XmipEnvironment sets them on
-# each machine, and the Proxy Report judges every crossing within them.
+# each machine, and the same Report judges every crossing within them.
 [environment]
 firewall = "reference-environment-firewall.toml"
 proxy = "reference-environment-proxy.toml"

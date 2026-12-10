@@ -2,7 +2,7 @@
 //! stands between it and a node (ADR-0028, amendment 2026-12-08: *And now
 //! you have an illusory firewall*). A far end started with `--firewall`
 //! asks the Reference Environment's firewall (`xmip-core-firewall`, the one
-//! check the Firewall Report tries too) before it drops into a Receive
+//! check the Firewall & Proxy Report tries too) before it drops into a Receive
 //! Location or takes from a Send Port, and one no opening lets through is
 //! refused and audited, as a firewall would drop it. On machines the
 //! machines' own firewall does it, and no far end is started so.

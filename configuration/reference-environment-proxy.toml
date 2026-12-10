@@ -11,8 +11,8 @@
 # service on Linux and WinHTTP's setting on Windows, and the node reads them
 # as it starts; the forward proxies below are machines of the environment,
 # and so is the reverse proxy in front of RX1. Run as local processes, the
-# System Tests run the same proxies as processes, and the Proxy Report sets
-# every crossing beside these settings, reach or accept:
+# System Tests run the same proxies as processes, and the Firewall & Proxy
+# Report sets every crossing beside these settings, reach or accept:
 #
 #   TX3 -> EXTRX2, EXTRX3        through PRX1, an HTTP CONNECT proxy
 #   WP2 -> EXTRX3                past PRX1, the ERP reached directly
