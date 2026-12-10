@@ -65,9 +65,10 @@ pub fn bursts_every(protocol: &str) -> u64 {
     if remote(protocol) { 5 } else { 1 }
 }
 
-/// The far ends the roll stands up; dropped, they stop accepting.
+/// The far ends the roll stands up; [`FarEnds::stop`] ends them, and
+/// dropped they are told to stop and not waited on.
 pub struct FarEnds {
-    _serving: Vec<Concurrent>,
+    serving: Vec<Concurrent>,
 }
 
 impl FarEnds {
@@ -116,7 +117,20 @@ impl FarEnds {
                 serving.push(far);
             }
         }
-        Ok(Self { _serving: serving })
+        Ok(Self { serving })
+    }
+
+    /// Stop every far end and wait for each to stop accepting, so their
+    /// ports are free when this returns. Every one is stopped, whichever
+    /// failed.
+    ///
+    /// # Errors
+    /// The first far end whose accepting thread panicked, in words.
+    pub fn stop(&mut self) -> Result<(), String> {
+        self.serving
+            .drain(..)
+            .map(|far| far.stop().map_err(|error| error.to_string()))
+            .fold(Ok(()), Result::and)
     }
 }
 
@@ -152,7 +166,7 @@ pub fn transport(
     Some(match protocol {
         "sftp" => on(
             SftpTransport::new(address)
-                .as_user(party)
+                .logging_in_as(party)
                 .with_password(secret.as_str())
                 .timing_out_after(PATIENCE),
             node,

@@ -239,18 +239,18 @@ fn probe_account<W: transport::sql::Wire>() -> std::sync::Arc<dyn transport::adm
 
 /// The database wires, each against an in-process listener.
 fn databases() -> Vec<Box<dyn RoundTrip>> {
+    use transport::sql::family::Plugged;
     use transport_mariadb::{MariaDb, MariaDbTransport};
     use transport_mysql::{MySql, MySqlTransport};
     vec![
         Box::new(Looped(transport_postgresql::PostgresTransport::loopback())),
         Box::new(Looped(transport_mssql::MssqlTransport::loopback())),
         Box::new(Looped(MariaDbTransport::loopback().with_wire(
-            MariaDb::default().admitting(probe_account::<MariaDb>()),
+            Plugged::default().admitting(probe_account::<Plugged<MariaDb>>()),
         ))),
-        Box::new(Looped(
-            MySqlTransport::loopback()
-                .with_wire(MySql::default().admitting(probe_account::<MySql>())),
-        )),
+        Box::new(Looped(MySqlTransport::loopback().with_wire(
+            Plugged::default().admitting(probe_account::<Plugged<MySql>>()),
+        ))),
         Box::new(Looped(transport_oracle::OracleTransport::loopback())),
         Box::new(Looped(transport_db2::Db2Transport::loopback())),
     ]

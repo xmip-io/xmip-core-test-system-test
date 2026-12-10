@@ -30,7 +30,8 @@ const PATIENCE: Duration = Duration::from_secs(10);
 /// SFTP served at `address` with Xmip's own server, each user of
 /// `enrolled` logging in by its password to its directory of
 /// `directories`. It enrolls no key, so a key is refused whatever it
-/// signed, and it keeps the passwords' verifiers alone.
+/// signed, and it keeps the passwords' verifiers alone. Its owner ends it
+/// with [`Concurrent::stop`], which waits until the port is free.
 ///
 /// # Errors
 ///

@@ -58,6 +58,10 @@ pub fn leave(
     if let Some(far) = ran.carried.as_mut() {
         far.end();
     }
+    let mut taken = ran.dropping.as_ref().map_or_default(Dropping::words);
+    if let Some(Err(why)) = ran.dropping.as_mut().map(Dropping::end) {
+        taken = format!("{taken}; its far ends did not all stop: {why}");
+    }
     if let Some(served) = served {
         served.stop();
     }
@@ -67,7 +71,6 @@ pub fn leave(
     // rest, and the next roll on this cluster clears the directory first.
     image::clear();
     let rounds = ran.round.to_string();
-    let taken = ran.dropping.as_ref().map_or_default(Dropping::words);
     process_audit::stop(
         audit,
         &[

@@ -199,6 +199,15 @@ impl Dropping {
             .collect::<Vec<_>>()
             .join("; ")
     }
+
+    /// The far ends ended and waited for, as the run ends: nothing is
+    /// dropped after.
+    ///
+    /// # Errors
+    /// A far end whose accepting thread panicked, in words.
+    pub fn end(&mut self) -> Result<(), String> {
+        self.far_ends.as_mut().map_or(Ok(()), FarEnds::stop)
+    }
 }
 
 #[cfg(test)]
