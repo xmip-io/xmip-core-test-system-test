@@ -123,7 +123,7 @@ fn main() -> ExitCode {
 
     let guard = match started.firewall.then(|| Guard::new(&started.name, &audit)) {
         Some(Err(problem)) => {
-            process_audit::fail(&audit, "firewall", &format!("external: {problem}"));
+            process_audit::fail(&audit, "firewall", format!("external: {problem}"));
             return ExitCode::FAILURE;
         }
         Some(Ok(guard)) => Some(guard),

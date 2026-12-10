@@ -28,6 +28,12 @@ fn external_binary() -> &'static Path {
 
 /// The node the Reference Environment's firewall opens at `path`,
 /// `direction` as the node meets it: where a Location there is placed.
+#[expect(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a firewall that does not read, or opens nothing where the test places a \
+              Location, fails the test"
+)]
 fn opened_at(direction: Direction, path: &str) -> String {
     let firewall = reference_environment::firewall().expect("the firewall should read");
     let place = Place::Path(path.to_string());

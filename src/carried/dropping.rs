@@ -133,7 +133,7 @@ impl Carried {
     /// `<root>/proxy/<node>/<far end>`: Fine where the probe met what the
     /// settings say, a tunnel opened or a blocked one refused, and Done
     /// where it did not; one Done record where the crossings did not read.
-    pub(super) fn proxied(&mut self, root: &str, snapshot: &mut Snapshot, now: i64) {
+    pub(super) fn proxied(&self, root: &str, snapshot: &mut Snapshot, now: i64) {
         let Some(far) = self.far.as_ref() else {
             return;
         };
