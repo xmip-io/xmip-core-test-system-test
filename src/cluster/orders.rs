@@ -173,7 +173,8 @@ mod tests {
         let absent = cluster.absent();
         let stranger = roster(&path_roster(&cluster))
             .declaring(&format!("{absent}=online"))
-            .expect_err("the absent name is no node");
+            .expect_err("the absent name is no node")
+            .to_string();
         let nodes = format!("{receiving}, {processing}, {sending}");
         assert!(
             stranger.contains(&absent) && stranger.contains(&nodes),

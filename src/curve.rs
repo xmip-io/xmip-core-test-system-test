@@ -69,7 +69,8 @@ mod tests {
             record_round(&mut history, node, &snapshot);
         }
 
-        let parsed: toml::Table = history_toml(node, &history).parse().expect("valid TOML");
+        let text = history_toml(node, &history).expect("the history should be written");
+        let parsed: toml::Table = text.parse().expect("valid TOML");
         let points = parsed["points"].as_array().expect("points");
 
         assert!(!points.is_empty(), "a roll's history file holds points");
@@ -93,7 +94,8 @@ mod tests {
 
         history.record(&schedule.tick());
 
-        let parsed: toml::Table = history_toml(node, &history).parse().expect("valid TOML");
+        let text = history_toml(node, &history).expect("the history should be written");
+        let parsed: toml::Table = text.parse().expect("valid TOML");
         assert_eq!(
             parsed["points"].as_array().expect("points").as_slice(),
             [] as [toml::Value; 0]
@@ -111,10 +113,10 @@ mod tests {
         record_round(&mut history, node, &snapshot);
 
         let measured = snapshot
-            .measure(node, observe::Counted::Bytes)
+            .measure(node, Counted::Bytes)
             .map(|count| count.value);
         let recorded = history
-            .count_series(node, observe::Counted::Bytes)
+            .count_series(node, Counted::Bytes)
             .last()
             .map(|count| count.value);
 

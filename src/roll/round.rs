@@ -11,6 +11,7 @@
 //! Until 2026-11-11 the drawing came first, and the struck Location stayed
 //! Fine on the Topology.
 
+use std::fmt;
 use std::time::Duration;
 
 use observe::topology::window::Window;
@@ -25,6 +26,7 @@ use crate::{Roster, Spread};
 /// What a round is drawn by: the roster, whether `RoundTrip` is relayed
 /// over its stages, the Parties' spread over the simulated nodes'
 /// transports, and the nodes the run reads.
+#[derive(Debug)]
 pub struct Drawing<'a> {
     pub roster: &'a Roster,
     pub relayed: bool,
@@ -66,6 +68,18 @@ pub struct Rolling<'a> {
     pub reading: &'a mut Reading<'a>,
     /// The configured flows the run drives, where it drives them.
     pub carried: Option<&'a mut Carried>,
+}
+
+impl fmt::Debug for Rolling<'_> {
+    /// What it holds: the reading is a closure and says nothing of itself.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Rolling")
+            .field("in_process", &self.in_process)
+            .field("spawned", &self.spawned.is_some())
+            .field("carried", &self.carried)
+            .finish_non_exhaustive()
+    }
 }
 
 /// The scenarios a roll runs in its own process: none where it reads every

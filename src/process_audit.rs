@@ -13,6 +13,7 @@
 //! the three processes say the same things the same way.
 
 use std::collections::BTreeMap;
+use std::fmt;
 
 use audit_file::FileSink;
 use node::Declaration;
@@ -41,8 +42,31 @@ pub fn program(called: &str) -> ProgramAudit {
 /// # Errors
 ///
 /// When its file could not be written.
-pub fn declared(declaration: &Declaration) -> Result<Declared, String> {
-    declare(declaration).map_err(|error| error.to_string())
+pub fn declared(declaration: &Declaration) -> Result<Declared, crate::Error> {
+    declare(declaration).map_err(crate::Error::of)
+}
+
+/// The process declared as [`declared`] does, or, where its `declaration`
+/// could not be made or written, that said and audited as the failure to
+/// `declare`, in the words "{who}: could not declare itself: {error}". The
+/// roll, the cluster, every node and every far end declare themselves
+/// through this.
+pub fn declared_or_failed(
+    audit: &ProgramAudit,
+    who: impl fmt::Display,
+    declaration: Result<Declaration, crate::Error>,
+) -> Option<Declared> {
+    match declaration.and_then(|declaration| declared(&declaration)) {
+        Ok(declared) => Some(declared),
+        Err(error) => {
+            fail(
+                audit,
+                "declare",
+                format_args!("{who}: could not declare itself: {error}"),
+            );
+            None
+        }
+    }
 }
 
 /// Record that the process started, with what it was started as.
@@ -69,10 +93,11 @@ pub fn stop(audit: &ProgramAudit, properties: &[(&str, &str)]) {
 
 /// Say `problem` on stderr, as the process always has, and record it as the
 /// failure of `action`: a failure is never only on a screen (ADR-0062
-/// clause 4).
-pub fn fail(audit: &ProgramAudit, action: &str, problem: &str) {
+/// clause 4). Text, an [`Error`](crate::Error) or `format_args!` alike.
+pub fn fail(audit: &ProgramAudit, action: &str, problem: impl fmt::Display) {
+    let problem = problem.to_string();
     eprintln!("{problem}");
-    kept(audit.failed(action, problem));
+    kept(audit.failed(action, &problem));
 }
 
 /// Record that `action` was refused, as `said` says, with what was refused
@@ -110,7 +135,7 @@ mod tests {
 
     /// The test cluster's name, and its roll's program name.
     fn named() -> (String, String) {
-        let cluster = cluster_name().expect("the test cluster is named");
+        let cluster = cluster_name().expect("the test cluster should be named");
         let roll = crate::image::named(&cluster, "roll");
         (cluster, roll)
     }
@@ -125,7 +150,8 @@ mod tests {
         fail(&audit, "publish", "could not write the snapshot");
         stop(&audit, &[("rounds", "3")]);
 
-        let text = std::fs::read_to_string(FileSink::new(&*directory).path()).expect("read");
+        let text = std::fs::read_to_string(FileSink::new(&*directory).path())
+            .expect("the audit file should be read");
         let program = format!("program = \"{roll}\"");
         let property = format!("\"cluster\" = \"{cluster}\"");
         for said in [

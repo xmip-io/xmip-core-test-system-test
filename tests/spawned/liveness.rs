@@ -13,6 +13,10 @@ use crate::{alone, node_binary, scratch, snapshot_record};
 
 /// One node of the test cluster, judged quickly, `starting` to show it is
 /// alive.
+#[expect(
+    clippy::expect_used,
+    reason = "a cluster the test could not spawn fails the test"
+)]
 fn quick(starting: Duration) -> (Folder, Cluster) {
     let dir = scratch("cluster");
     let cluster = Cluster::quick(
@@ -22,7 +26,7 @@ fn quick(starting: Duration) -> (Folder, Cluster) {
         &dir.join("snapshots"),
         starting,
     )
-    .expect("the cluster spawns");
+    .expect("the cluster should spawn");
     (dir, cluster)
 }
 
@@ -44,7 +48,7 @@ fn a_node_that_stops_beating_is_restarted_and_the_restart_is_a_yellow() {
         cluster.tick();
     }
     let frozen = dir.join("frozen.xmip");
-    std::fs::copy(cluster.publication(0), &frozen).expect("a frozen copy");
+    std::fs::copy(cluster.publication(0), &frozen).expect("a frozen copy should be made");
     cluster.read_from(0, frozen);
     let started = Instant::now();
     let mut last = cluster.tick().clone();
@@ -76,7 +80,7 @@ fn a_node_that_beats_but_has_not_finished_a_round_is_never_restarted() {
     // and never a finished round.
     let beating = dir.join("beating.xmip");
     cluster.read_from(0, beating.clone());
-    std::fs::create_dir_all(&dir).expect("the scratch directory");
+    std::fs::create_dir_all(&dir).expect("the scratch directory should be made");
     let scope = first(&cluster);
     let beater = std::thread::spawn(move || {
         let started = Instant::now();
@@ -85,8 +89,8 @@ fn a_node_that_beats_but_has_not_finished_a_round_is_never_restarted() {
                 unix_nanos: now_unix_nanos(),
                 rounds: 0,
             };
-            let text = toml::to_string(&beat).expect("a beat serializes");
-            std::fs::write(heartbeat::beside(&beating), text).ok();
+            let text = toml::to_string(&beat).expect("a beat should serialize");
+            std::fs::write(heartbeat::beside(&beating), text).expect("a beat should be written");
             std::thread::sleep(Duration::from_millis(50));
         }
     });
@@ -95,7 +99,9 @@ fn a_node_that_beats_but_has_not_finished_a_round_is_never_restarted() {
     while started.elapsed() < Duration::from_secs(3) {
         last = cluster.tick().clone();
     }
-    beater.join().expect("the beats were written");
+    beater
+        .join()
+        .unwrap_or_else(|payload| std::panic::resume_unwind(payload));
     assert_eq!(cluster.restarts(), 0, "a beating node is not hung");
     assert_eq!(cluster.alive(), 1);
     let process = snapshot_record(&last, &format!("{scope}/system-process"));

@@ -11,8 +11,10 @@ use std::time::Duration;
 
 use observe::topology::window::Window;
 use observe::{Activity, Run, Snapshot, now_unix_nanos};
+use runtime::declared::Declared;
 use xaudit::program_audit::ProgramAudit;
 
+use crate::Error;
 use crate::carried::Carried;
 use crate::cluster::{Orders, Spawned, cluster_binary};
 use crate::drop_box::Dropping;
@@ -34,13 +36,27 @@ pub struct Ran {
     pub carried: Option<Carried>,
 }
 
+impl std::fmt::Debug for Ran {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Ran")
+            .field("round", &self.round)
+            .finish_non_exhaustive()
+    }
+}
+
 /// The roll of `cluster` leaving, having `ran`: the cluster process asked
 /// to leave first, so it stops its own nodes on the way out and nothing is
 /// orphaned; every file dropped into the nodes the run started given its
 /// time to arrive, what was carried said and the far ends outside the
 /// cluster ended, then those nodes drained before what they keep goes
 /// with the run's `base`, and the cluster's file at `path`; the images go
-/// with them, and the stop is audited.
+/// with them, and the stop is audited. What of `base` and `path` cannot be
+/// removed is left for `Stop-XmipTest`, which removes what a run left.
+#[expect(
+    clippy::let_underscore_must_use,
+    reason = "a run's leftovers are removed at best; Stop-XmipTest removes what is left"
+)]
 pub fn leave(
     audit: &ProgramAudit,
     cluster: &str,
@@ -55,8 +71,8 @@ pub fn leave(
         carried.settle();
     }
     let carried = ran.carried.as_ref().map_or_default(Carried::words);
-    if let Some(far) = ran.carried.as_mut() {
-        far.end();
+    if let Some(Err(problem)) = ran.carried.as_mut().map(Carried::end) {
+        process_audit::fail(audit, "far-ends", problem);
     }
     let mut taken = ran.dropping.as_ref().map_or_default(Dropping::words);
     if let Some(Err(why)) = ran.dropping.as_mut().map(Dropping::end) {
@@ -65,8 +81,8 @@ pub fn leave(
     if let Some(served) = served {
         served.stop();
     }
-    std::fs::remove_dir_all(base).ok();
-    std::fs::remove_file(path).ok();
+    let _ = std::fs::remove_dir_all(base);
+    let _ = std::fs::remove_file(path);
     // This process still holds its own image, so Stop-XmipTest takes the
     // rest, and the next roll on this cluster clears the directory first.
     image::clear();
@@ -99,7 +115,7 @@ pub fn leave(
 /// (`observe::topology::window`; ADR-0052, amendment 2026-11-10).
 #[must_use]
 pub fn drawn(
-    snapshot: &observe::Snapshot,
+    snapshot: &Snapshot,
     (spawned, real, drawings): (Option<&Spawned>, &[String], &[(String, observe::Topology)]),
     (roster, relayed, spread): (&Roster, bool, &Spread),
     window: &mut Window,
@@ -123,19 +139,21 @@ pub fn drawn(
 /// is test. Every record from here carries the same location, so a reader
 /// knows whose it is (ADR-0062, amendment 2026-09-29). It says in words
 /// that it is the roll of `cluster` (amendment 2026-12-06). The
-/// declaration stays while what this answers is held.
+/// declaration stays while what this answers is held; none where it could
+/// not be made, which is said and audited as the failure to `declare`.
 #[must_use]
-pub fn declared(audit: &ProgramAudit, called: String, (cluster, root): (&str, &str)) -> impl Sized {
+pub fn declared(
+    audit: &ProgramAudit,
+    called: String,
+    (cluster, root): (&str, &str),
+) -> Option<Declared> {
     audit.locate(root);
     let said =
         ::node::executable::in_cluster(::node::executable::SYSTEM_TEST_ROLL.description, cluster);
-    ::node::Declaration::new(called, root, ::node::Purpose::Test)
-        .map(|declaration| declaration.described(said))
-        .and_then(|declaration| process_audit::declared(&declaration))
-        .map_err(|error| {
-            let problem = format!("roll: could not declare itself: {error}");
-            process_audit::fail(audit, "declare", &problem);
-        })
+    let declaration = ::node::Declaration::new(called, root, ::node::Purpose::Test)
+        .map_err(Error::told)
+        .map(|declaration| declaration.described(said));
+    process_audit::declared_or_failed(audit, "roll", declaration)
 }
 
 /// The roll's `start` record: what the run was started with, as its `[run]`
@@ -172,9 +190,11 @@ pub fn say_started(
 /// # Errors
 ///
 /// REFUSED where it was not told exactly a cluster and an area.
-pub fn the_publication(told: &[String]) -> Result<String, String> {
+pub fn the_publication(told: &[String]) -> Result<String, Error> {
     let [cluster, area] = told else {
-        return Err("REFUSED: --publication takes a cluster and an area.".to_string());
+        return Err(Error::refused(
+            "REFUSED: --publication takes a cluster and an area.",
+        ));
     };
     let (snapshot, history, activity) = environment::publish_paths(cluster, Path::new(area));
     Ok(format!(
@@ -189,6 +209,11 @@ pub fn the_publication(told: &[String]) -> Result<String, String> {
 /// starts, so a second cluster beside it neither wipes nor shares this
 /// one's, and taken away as it ends.
 #[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "rust-style.md 5f: the roll's own working folder, named for its cluster, in a \
+              program built without test-support"
+)]
 pub fn base(cluster: &str) -> PathBuf {
     std::env::temp_dir().join("system-test").join(cluster)
 }
@@ -202,13 +227,13 @@ pub fn base(cluster: &str) -> PathBuf {
 ///
 /// REFUSED where it was not told exactly a cluster, or the folder cannot be
 /// given back.
-pub fn the_writable(told: &[String]) -> Result<String, String> {
+pub fn the_writable(told: &[String]) -> Result<String, Error> {
     let [cluster] = told else {
-        return Err("REFUSED: --writable takes a cluster.".to_string());
+        return Err(Error::refused("REFUSED: --writable takes a cluster."));
     };
     let record = base(cluster).join(crate::unwritable::RECORD);
     Ok(crate::unwritable::lifted(&record)?.map_or_else(
-        || "nothing left unwritable".to_string(),
+        || "nothing left unwritable".to_owned(),
         |folder| format!("{} writable again", folder.display()),
     ))
 }
@@ -222,11 +247,13 @@ pub fn the_writable(told: &[String]) -> Result<String, String> {
 ///
 /// REFUSED, as [`Roster::refusal`] says, where `RoundTrip` was chosen and a
 /// stage of the path is served by no node.
-pub fn relayed(chosen: &[String], roster: &Roster) -> Result<bool, String> {
+pub fn relayed(chosen: &[String], roster: &Roster) -> Result<bool, Error> {
     if !drives(chosen, ROUND_TRIP) || !roster.serves_any_stage() {
         return Ok(false);
     }
-    roster.refusal().map_or(Ok(true), Err)
+    roster
+        .refusal()
+        .map_or(Ok(true), |refused| Err(Error::refused(refused)))
 }
 
 /// Whether the run reads every node and simulates none — every node started
@@ -257,17 +284,17 @@ pub fn reading(
     (simulated, read): (&Roster, &[String]),
     carried: Option<&mut Carried>,
     stress: Stress,
-) -> Result<bool, String> {
+) -> Result<bool, Error> {
     let served = served_only(simulated, read);
     in_process_refused(chosen, served)?;
     let Some(carried) = carried else {
         return if served {
-            Err(format!(
+            Err(Error::refused(format!(
                 "REFUSED: every node of this run is read ({}) and no Receive Location of the \
                  cluster's flows is placed on them, so there is nothing to carry; place the \
                  Applications on the nodes the environment made, or run with simulated nodes",
                 read.join(", ")
-            ))
+            )))
         } else {
             Ok(false)
         };
@@ -312,16 +339,16 @@ pub fn activity<'a>(
 /// # Errors
 ///
 /// REFUSED, naming the scenarios, where every node is read.
-pub fn in_process_refused(chosen: &[String], served_only: bool) -> Result<(), String> {
+pub fn in_process_refused(chosen: &[String], served_only: bool) -> Result<(), Error> {
     if !served_only || chosen.is_empty() {
         return Ok(());
     }
-    Err(format!(
+    Err(Error::refused(format!(
         "REFUSED: {} cannot run where every node is read: such a run carries the cluster's \
          configured flows with real documents and nothing else; name no test, or run the \
          scenarios with simulated nodes",
         chosen.join(", ")
-    ))
+    )))
 }
 
 /// One cluster process, told the nodes to spawn and the scenarios chosen,
@@ -346,7 +373,7 @@ pub fn spawn_cluster(
     match started {
         Ok(spawned) => Some(spawned),
         Err(error) => {
-            process_audit::fail(audit, "spawn-cluster", &format!("no cluster: {error}"));
+            process_audit::fail(audit, "spawn-cluster", format_args!("no cluster: {error}"));
             None
         }
     }
@@ -362,13 +389,14 @@ pub fn shared(base: &Path) -> PathBuf {
 mod tests {
     use super::*;
     use configure::fixture::test_cluster;
+    use std::assert_matches;
 
     fn names(list: &[&str]) -> Vec<String> {
         list.iter().map(ToString::to_string).collect()
     }
 
     fn roster(text: &str) -> Roster {
-        Roster::parse(text).expect("a well-formed roster")
+        Roster::parse(text).expect("the roster should be well formed")
     }
 
     #[test]
@@ -379,10 +407,12 @@ mod tests {
         assert!(!served_only(&none, &[]), "nothing read, nothing served");
         let simulated = roster(&test_cluster().node(1).name);
         assert!(!served_only(&simulated, &read), "a node simulated");
-        assert_eq!(in_process_refused(&[], true), Ok(()));
-        let refused = in_process_refused(&names(&["heavy-load"]), true).expect_err("refused");
+        assert_matches!(in_process_refused(&[], true), Ok(()));
+        let refused = in_process_refused(&names(&["heavy-load"]), true)
+            .expect_err("a scenario should be refused where every node is read")
+            .to_string();
         assert!(refused.starts_with("REFUSED: heavy-load"), "{refused}");
-        assert_eq!(in_process_refused(&names(&["heavy-load"]), false), Ok(()));
+        assert_matches!(in_process_refused(&names(&["heavy-load"]), false), Ok(()));
     }
 
     /// Every node read and none of the flows placed on them: refused in
@@ -392,14 +422,15 @@ mod tests {
     fn a_run_of_read_nodes_with_nothing_placed_on_them_is_refused() {
         let read = names(&[test_cluster().node(0).name.as_str()]);
         let none = Roster::default();
-        let refused =
-            reading(&[], (&none, &read), None, Stress::Realistic).expect_err("nothing to carry");
+        let refused = reading(&[], (&none, &read), None, Stress::Realistic)
+            .expect_err("a run with nothing to carry should be refused")
+            .to_string();
         assert!(
             refused.starts_with("REFUSED") && refused.contains("no Receive Location"),
             "{refused}"
         );
         let simulated = roster(&test_cluster().node(1).name);
-        assert_eq!(
+        assert_matches!(
             reading(&[], (&simulated, &read), None, Stress::Realistic),
             Ok(false),
             "a run with simulated nodes runs its scenarios"
@@ -414,26 +445,28 @@ mod tests {
         let path = roster(&format!(
             "{receiving}=receiving,{processing}=work-processing,{sending}=sending"
         ));
-        assert_eq!(relayed(&[], &path), Ok(true));
-        assert_eq!(relayed(&names(&["round-trip"]), &path), Ok(true));
-        assert_eq!(relayed(&names(&["heavy-load"]), &path), Ok(false));
+        assert_matches!(relayed(&[], &path), Ok(true));
+        assert_matches!(relayed(&names(&["round-trip"]), &path), Ok(true));
+        assert_matches!(relayed(&names(&["heavy-load"]), &path), Ok(false));
         let bare = roster(&format!("{receiving},{processing}"));
-        assert_eq!(relayed(&[], &bare), Ok(false));
-        assert_eq!(relayed(&[], &Roster::default()), Ok(false));
+        assert_matches!(relayed(&[], &bare), Ok(false));
+        assert_matches!(relayed(&[], &Roster::default()), Ok(false));
         // A capability missing is no refusal when RoundTrip was not chosen.
         let receives = roster(&format!("{receiving}=receiving"));
-        assert_eq!(relayed(&names(&["filing"]), &receives), Ok(false));
-        let refused = relayed(&[], &receives).expect_err("no node processes");
+        assert_matches!(relayed(&names(&["filing"]), &receives), Ok(false));
+        let refused = relayed(&[], &receives)
+            .expect_err("a path no node processes should be refused")
+            .to_string();
         assert!(refused.starts_with("REFUSED"), "{refused}");
     }
 
     /// What one receiving node published at a round of a run of real
     /// nodes, having received `received` Streams over tcp.
-    fn published(receiving: &str, received: u64) -> observe::Snapshot {
+    fn published(receiving: &str, received: u64) -> Snapshot {
         let at = format!("{}/node/{receiving}", crate::cluster_root());
-        let mut snapshot = observe::Snapshot::new();
+        let mut snapshot = Snapshot::new();
         let declares = ::node::Capability::parse("receiving")
-            .expect("a declaration")
+            .expect("receiving should be a declaration")
             .evidence();
         for (leaf, evidence) in [
             ("capability", declares.as_str()),
@@ -475,7 +508,7 @@ mod tests {
                 (&roster, false, &spread),
                 &mut window,
             )
-            .expect("a run of real nodes is drawn")
+            .expect("a run of real nodes should be drawn")
         };
         let (first, later) = (round(0), round(5));
         let stage = format!("node/{receiving}/receive");
@@ -531,21 +564,22 @@ mod tests {
                 (&roster, false, &spread),
                 &mut window,
             )
-            .expect("drawn")
+            .expect("a run of real nodes should be drawn")
         };
         let (_, later) = (round(0), round(6));
         let between = later
             .links
             .iter()
             .find(|link| link.from == from && link.to == to)
-            .expect("the traffic between the nodes is drawn");
+            .expect("the traffic between the nodes should be drawn");
         assert!(between.rate > 0.0, "{between:?}");
     }
 
     #[test]
     fn the_publication_names_the_cluster_s_files_in_the_area() {
         let cluster = test_cluster().name;
-        let said = the_publication(&names(&[&cluster, "area"])).expect("a cluster and an area");
+        let said = the_publication(&names(&[&cluster, "area"]))
+            .expect("a cluster and an area should name the files");
         let area = Path::new("area");
         assert_eq!(
             said,
@@ -556,26 +590,37 @@ mod tests {
                 area.join(format!("{cluster}-activity.toml")).display()
             )
         );
-        let refused = the_publication(&names(&[&cluster])).expect_err("no area");
+        let refused = the_publication(&names(&[&cluster]))
+            .expect_err("a cluster with no area should be refused")
+            .to_string();
         assert!(refused.starts_with("REFUSED"), "{refused}");
     }
 
     /// What a roll stopped in a strike left unwritable is given back by
     /// `--writable`, from the record beneath the run's directory alone.
     #[test]
+    #[expect(
+        clippy::mem_forget,
+        reason = "a roll stopped mid-strike never drops its strike: the test leaves it so"
+    )]
     fn writable_gives_back_the_folder_a_stopped_roll_left_unwritable() {
         let cluster = format!("writable-{}", std::process::id());
         let base = base(&cluster);
         let folder = base.join("out").join("sales-orders-to-erp");
-        std::fs::create_dir_all(&folder).expect("the Send Port's folder");
+        std::fs::create_dir_all(&folder).expect("the Send Port's folder should be made");
         let record = base.join(crate::unwritable::RECORD);
-        std::mem::forget(crate::unwritable::Unwritable::made(&folder, &record).expect("struck"));
-        let said = the_writable(&names(&[&cluster])).expect("given back");
+        std::mem::forget(
+            crate::unwritable::Unwritable::made(&folder, &record)
+                .expect("the folder should be made unwritable"),
+        );
+        let said = the_writable(&names(&[&cluster])).expect("the folder should be given back");
         assert_eq!(said, format!("{} writable again", folder.display()));
-        let again = the_writable(&names(&[&cluster])).expect("nothing recorded");
+        let again = the_writable(&names(&[&cluster])).expect("nothing should be recorded");
         assert_eq!(again, "nothing left unwritable");
-        std::fs::remove_dir_all(&base).expect("the run's directory taken away");
-        let refused = the_writable(&[]).expect_err("no cluster");
+        std::fs::remove_dir_all(&base).expect("the run's directory should be taken away");
+        let refused = the_writable(&[])
+            .expect_err("no cluster should be refused")
+            .to_string();
         assert!(refused.starts_with("REFUSED"), "{refused}");
     }
 }

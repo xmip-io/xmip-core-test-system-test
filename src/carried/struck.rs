@@ -14,6 +14,7 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use crate::Error;
 use crate::rotation::{PERIOD, STRIKE, struck};
 use crate::unwritable::Unwritable;
 
@@ -33,10 +34,10 @@ pub(super) struct SendStrike {
 /// when a file sent to it in the strike is held, its backoff after.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Held {
-    pub port: String,
-    pub begins: Instant,
-    pub ends: Instant,
-    pub until: Instant,
+    pub(super) port: String,
+    pub(super) begins: Instant,
+    pub(super) ends: Instant,
+    pub(super) until: Instant,
 }
 
 impl Held {
@@ -70,7 +71,7 @@ impl SendStrike {
     /// # Errors
     /// Where the folder cannot be made unwritable, in the system's words,
     /// once for its turn.
-    pub(super) fn turn(&mut self, now: i64) -> Result<Option<Held>, String> {
+    pub(super) fn turn(&mut self, now: i64) -> Result<Option<Held>, Error> {
         let Some(record) = self.record.clone() else {
             return Ok(None);
         };
@@ -129,6 +130,10 @@ mod tests {
     fn writes(folder: &std::path::Path) -> bool {
         let file = folder.join("probe.edi");
         let written = std::fs::File::create_new(&file).is_ok();
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "a probe refused leaves no file; one written is taken away at best"
+        )]
         let _ = std::fs::remove_file(&file);
         written
     }
@@ -155,11 +160,17 @@ mod tests {
         let mut strike = SendStrike::new(folders.clone());
         let second = |turn: u64, at: u64| i64::try_from((turn * PERIOD + at) * 1_000_000_000);
         let at = |turn, seconds| second(turn, seconds).expect("in range");
-        assert_eq!(strike.turn(at(7, 0)), Ok(None), "struck only once recorded");
+        let turned =
+            |strike: &mut SendStrike, now| strike.turn(now).expect("the turn should strike");
+        assert_eq!(
+            turned(&mut strike, at(7, 0)),
+            None,
+            "struck only once recorded"
+        );
         strike.recorded(record.clone());
 
         for turn in 7..10 {
-            let held = strike.turn(at(turn, 1)).expect("struck").expect("a strike");
+            let held = turned(&mut strike, at(turn, 1)).expect("a strike");
             let place = usize::try_from(turn).expect("small") % ports.len();
             assert_eq!(held.port, ports[place], "by the turn alone");
             assert!(held.ends > held.begins && held.until >= held.ends);
@@ -177,14 +188,14 @@ mod tests {
             }
             assert!(record.is_file(), "recorded while it holds");
             assert_eq!(
-                strike.turn(at(turn, STRIKE - 1)),
-                Ok(None),
+                turned(&mut strike, at(turn, STRIKE - 1)),
+                None,
                 "held, not made again"
             );
             assert!(!writes(&folders[place].1), "still unwritable");
             assert_eq!(
-                strike.turn(at(turn, STRIKE)),
-                Ok(None),
+                turned(&mut strike, at(turn, STRIKE)),
+                None,
                 "its ten seconds over"
             );
             assert!(
@@ -195,7 +206,7 @@ mod tests {
         }
 
         // A run that ends in a strike gives its folder back.
-        strike.turn(at(10, 0)).expect("struck").expect("a strike");
+        turned(&mut strike, at(10, 0)).expect("a strike");
         strike.lift();
         assert!(folders.iter().all(|(_, folder)| writes(folder)));
     }

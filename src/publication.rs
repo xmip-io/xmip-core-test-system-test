@@ -13,6 +13,7 @@ use observe::publication::write_atomic;
 use observe::{Activity, History, Run, Snapshot, Topology};
 use xaudit::program_audit::ProgramAudit;
 
+use crate::Error;
 use crate::environment::{publish_area, publish_paths};
 use crate::process_audit;
 use crate::report::{activity_toml, history_toml, roll_toml};
@@ -61,15 +62,33 @@ impl Publication {
         activity: &Activity,
     ) {
         let text = roll_toml(root, snapshot, topology, Some(self.run.clone()));
-        self.write(&self.snapshot, &text, "snapshot");
-        self.write(&self.history, &history_toml(root, history), "history");
-        self.write(&self.activity, &activity_toml(root, activity), "activity");
+        self.write(&self.snapshot, text, "snapshot");
+        self.write(&self.history, history_toml(root, history), "history");
+        self.write(&self.activity, activity_toml(root, activity), "activity");
     }
 
-    fn write(&self, path: &Path, contents: &str, what: &str) {
-        if let Err(error) = write_atomic(path, contents) {
-            let problem = format!("could not write the {what} to {}: {error}", path.display());
-            process_audit::fail(&self.audit, "publish", &problem);
+    /// `contents` written to `path`; where it could not be made or written,
+    /// the last good file stays and the failure is audited.
+    fn write(&self, path: &Path, contents: Result<String, Error>, what: &str) {
+        let written = contents.and_then(|text| write_atomic(path, &text).map_err(Error::of));
+        if let Err(error) = written {
+            let to = path.display();
+            process_audit::fail(
+                &self.audit,
+                "publish",
+                format_args!("could not write the {what} to {to}: {error}"),
+            );
         }
+    }
+}
+
+impl std::fmt::Debug for Publication {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Publication")
+            .field("snapshot", &self.snapshot)
+            .field("history", &self.history)
+            .field("activity", &self.activity)
+            .finish_non_exhaustive()
     }
 }

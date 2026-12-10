@@ -7,6 +7,7 @@
 use std::path::PathBuf;
 
 use super::program::Port;
+use crate::Error;
 
 /// What one far end was started to do.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -79,7 +80,7 @@ impl Program {
     /// # Errors
     ///
     /// What is missing or not understood, in words.
-    pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Self, String> {
+    pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Self, Error> {
         let mut arguments = arguments.into_iter();
         let (mut name, mut into, mut folder, mut door) = (None, None, None, None);
         let (mut said, mut ports, mut firewall) = (Vec::new(), Vec::new(), false);
@@ -87,7 +88,7 @@ impl Program {
             let mut value = |what: &str| {
                 arguments
                     .next()
-                    .ok_or_else(|| format!("{argument} takes {what}"))
+                    .ok_or_else(|| Error::refused(format!("{argument} takes {what}")))
             };
             match argument.as_str() {
                 "--name" => name = Some(value("a name")?),
@@ -109,7 +110,7 @@ impl Program {
                 "--sender" | "--receiver" | "--serve" | "--install" | "--listening" | "--proxy" => {
                     said.push(argument);
                 }
-                other => return Err(format!("{other} is not understood")),
+                other => return Err(Error::refused(format!("{other} is not understood"))),
             }
         }
         let does = match (said.as_slice(), into, folder) {
@@ -118,28 +119,29 @@ impl Program {
                     door: door.take().unwrap_or_default(),
                 }
             }
-            _ if door.is_some() => return Err("--door is a --proxy's alone".to_string()),
+            _ if door.is_some() => return Err(Error::refused("--door is a --proxy's alone")),
             ([one], None, None) if one == "--sender" && ports.is_empty() => Does::Sends,
             ([one], Some(into), None) if one == "--receiver" => Does::Receives { into, ports },
             ([one], None, Some(folder)) if one == "--serve" => Does::Serves { folder },
             ([one], None, Some(folder)) if one == "--install" => Does::Installs { folder },
             ([one], None, Some(_)) if one == "--listening" => Does::Listens,
             _ => {
-                return Err(
+                return Err(Error::refused(
                     "a far end is --sender alone, --receiver with --into and its --port, \
                      --proxy with --door, or --serve, --install or --listening with \
-                     --configuration"
-                        .to_string(),
-                );
+                     --configuration",
+                ));
             }
         };
         let name = match (name, &does) {
             (Some(name), _) => name,
             (None, Does::Listens) => String::new(),
-            (None, _) => return Err("--name is missing".to_string()),
+            (None, _) => return Err(Error::refused("--name is missing")),
         };
         if firewall && !matches!(does, Does::Sends | Does::Receives { .. }) {
-            return Err("--firewall stands before a sender or a receiver alone".to_string());
+            return Err(Error::refused(
+                "--firewall stands before a sender or a receiver alone",
+            ));
         }
         Ok(Self {
             name,

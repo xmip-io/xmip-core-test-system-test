@@ -19,13 +19,16 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use xcore::lock::Locked;
 
 use observe::now_unix_nanos;
+
+use crate::Error;
 
 /// One beat: when the node said it is alive, and how many rounds it had
 /// finished by then — `0` while its first is under way.
@@ -54,11 +57,12 @@ pub fn beside(publication: &Path) -> PathBuf {
 }
 
 /// A node's heartbeat: a beat when started and then every interval until
-/// dropped. A beat is a plain overwrite of a few bytes, neither flushed nor
-/// renamed: a reader that catches one half-written sees a change all the
-/// same, and a beat lost to a crash is exactly a missed beat. A beat that
-/// cannot be written is not retried or said — the missing beat is what the
-/// cluster watches for.
+/// stopped or dropped. A beat is a plain overwrite of a few bytes, neither
+/// flushed nor renamed: a reader that catches one half-written sees a change
+/// all the same, and a beat lost to a crash is exactly a missed beat. A beat
+/// that cannot be written is not retried or said — the missing beat is what
+/// the cluster watches for.
+#[derive(Debug)]
 pub struct Heartbeat {
     path: PathBuf,
     /// The rounds finished; held while a beat is written, so the beating
@@ -75,7 +79,12 @@ impl Heartbeat {
         let path = beside(publication);
         let rounds = Arc::new(Mutex::new(0));
         if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).ok();
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "a folder not made is a beat not written: the missed beat the cluster \
+                          watches for says it"
+            )]
+            let _ = std::fs::create_dir_all(parent);
         }
         beat(&path, &rounds);
         let stopping = Arc::new(AtomicBool::new(false));
@@ -104,29 +113,53 @@ impl Heartbeat {
     /// cluster reads the round at once — and the last one before the node
     /// leaves is never lost.
     pub fn round(&self) {
-        *self.rounds.lock().unwrap_or_else(PoisonError::into_inner) += 1;
+        *self.rounds.locked() += 1;
         beat(&self.path, &self.rounds);
+    }
+
+    /// Stop beating: the beating thread told, and waited for.
+    ///
+    /// # Errors
+    ///
+    /// Where the beating thread panicked, in its panic's words.
+    pub fn stop(mut self) -> Result<(), Error> {
+        self.stopping.store(true, Ordering::Relaxed);
+        let Some(thread) = self.thread.take() else {
+            return Ok(());
+        };
+        thread.thread().unpark();
+        thread
+            .join()
+            .map_err(|thrown| Error::panicked("the heartbeat", &*thrown))
     }
 }
 
-/// One beat, written over the last while the count is held.
+/// One beat, written over the last while the count is held: the count's
+/// guard is the beat file's one writer, so a finished round's beat is never
+/// written over by an older count.
 fn beat(path: &Path, rounds: &Mutex<u64>) {
-    let rounds = rounds.lock().unwrap_or_else(PoisonError::into_inner);
+    let writing = rounds.locked();
     let beat = Beat {
         unix_nanos: now_unix_nanos(),
-        rounds: *rounds,
+        rounds: *writing,
     };
     if let Ok(text) = toml::to_string(&beat) {
-        std::fs::write(path, text).ok();
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "a beat not written is the missed beat the cluster watches for"
+        )]
+        let _ = std::fs::write(path, text);
     }
+    drop(writing);
 }
 
 impl Drop for Heartbeat {
+    /// The beating thread told to stop, never waited for: [`Heartbeat::stop`]
+    /// waits.
     fn drop(&mut self) {
         self.stopping.store(true, Ordering::Relaxed);
-        if let Some(thread) = self.thread.take() {
+        if let Some(thread) = &self.thread {
             thread.thread().unpark();
-            thread.join().ok();
         }
     }
 }
@@ -159,7 +192,7 @@ mod tests {
         // How soon `start` returns is the timing program's (tests/measured).
         let heart = Heartbeat::start(&path, Duration::from_secs(60));
         assert_eq!(read(&path).rounds, 0, "beating before its first round");
-        drop(heart);
+        heart.stop().expect("it stops");
     }
 
     /// A node keeps beating while no round finishes, and says the rounds it
@@ -180,7 +213,7 @@ mod tests {
         std::thread::sleep(Duration::from_millis(200));
         assert_eq!(read(&path).rounds, 1);
         let stopping = Instant::now();
-        drop(heart);
+        heart.stop().expect("it stops");
         assert!(
             stopping.elapsed() < Duration::from_secs(1),
             "it stops at once"

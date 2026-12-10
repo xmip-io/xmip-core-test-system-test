@@ -32,6 +32,7 @@ use xmip_authenticate_mysql_native_password::{
 };
 
 use super::proving;
+use crate::support::joined;
 
 const USER: &str = "xmip";
 const WAIT: Duration = Duration::from_secs(10);
@@ -63,7 +64,7 @@ fn bound(admit: Arc<dyn Admit>) -> (MySqlTransport, TcpListener, String) {
     let far_end = MySqlTransport::new("127.0.0.1:0", "orders", USER)
         .with_wire(Plugged::default().admitting(admit))
         .timing_out_after(WAIT);
-    let (listener, address) = far_end.bind().expect("binding");
+    let (listener, address) = far_end.bind().expect("a loopback port should bind");
     (far_end, listener, address)
 }
 
@@ -80,11 +81,11 @@ fn near(address: &str, password: &str) -> MySqlTransport {
     let presenting = kept
         .presenting("own.mysql")
         .own_in(MySqlTransport::OWN, &Presenters::new(linked))
-        .expect("presented in the plugins");
+        .expect("the secret should be presented in the plugins");
     MySqlTransport::new(address, "orders", USER)
         .timing_out_after(WAIT)
         .presenting(presenting)
-        .expect("presenting")
+        .expect("the near end should present it")
 }
 
 /// One client on `listener` logged in, its check what `far_end`'s wire is
@@ -96,7 +97,8 @@ fn accepted(
     served: Option<Arc<tls::ServerConfig>>,
     greeting: Option<&'static str>,
 ) -> Session {
-    let verification = plugins::admitted(far_end.wire().admit()).expect("handed a check");
+    let verification =
+        plugins::admitted(far_end.wire().admit()).expect("the far end should be handed a check");
     let mut expecting = Expecting::new(&verification);
     if let Some(served) = served {
         expecting = expecting.guarded(served);
@@ -104,8 +106,9 @@ fn accepted(
     if let Some(plugin) = greeting {
         expecting = expecting.greeting_in(plugin);
     }
-    let (stream, _) = transport::socket::accept_tcp(listener, Some(WAIT)).expect("accepted");
-    Session::accept(stream, &expecting).expect("logged in")
+    let (stream, _) =
+        transport::socket::accept_tcp(listener, Some(WAIT)).expect("the client should be accepted");
+    Session::accept(stream, &expecting).expect("the client should log in")
 }
 
 #[test]
@@ -115,22 +118,24 @@ fn a_first_login_is_full_its_password_sealed_to_the_servers_key_in_the_clear() {
     let sender =
         std::thread::spawn(move || near(&address, "secret").send("inbox/payload", b"sealed"));
     assert!(!cache.holds(USER), "a server just started holds no account");
-    let mut session = accept_one(&far_end, &listener).expect("in full");
+    let mut session = accept_one(&far_end, &listener).expect("a full login should pass");
     assert!(!session.guarded(), "in the clear");
     assert_eq!(session.user(), USER);
     assert!(cache.holds(USER), "a full login the gates passed is cached");
-    let insert = session.next_insert().expect("insert").expect("one");
+    let insert = session.next_insert().expect("the insert should be read");
+    let insert = insert.expect("one insert should come");
     assert_eq!(taken(&far_end, &session, insert).bytes, b"sealed");
-    sender.join().expect("thread").expect("sending");
+    joined(sender.join()).expect("the near end should send");
 }
 
 #[test]
 fn a_full_login_under_tls_sends_the_password_inside_it() {
     let (anchor, secret) = tls::fixture::signed("localhost");
     let key = &secret[anchor.len()..];
-    let served = tls::server_config(anchor.as_bytes(), key.as_bytes()).expect("served");
+    let served =
+        tls::server_config(anchor.as_bytes(), key.as_bytes()).expect("the fixture should serve");
     let checked = tls::ClientSettings::anchored(anchor.as_bytes())
-        .expect("anchored")
+        .expect("the fixture should anchor")
         .named("localhost");
     let cache = Arc::new(Cache::default());
     let (far_end, listener, address) = bound(account("secret", &cache));
@@ -142,9 +147,10 @@ fn a_full_login_under_tls_sends_the_password_inside_it() {
     let mut session = accepted(&far_end, &listener, Some(Arc::new(served)), None);
     assert!(session.guarded());
     assert!(cache.holds(USER), "the password came whole, inside TLS");
-    let insert = session.next_insert().expect("insert").expect("one");
+    let insert = session.next_insert().expect("the insert should be read");
+    let insert = insert.expect("one insert should come");
     assert_eq!(taken(&far_end, &session, insert).bytes, b"guarded");
-    sender.join().expect("thread").expect("sending");
+    joined(sender.join()).expect("the near end should send");
 }
 
 /// The second login is proven by the cache alone: a far end sharing the
@@ -158,8 +164,8 @@ fn the_next_login_is_fast_from_the_cache() {
         near(&address, "secret").connect()?.close()?;
         Ok::<_, TransportError>(())
     });
-    accept_one(&far_end, &listener).expect("in full");
-    first.join().expect("thread").expect("the first login");
+    accept_one(&far_end, &listener).expect("a full login should pass");
+    joined(first.join()).expect("the first login should pass");
     let cache_only = |cache: &Arc<Cache>| {
         let inward: Vec<Arc<dyn Inward>> =
             vec![Arc::new(CachingSha2Inward::new(Arc::clone(cache)))];
@@ -176,7 +182,7 @@ fn the_next_login_is_fast_from_the_cache() {
         });
         let session = accept_one(&far_end, &listener);
         assert_eq!(session.is_ok(), admitted, "{:?}", session.err());
-        assert_eq!(next.join().expect("thread").is_ok(), admitted);
+        assert_eq!(joined(next.join()).is_ok(), admitted);
     }
 }
 
@@ -192,9 +198,10 @@ fn a_switch_to_the_native_password_is_answered_in_it() {
         std::thread::spawn(move || near(&address, "secret").send("inbox/payload", b"native"));
     let mut session = accepted(&far_end, &listener, None, Some(PLUGIN));
     assert_eq!(session.user(), USER);
-    let insert = session.next_insert().expect("insert").expect("one");
+    let insert = session.next_insert().expect("the insert should be read");
+    let insert = insert.expect("one insert should come");
     assert_eq!(taken(&far_end, &session, insert).bytes, b"native");
-    sender.join().expect("thread").expect("sending");
+    joined(sender.join()).expect("the near end should send");
 }
 
 /// A wrong password is refused in words on both ends, never said, and
@@ -216,7 +223,7 @@ fn a_wrong_password_is_refused_in_words_after_the_full_authentication() {
     assert!(error.message.contains("does not prove 'xmip'"), "{error}");
     assert!(!error.message.contains(&wrong), "{error}");
     assert!(!cache.holds(USER), "nothing cached of a refused login");
-    let refused = sender.join().expect("thread").expect_err("refused");
+    let refused = joined(sender.join()).expect_err("a wrong password should be refused");
     assert!(!refused.retryable);
     assert!(refused.message.contains("1045 (28000)"), "{refused}");
     assert!(refused.message.contains("Access denied"), "{refused}");

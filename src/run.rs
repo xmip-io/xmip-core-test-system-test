@@ -2,6 +2,8 @@
 //! (the owner, 2026-09-19: the run says what it was started with). The roll
 //! fills it once per publication; its shape is `observe::Run`'s.
 
+use std::fmt;
+
 use observe::Run;
 
 use crate::parties::Spread;
@@ -70,14 +72,16 @@ pub fn found(real: &[RealNode]) -> Option<String> {
     if real.is_empty() {
         return None;
     }
-    let named: Vec<String> = real
-        .iter()
-        .map(|node| format!("{} at {}", node.name, node.address))
-        .collect();
+    let named = fmt::from_fn(|out| {
+        for (at, node) in real.iter().enumerate() {
+            let between = if at == 0 { "" } else { ", " };
+            write!(out, "{between}{} at {}", node.name, node.address)?;
+        }
+        Ok(())
+    });
     Some(format!(
         "  real, each read where it answers — on a virtual machine or in a container of its \
-         own, or started here as xmip-service: {}; the rest simulated",
-        named.join(", ")
+         own, or started here as xmip-service: {named}; the rest simulated"
     ))
 }
 
@@ -98,19 +102,16 @@ pub fn announced(cluster: &str, stress: Stress, roster: &Roster, spread: &Spread
     if !roster.is_empty() {
         lines.push(format!("  roster: {}", roster.text()));
     }
-    let parties: Vec<String> = spread
-        .parties()
-        .all()
-        .iter()
-        .enumerate()
-        .map(|(place, party)| {
+    let parties = fmt::from_fn(|out| {
+        for (place, party) in spread.parties().all().iter().enumerate() {
+            let between = if place == 0 { "" } else { ", " };
             let (sends, receives) = (spread.sends(place).len(), spread.receives(place).len());
-            format!("{} ({sends} in, {receives} out)", party.name)
-        })
-        .collect();
+            write!(out, "{between}{} ({sends} in, {receives} out)", party.name)?;
+        }
+        Ok(())
+    });
     lines.push(format!(
-        "  parties, by the transports each sends in and is delivered to over: {}",
-        parties.join(", ")
+        "  parties, by the transports each sends in and is delivered to over: {parties}"
     ));
     lines
 }
@@ -118,15 +119,15 @@ pub fn announced(cluster: &str, stress: Stress, roster: &Roster, spread: &Spread
 /// The test a person knows for a scenario: `round-trip` is `RoundTrip`, the
 /// map `Xmip/New-XmipSystemTestEnvironment.ps1` keeps the other way round.
 fn test_name(scenario: &str) -> String {
-    scenario
-        .split('-')
-        .map(|word| {
-            let mut letters = word.chars();
-            letters.next().map_or_else(String::new, |first| {
-                first.to_ascii_uppercase().to_string() + letters.as_str()
-            })
-        })
-        .collect()
+    let mut name = String::with_capacity(scenario.len());
+    for word in scenario.split('-') {
+        let mut letters = word.chars();
+        if let Some(first) = letters.next() {
+            name.push(first.to_ascii_uppercase());
+            name.push_str(letters.as_str());
+        }
+    }
+    name
 }
 
 #[cfg(test)]
@@ -146,12 +147,12 @@ mod tests {
             bare.to_string(),
         ];
         let roster = Roster::parse(&roles.join(","))
-            .expect("a well-formed roster")
+            .expect("the roster should be well formed")
             .declared(
                 first,
                 node::Capability::parse("receiving")
                     .and_then(|roles| roles.with_declared(&[node::ONLINE.to_string()]))
-                    .expect("receiving, online"),
+                    .expect("receiving and online should be declared"),
             );
         let c = cluster.name.as_str();
         let run = started(

@@ -26,16 +26,13 @@ pub(crate) fn filler(size: usize) -> Vec<u8> {
 /// HTML, not just bytes of the right length.
 pub(crate) fn large_payload(contract: Contract, target: usize) -> Vec<u8> {
     match contract {
-        Contract::Bytes => (0..target)
-            .map(|i| u8::try_from(i % 256).unwrap_or(0))
-            .collect(),
+        Contract::Bytes => filler(target),
         Contract::Text => repeat_to("xmip load ", target).into_bytes(),
         Contract::Json => {
             let mut body = String::from("{\"probe\":\"heavy\",\"n\":[0");
             let mut i = 1u64;
             while body.len() < target {
-                body.push(',');
-                body.push_str(&i.to_string());
+                put(&mut body, format_args!(",{i}"));
                 i += 1;
             }
             body.push_str("]}");
@@ -93,11 +90,14 @@ pub(crate) fn large_payload(contract: Contract, target: usize) -> Vec<u8> {
 /// One 850 padded with `MSG` segments to `target`, its `SE` count kept true
 /// so the interchange stays sound at any size.
 fn large_x12(target: usize) -> Vec<u8> {
-    use std::fmt::Write as _;
     let probe = String::from_utf8_lossy(crate::verdict::X12_PROBE);
+    #[expect(
+        clippy::expect_used,
+        reason = "the probe is this crate's own constant, which closes its set"
+    )]
     let (head, _) = probe
         .split_once("SE*4*0001~")
-        .expect("the probe closes its set");
+        .expect("the X12 probe should close its set with SE*4*0001~");
     let mut body = head.to_string();
     let mut segments = 3; // ST, BEG and PO1
     while body.len() < target {
@@ -105,8 +105,22 @@ fn large_x12(target: usize) -> Vec<u8> {
         segments += 1;
     }
     segments += 1; // SE itself
-    let _ = write!(body, "SE*{segments}*0001~GE*1*1~IEA*1*000000001~");
+    put(
+        &mut body,
+        format_args!("SE*{segments}*0001~GE*1*1~IEA*1*000000001~"),
+    );
     body.into_bytes()
+}
+
+/// `text` written onto the end of `body`, formatted in place.
+fn put(body: &mut String, text: std::fmt::Arguments<'_>) {
+    use std::fmt::Write as _;
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "a String takes every write, and the payloads format only numbers and text, \
+                  which never fail"
+    )]
+    let _ = body.write_fmt(text);
 }
 
 /// One ADT message padded with `NTE` segments to `target`, CR between segments
@@ -133,7 +147,6 @@ fn lines_to(first: &str, unit: &str, target: usize) -> Vec<u8> {
 /// One message padded with `FTX` segments to `target`, its `UNT` count kept
 /// true so the interchange stays sound at any size.
 fn large_edifact(target: usize) -> Vec<u8> {
-    use std::fmt::Write as _;
     let mut body = String::from(
         "UNA:+.? 'UNB+UNOC:3+SENDER+RECEIVER+260907:1345+REF001'\
          UNH+1+ORDERS:D:96A:UN'BGM+220+PO4711'",
@@ -144,7 +157,7 @@ fn large_edifact(target: usize) -> Vec<u8> {
         segments += 1;
     }
     segments += 1; // UNT itself
-    let _ = write!(body, "UNT+{segments}+1'UNZ+1+REF001'");
+    put(&mut body, format_args!("UNT+{segments}+1'UNZ+1+REF001'"));
     body.into_bytes()
 }
 
@@ -183,15 +196,18 @@ pub fn as_stream(contract: Contract, bytes: Vec<u8>) -> Stream {
 /// One service description padded with messages to `target`, every
 /// reference still landing.
 fn large_wsdl(target: usize) -> Vec<u8> {
-    use std::fmt::Write as _;
     let probe = String::from_utf8_lossy(crate::verdict::WSDL_PROBE);
+    #[expect(
+        clippy::expect_used,
+        reason = "the probe is this crate's own constant, which has a port type"
+    )]
     let (head, tail) = probe
         .split_once("<portType")
-        .expect("the probe has a port type");
+        .expect("the WSDL probe should have a port type");
     let mut body = head.to_string();
     let mut n = 0;
     while body.len() + tail.len() < target {
-        let _ = write!(body, "<message name=\"M{n}\"/>");
+        put(&mut body, format_args!("<message name=\"M{n}\"/>"));
         n += 1;
     }
     body.push_str("<portType");
@@ -201,7 +217,6 @@ fn large_wsdl(target: usize) -> Vec<u8> {
 
 /// One description padded with paths to `target`, each with its responses.
 fn large_openapi(target: usize) -> Vec<u8> {
-    use std::fmt::Write as _;
     let mut body =
         String::from(r#"{"openapi":"3.0.3","info":{"title":"Heavy","version":"1"},"paths":{"#);
     let mut n = 0;
@@ -209,9 +224,9 @@ fn large_openapi(target: usize) -> Vec<u8> {
         if n > 0 {
             body.push(',');
         }
-        let _ = write!(
-            body,
-            r#""/p{n}":{{"get":{{"responses":{{"200":{{"description":"ok"}}}}}}}}"#
+        put(
+            &mut body,
+            format_args!(r#""/p{n}":{{"get":{{"responses":{{"200":{{"description":"ok"}}}}}}}}"#),
         );
         n += 1;
     }
@@ -221,7 +236,6 @@ fn large_openapi(target: usize) -> Vec<u8> {
 
 /// One description padded with channels to `target`.
 fn large_asyncapi(target: usize) -> Vec<u8> {
-    use std::fmt::Write as _;
     let mut body =
         String::from(r#"{"asyncapi":"2.6.0","info":{"title":"Heavy","version":"1"},"channels":{"#);
     let mut n = 0;
@@ -229,9 +243,9 @@ fn large_asyncapi(target: usize) -> Vec<u8> {
         if n > 0 {
             body.push(',');
         }
-        let _ = write!(
-            body,
-            r#""c/{n}":{{"subscribe":{{"message":{{"name":"m"}}}}}}"#
+        put(
+            &mut body,
+            format_args!(r#""c/{n}":{{"subscribe":{{"message":{{"name":"m"}}}}}}"#),
         );
         n += 1;
     }

@@ -17,6 +17,13 @@
 //! `xmip:///<cluster>/external/<name>`. What it does is the library's
 //! `external/program.rs`; this file is its `main`.
 
+#![expect(
+    clippy::print_stdout,
+    clippy::print_stderr,
+    reason = "a far end answers the roll on its console, its ports and an install said there, \
+              and a refusal where a person who started it by hand reads it"
+)]
+
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
@@ -26,7 +33,7 @@ use xmip_core_test_system_test::external::firewall::Guard;
 use xmip_core_test_system_test::external::program;
 use xmip_core_test_system_test::external::proxying;
 use xmip_core_test_system_test::external::serving;
-use xmip_core_test_system_test::{cluster_name, cluster_root, image, process_audit};
+use xmip_core_test_system_test::{Error, cluster_name, cluster_root, image, process_audit};
 
 const USAGE: &str = "\
 usage: xmip-system-test-external --name EXTTX1 --sender [--firewall]
@@ -71,7 +78,7 @@ fn main() -> ExitCode {
     let started = match Program::parse(std::env::args().skip(1)) {
         Ok(started) => started,
         Err(problem) => {
-            process_audit::fail(&audit, "start", &format!("external: {problem}"));
+            process_audit::fail(&audit, "start", format_args!("external: {problem}"));
             eprintln!("{USAGE}");
             return ExitCode::from(2);
         }
@@ -94,17 +101,15 @@ fn main() -> ExitCode {
         Does::Receives { .. } => node::executable::far_end(&started.name, &cluster, false),
         _ => node::executable::SYSTEM_TEST_EXTERNAL.instance(&started.name, Some(&cluster)),
     };
-    let _declared = node::Declaration::new(called, &scope, node::Purpose::Test)
+    let declaration = node::Declaration::new(called, &scope, node::Purpose::Test)
         .map(|declaration| declaration.described(said.description))
         .and_then(|declaration| declaration.with("does", started.does.word()))
-        .and_then(|declaration| process_audit::declared(&declaration))
-        .map_err(|error| {
-            let problem = format!(
-                "external {}: could not declare itself: {error}",
-                started.name
-            );
-            process_audit::fail(&audit, "declare", &problem);
-        });
+        .map_err(Error::told);
+    let _declared = process_audit::declared_or_failed(
+        &audit,
+        format_args!("external {}", started.name),
+        declaration,
+    );
     let declared = millis(declaring.elapsed());
     process_audit::start(
         &audit,
@@ -190,27 +195,25 @@ fn installed(audit: &ProgramAudit, name: &str, folder: &std::path::Path) -> Exit
 /// how many files it carried.
 fn served(audit: &ProgramAudit, name: &str, folder: &std::path::Path) -> ExitCode {
     let (recording, named) = (audit.clone(), name.to_string());
-    let ended = Box::new(
-        move |session: Result<(String, u64), String>| match session {
-            Ok((what, carried)) => process_audit::stop(
-                &recording,
-                &[
-                    ("external", &named),
-                    ("session", &what),
-                    ("carried", &carried.to_string()),
-                ],
-            ),
-            Err(problem) => process_audit::fail(
-                &recording,
-                "session",
-                &format!("external {named}: {problem}"),
-            ),
-        },
-    );
+    let ended = Box::new(move |session: Result<(String, u64), Error>| match session {
+        Ok((what, carried)) => process_audit::stop(
+            &recording,
+            &[
+                ("external", &named),
+                ("session", &what),
+                ("carried", &carried.to_string()),
+            ],
+        ),
+        Err(problem) => process_audit::fail(
+            &recording,
+            "session",
+            format_args!("external {named}: {problem}"),
+        ),
+    });
     match serving::run(name, folder, ended) {
         Ok(code) => ExitCode::from(code),
         Err(problem) => {
-            process_audit::fail(audit, "serve", &format!("external {name}: {problem}"));
+            process_audit::fail(audit, "serve", format_args!("external {name}: {problem}"));
             ExitCode::FAILURE
         }
     }

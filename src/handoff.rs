@@ -45,8 +45,9 @@ pub struct Handoff {
 }
 
 impl Handoff {
-    /// One header line, then the bytes as they are.
-    fn encode(&self) -> Vec<u8> {
+    /// One header line, then the bytes as they are: what an inbox's file
+    /// holds, and what a node keeps beside a pair it holds.
+    pub(crate) fn encode(&self) -> Vec<u8> {
         let mut out = format!(
             "{MAGIC} {} {} {} {} {}\n",
             self.transport,
@@ -60,9 +61,10 @@ impl Handoff {
         out
     }
 
-    fn decode(raw: &[u8]) -> Option<Self> {
+    /// The handoff [`Handoff::encode`] wrote; none where `raw` is not one.
+    pub(crate) fn decode(raw: &[u8]) -> Option<Self> {
         let end = raw.iter().position(|byte| *byte == b'\n')?;
-        let header = std::str::from_utf8(&raw[..end]).ok()?;
+        let header = str::from_utf8(&raw[..end]).ok()?;
         let mut words = header.split(' ');
         if words.next()? != MAGIC {
             return None;
@@ -154,7 +156,12 @@ impl Inbox {
                 Some(handoff) => claimed.push(handoff),
                 None => unreadable += 1,
             }
-            std::fs::remove_file(&mine).ok();
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "a claimed file left behind has a name no reader takes, and what it \
+                          held is already read or counted unreadable"
+            )]
+            let _ = std::fs::remove_file(&mine);
         }
         (claimed, unreadable)
     }
@@ -322,7 +329,7 @@ mod tests {
         let (claimed, unreadable) = inbox.claim(8);
         assert_eq!(claimed, [handoff(1, b"whole")]);
         assert_eq!(unreadable, 1);
-        assert!(half.exists());
+        assert!(std::fs::exists(&half).expect("the inbox should read"));
     }
 
     #[test]

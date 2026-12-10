@@ -22,7 +22,7 @@ use ed25519_dalek::SigningKey;
 use transport::concurrent::Concurrent;
 use transport_sftp::directory::Shared;
 
-use crate::login;
+use crate::{Error, login};
 
 /// How long a node that stops mid-exchange is waited on.
 const PATIENCE: Duration = Duration::from_secs(10);
@@ -40,9 +40,13 @@ pub fn serving(
     address: &str,
     directories: BTreeMap<String, Shared>,
     enrolled: Vec<(String, String)>,
-) -> Result<Concurrent, String> {
-    let listener = TcpListener::bind(address)
-        .map_err(|error| format!("REFUSED: the far end cannot be served at {address}: {error}"))?;
+) -> Result<Concurrent, Error> {
+    let listener = TcpListener::bind(address).map_err(|error| {
+        Error::failed(
+            format!("REFUSED: the far end cannot be served at {address}"),
+            error,
+        )
+    })?;
     let host = SigningKey::from_bytes(&codec::random::array::<32>());
     let chosen = move |user: &str| {
         directories
@@ -58,5 +62,5 @@ pub fn serving(
     // The values go with the list: the far end keeps the verifiers alone.
     drop(enrolled);
     transport_sftp::serving_each(listener, host, chosen, (Some(PATIENCE), check))
-        .map_err(|error| format!("REFUSED: the far end at {address}: {error}"))
+        .map_err(|error| Error::failed(format!("REFUSED: the far end at {address}"), error))
 }

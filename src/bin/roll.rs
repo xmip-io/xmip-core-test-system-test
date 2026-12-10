@@ -109,6 +109,12 @@
 //! What it decides, sorts, spawns, draws and leaves behind is the library's
 //! `roll.rs`; this file is its `main`.
 
+#![expect(
+    clippy::print_stdout,
+    reason = "a program whose console is its board: Start-XmipTest and a person read what it \
+              prints"
+)]
+
 use std::io::IsTerminal;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -129,8 +135,8 @@ use xmip_core_test_system_test::roll::{
 };
 use xmip_core_test_system_test::run::{announced, found};
 use xmip_core_test_system_test::{
-    Budget, Headroom, Parties, Stress, cluster_name, cluster_root, record_round, redraw, started,
-    summarize,
+    Budget, Error, Headroom, Parties, Stress, cluster_name, cluster_root, record_round, redraw,
+    started, summarize,
 };
 use xmip_core_test_system_test::{image, process_audit, unwritable};
 
@@ -197,7 +203,7 @@ fn main() {
     // own: it spawns and supervises the nodes and publishes beside this
     // roll's snapshot, which merges that one file each round.
     let cluster_path = publication.beside(&format!("{cluster}-cluster.xmip"));
-    let orders = Orders::of(stress, simulated.clone(), 0).driving(&chosen);
+    let orders = Orders::of(stress, simulated, 0).driving(&chosen);
     let mut spawned = spawn_cluster(&audit, &cluster, &orders, &base, &cluster_path);
 
     let live = std::io::stdout().is_terminal();
@@ -328,9 +334,13 @@ fn answered_writable(audit: &ProgramAudit) -> bool {
 /// until 2026-09-19 an unknown scenario was said on stderr and dropped, and
 /// the roll carried on as something nobody asked for. A word that is no
 /// role is refused the same way.
-fn or_refuse<T>(audit: &ProgramAudit, told: Result<T, String>) -> T {
+#[expect(
+    clippy::exit,
+    reason = "a roll refused at its door ends with code 2, which Start-XmipTest reads"
+)]
+fn or_refuse<T>(audit: &ProgramAudit, told: Result<T, Error>) -> T {
     told.unwrap_or_else(|refusal| {
-        process_audit::fail(audit, "start", &refusal);
+        process_audit::fail(audit, "start", refusal);
         std::process::exit(2);
     })
 }
@@ -340,17 +350,21 @@ fn or_refuse<T>(audit: &ProgramAudit, told: Result<T, String>) -> T {
 /// nor shares this one's directories; a Send Port's folder a stopped roll
 /// left unwritable given back first. REFUSED when nothing named it, or the
 /// folder cannot be given back.
-fn this_cluster() -> Result<(String, String, PathBuf), String> {
+fn this_cluster() -> Result<(String, String, PathBuf), Error> {
     let Some(cluster) = cluster_name() else {
-        return Err(
+        return Err(Error::refused(
             "REFUSED: a roll is a cluster, named by its file; set XMIP_SYSTEM_TEST_CLUSTER to \
              the name the cluster's file declares, as Start-XmipTest does. A test spawns \
-             nodes, never a cluster."
-                .to_string(),
-        );
+             nodes, never a cluster.",
+        ));
     };
     let base = base(&cluster);
     unwritable::lifted(&base.join(unwritable::RECORD))?;
-    std::fs::remove_dir_all(&base).ok();
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "no folder from a run before is the usual case; one not emptied is this \
+                  cluster's own, written over"
+    )]
+    let _ = std::fs::remove_dir_all(&base);
     Ok((cluster, cluster_root(), base))
 }

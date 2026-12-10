@@ -13,6 +13,7 @@ use node::{Capability, NodeRole, Scope, Stage};
 
 use configure::placed::{self, Placed};
 
+use crate::Error;
 use crate::reference_environment::CLUSTER;
 use crate::roster::Roster;
 
@@ -28,11 +29,14 @@ pub(super) fn configured(
     name: &str,
     roster: &Roster,
     shared: &Path,
-) -> Result<PathBuf, String> {
+) -> Result<PathBuf, Error> {
     let cluster = Scope::new(node).segments().next().unwrap_or_default();
-    let at = |stage: Stage| roster.with(stage).first().map(ToString::to_string);
-    let receives = at(Stage::Receive).ok_or("no node declares receive")?;
-    let sends = at(Stage::Send).ok_or("no node declares send")?;
+    let at = |stage: Stage, refused: &str| {
+        let first = roster.with(stage).first().copied();
+        first.ok_or_else(|| Error::refused(refused))
+    };
+    let receives = at(Stage::Receive, "no node declares receive")?;
+    let sends = at(Stage::Send, "no node declares send")?;
     let inbox = |to: &str, stage: Stage| {
         shared
             .join("handoff")
@@ -42,8 +46,8 @@ pub(super) fn configured(
             .to_string()
     };
     let directory = shared.join("configuration");
-    std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
-    let (inbox, outbox) = (inbox(&receives, Stage::Process), inbox(&sends, Stage::Send));
+    std::fs::create_dir_all(&directory).map_err(Error::of)?;
+    let (inbox, outbox) = (inbox(receives, Stage::Process), inbox(sends, Stage::Send));
     // The roster's nodes, each serving here what the simulated handoff
     // gives it: receive on the first serving receive, send on the first
     // serving send, and process on every node the one rule gives a Work
@@ -60,7 +64,7 @@ pub(super) fn configured(
     let processing: Vec<&str> = xcluster::every(Placed::Process.requirement(), &candidates)
         .map_or_default(|on| on.into_iter().map(|(one, _)| one.as_str()).collect());
     let mut required: Vec<String> = Vec::new();
-    for application in configure::applications(CLUSTER)? {
+    for application in configure::applications(CLUSTER).map_err(Error::told)? {
         let receives = application
             .receive_locations
             .into_iter()
@@ -89,13 +93,11 @@ pub(super) fn configured(
         .flatten()
         .collect();
         if !serving.is_empty() {
-            nodes.push((
-                one.clone(),
-                Capability::of(&serving).with_declared(&required)?,
-            ));
+            let declared = Capability::of(&serving).with_declared(&required);
+            nodes.push((one.clone(), declared.map_err(Error::told)?));
         }
     }
-    let placements = placed::placements(CLUSTER, &nodes)?;
+    let placements = placed::placements(CLUSTER, &nodes).map_err(Error::told)?;
     let bound = placed::written(&placements, |placement| placed::Binding {
         address: match placement.placed {
             Placed::Receive => inbox.clone(),
@@ -109,9 +111,11 @@ pub(super) fn configured(
     });
     let file =
         format!("{CLUSTER}\n{bound}\n[nodes.{name}.service]\nname = \"xmip-system-test-{name}\"\n");
-    let text = configure::slice_named(&file, name, cluster)?;
+    let text = configure::slice_named(&file, name, cluster).map_err(Error::told)?;
     let path = directory.join(format!("{name}.node.xmip"));
-    let signed = runtime::signed::signed_beside(&path, cluster, &file, &text)?;
-    std::fs::write(&path, signed).map_err(|error| format!("{}: {error}", path.display()))?;
+    let signed =
+        runtime::signed::signed_beside(&path, cluster, &file, &text).map_err(Error::told)?;
+    std::fs::write(&path, signed)
+        .map_err(|error| Error::failed(path.display().to_string(), error))?;
     Ok(path)
 }

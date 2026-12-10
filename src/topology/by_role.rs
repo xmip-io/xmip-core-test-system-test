@@ -22,14 +22,15 @@ use crate::support::cluster_root;
 /// The roll's drawing of the cluster file `text`, before any traffic,
 /// written and read back as a surface reads it.
 fn drawn(text: &str) -> Topology {
-    let roster = Roster::of_cluster(text).expect("the cluster file reads");
+    let roster = Roster::of_cluster(text).expect("the cluster file should read");
     let spread = Parties::configured().spread(&["file"]);
     let topology = cluster_topology(&Snapshot::new(), &roster, false, &[], (&spread, &[]), 9);
-    let written = roll_toml(&cluster_root(), &Snapshot::new(), Some(topology), None);
+    let written = roll_toml(&cluster_root(), &Snapshot::new(), Some(topology), None)
+        .expect("the drawing should be written");
     Publication::read(&written)
-        .expect("reads back")
+        .expect("the drawing should read back")
         .topology
-        .expect("drawn")
+        .expect("the topology should be drawn")
 }
 
 /// The file with every node renamed by `renaming`, through placeholders so
@@ -81,7 +82,7 @@ fn stands(topology: &Topology) -> BTreeMap<String, (Band, Column)> {
 
 #[test]
 fn a_renamed_cluster_file_draws_the_same_relations_and_stands_each_node_the_same() {
-    let declared = configure::cluster::roles(FILE).expect("the cluster file reads");
+    let declared = configure::cluster::roles(FILE).expect("the cluster file should read");
     let declaring = |role: &str| -> Vec<String> {
         declared
             .iter()

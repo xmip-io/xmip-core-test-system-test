@@ -19,7 +19,9 @@
 //! `Counted` measures a duration, so the time is the evidence line; the pairs
 //! delivered are counted as Streams at the node and the bytes moved as Bytes.
 
+use std::any::Any;
 use std::collections::BTreeMap;
+use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::{Duration, Instant};
 
@@ -29,13 +31,14 @@ use observe::{Count, Counted, Health, HealthRecord, Snapshot};
 use crate::exchange::{RoundTrip, TIMEOUT, all_transports};
 use crate::fault::FaultPlan;
 use crate::round_trip::round_trip_with;
-use crate::schedule::{CONTRACTS, drive_pairs};
+use crate::schedule::{CONTRACTS, drive_pairs, named};
 use crate::standing::{Mark, Standing};
 use crate::stress::{self, Stress};
 use crate::verdict::{Contract, Outcome};
 use observe::now_unix_nanos;
 
 /// One pair judged this round.
+#[derive(Debug)]
 struct Line {
     scope: String,
     outcome: Outcome,
@@ -57,6 +60,23 @@ pub struct Storm {
     panics: u64,
     last_tick: Duration,
     broken: Vec<String>,
+}
+
+impl fmt::Debug for Storm {
+    /// The transports by name and how the storm stands: an adapter says
+    /// nothing of itself.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Storm")
+            .field("node", &self.node)
+            .field("transports", &named(&self.transports))
+            .field("stress", &self.stress)
+            .field("round", &self.round)
+            .field("panics", &self.panics)
+            .field("last_tick", &self.last_tick)
+            .field("broken", &self.broken)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Storm {
@@ -148,26 +168,40 @@ impl Storm {
         let mut snapshot = Snapshot::new();
         let mut broken = Vec::new();
         let mut panicked = 0u64;
-        for line in lines {
-            panicked += u64::from(line.panicked);
-            let (mark, evidence) = match &line.outcome {
+        for Line {
+            scope,
+            outcome,
+            bytes,
+            panicked: thrown,
+        } in lines
+        {
+            panicked += u64::from(thrown);
+            let (mark, evidence) = match outcome {
                 Outcome::Delivered => {
                     self.delivered += 1;
-                    self.moved_bytes += line.bytes;
-                    (Mark::Pass, format!("{} bytes out and back", line.bytes))
+                    self.moved_bytes += bytes;
+                    (Mark::Pass, format!("{bytes} bytes out and back"))
                 }
-                Outcome::OneSided(why) => (Mark::Warn, why.clone()),
-                Outcome::Failed(why) => (Mark::Fail, why.clone()),
+                Outcome::OneSided(why) => (Mark::Warn, why),
+                Outcome::Failed(why) => (Mark::Fail, why),
             };
             if mark != Mark::Pass && evidence.trim().is_empty() {
-                broken.push(format!(
-                    "{} was not delivered and gave no reason",
-                    line.scope
-                ));
+                broken.push(format!("{scope} was not delivered and gave no reason"));
             }
-            let standing = self.standings.entry(line.scope.clone()).or_default();
-            standing.record(mark, evidence);
-            snapshot.record_health(standing.health(&line.scope, now));
+            let judged = |standing: &mut Standing| {
+                standing.record(mark, evidence);
+                standing.health(&scope, now)
+            };
+            // The scope is the key only the first time it is judged.
+            let record = if let Some(standing) = self.standings.get_mut(&scope) {
+                judged(standing)
+            } else {
+                let mut standing = Standing::default();
+                let record = judged(&mut standing);
+                self.standings.insert(scope, standing);
+                record
+            };
+            snapshot.record_health(record);
         }
         self.panics += panicked;
 
@@ -305,13 +339,10 @@ pub fn violations(snapshot: &Snapshot, node: &str) -> Vec<String> {
     found
 }
 
-/// The message a panic carried, when it was a string.
-fn panic_message(panic: &(dyn std::any::Any + Send)) -> String {
-    panic
-        .downcast_ref::<String>()
-        .cloned()
-        .or_else(|| panic.downcast_ref::<&str>().map(ToString::to_string))
-        .unwrap_or_else(|| "no message".to_string())
+/// The message a panic carried, when it was a string, read as every panic
+/// of this crate is (`crate::error::words`).
+fn panic_message(panic: &(dyn Any + Send)) -> &str {
+    crate::error::words(panic).unwrap_or("no message")
 }
 
 #[cfg(test)]
@@ -378,8 +409,8 @@ mod tests {
         let storm = Storm::new(scope("storm"), &dir)
             .at(Stress::Harsh)
             .over(sample(&dir));
-        let pairs = u32::try_from(3 * CONTRACTS.len()).expect("small");
-        let workers = u32::try_from(Stress::Harsh.workers()).expect("small");
+        let pairs = u32::try_from(3 * CONTRACTS.len()).expect("the pairs should be few");
+        let workers = u32::try_from(Stress::Harsh.workers()).expect("the workers should be few");
         assert_eq!(storm.budget(), TIMEOUT * 3 * pairs / workers);
     }
 

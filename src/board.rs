@@ -12,50 +12,74 @@
 //! operator watches. A node that is not fine appears in full, which is the
 //! moment its leaves are worth the room.
 
+use std::io::{self, Write};
+
 use observe::{Health, HealthRecord, Snapshot};
 
 /// The full board, cleared and reprinted in place — a live terminal view.
 pub fn redraw(node: &str, round: u64, snapshot: &Snapshot) {
-    print!("\x1b[2J\x1b[H");
-    println!("Xmip System Tests — rolling every scenario   (round {round})");
-    println!("{:-<86}", "");
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "a board no terminal takes is lost with the terminal; the roll's work does not \
+                  change for it"
+    )]
+    let _ = drawn(&mut io::stdout().lock(), node, round, snapshot);
+}
 
+/// The full board on `out`.
+fn drawn(out: &mut impl Write, node: &str, round: u64, snapshot: &Snapshot) -> io::Result<()> {
+    write!(out, "\x1b[2J\x1b[H")?;
+    writeln!(
+        out,
+        "Xmip System Tests — rolling every scenario   (round {round})"
+    )?;
+    writeln!(out, "{:-<86}", "")?;
+
+    let prefix = format!("{node}/");
     for record in pairs(node, snapshot) {
-        let leaf = record
-            .scope
-            .strip_prefix(&format!("{node}/"))
-            .unwrap_or(&record.scope);
-        println!(
+        let leaf = record.scope.trim_prefix(prefix.as_str());
+        writeln!(
+            out,
             "  {:<44} {:<7} sev {:>3}   {}",
             leaf,
             word(record.health),
             record.severity,
             record.evidence
-        );
+        )?;
     }
 
-    println!("{:-<86}", "");
-    println!(
+    writeln!(out, "{:-<86}", "")?;
+    writeln!(
+        out,
         "  rollup at {node}: {}",
         word(snapshot.worst(node).unwrap_or(Health::Fine))
-    );
-    println!("\n  ctrl-c to stop");
+    )?;
+    writeln!(out, "\n  ctrl-c to stop")?;
+    out.flush()
 }
 
 /// One line per round, for a piped run: the rollup, and the worst leaf when it
 /// is not green.
 pub fn summarize(node: &str, round: u64, snapshot: &Snapshot) {
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "a line no log takes is lost with the log; the roll's work does not change for it"
+    )]
+    let _ = summarized(&mut io::stdout().lock(), node, round, snapshot);
+}
+
+/// The round's line on `out`.
+fn summarized(out: &mut impl Write, node: &str, round: u64, snapshot: &Snapshot) -> io::Result<()> {
     let worst = snapshot.worst(node).map_or("NONE", word);
-    let count = pairs(node, snapshot).len();
+    let shown = pairs(node, snapshot);
+    let count = shown.len();
 
-    let trouble = pairs(node, snapshot)
-        .into_iter()
-        .find(|record| record.health != Health::Fine)
-        .map_or_else(String::new, |record| {
-            format!("  — worst {}: {}", record.scope, record.evidence)
-        });
-
-    println!("round {round:>4}: {worst}  ({count} leaves){trouble}");
+    write!(out, "round {round:>4}: {worst}  ({count} leaves)")?;
+    if let Some(record) = shown.iter().find(|record| record.health != Health::Fine) {
+        write!(out, "  — worst {}: {}", record.scope, record.evidence)?;
+    }
+    writeln!(out)?;
+    out.flush()
 }
 
 /// The rows the board shows: every leaf, except that a node's leaves appear
@@ -131,5 +155,24 @@ mod tests {
         assert_eq!(shown.len(), 1, "the leaf that is not fine is shown");
         assert_eq!(word(Health::Stressed), "STRESSED");
         assert_eq!(word(Health::Fine), "FINE");
+    }
+
+    /// A piped run's round is one line: the rollup, the count, and the
+    /// worst leaf where one is not fine.
+    #[test]
+    fn a_round_is_one_line_naming_a_leaf_that_is_not_fine() {
+        let cluster = test_cluster();
+        let mut snapshot = Snapshot::new();
+        let leaf = format!("{}/round-trip/tcp/json", cluster.scope());
+        snapshot.record_health(recorded(&leaf, Health::Stressed));
+        let worst = snapshot.worst(&cluster.scope()).map_or("NONE", word);
+
+        let mut out = Vec::new();
+        summarized(&mut out, &cluster.scope(), 7, &snapshot).expect("written");
+
+        assert_eq!(
+            String::from_utf8(out).expect("text"),
+            format!("round    7: {worst}  (1 leaves)  — worst {leaf}: recorded\n")
+        );
     }
 }

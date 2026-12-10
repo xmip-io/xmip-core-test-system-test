@@ -73,10 +73,9 @@ struct LocationPolicy {
 }
 
 impl Authorizer for LocationPolicy {
-    // The trait fixes the signature to `-> &str`; the name is a literal, and an
-    // impl cannot widen the lifetime the trait elided.
-    #[allow(clippy::unnecessary_literal_bound)]
-    fn name(&self) -> &str {
+    // The trait says `-> &str`; the name is a literal, so this impl says what
+    // it is and lives as long as the program.
+    fn name(&self) -> &'static str {
         "system-test-location"
     }
 
@@ -97,7 +96,11 @@ impl Authorizer for LocationPolicy {
 }
 
 /// What the arrival claims: `subject` as its certificate's, or nothing.
-pub(super) fn identification(subject: Option<&str>) -> Vec<Presented> {
+///
+/// # Errors
+///
+/// What the real gate refuses, in its words.
+pub(super) fn identification(subject: Option<&str>) -> Result<Vec<Presented>, IdentifyError> {
     let properties: Vec<(String, String)> = subject
         .map(|subject| ("peer.subject".to_string(), subject.to_string()))
         .into_iter()
@@ -106,7 +109,7 @@ pub(super) fn identification(subject: Option<&str>) -> Vec<Presented> {
     let arrival = StreamArrival::new(Arriving::Pushed, &location, &properties);
     let identifier = SubjectIdentifier;
     let identifiers: [&dyn TransportIdentifier; 1] = [&identifier];
-    identify_transport(&identifiers, &arrival).unwrap_or_default()
+    identify_transport(&identifiers, &arrival)
 }
 
 /// `presented` proven, or refused where not `honest`, at a Location that

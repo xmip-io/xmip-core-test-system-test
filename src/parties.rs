@@ -17,6 +17,7 @@ use std::sync::LazyLock;
 use configure::PartyConfiguration;
 use xcore::{PartyId, Purpose};
 
+use crate::Error;
 use crate::exchange::{RoundTrip, all_transports};
 use crate::reference_environment::CLUSTER;
 
@@ -36,16 +37,16 @@ impl Parties {
     /// # Errors
     /// When the text does not read, a Party is unsound, or none is declared:
     /// the System Tests have no far end without one.
-    pub fn of(source: &str) -> Result<Self, String> {
-        let parties = configure::party::parties(source)?;
+    pub fn of(source: &str) -> Result<Self, Error> {
+        let parties = configure::party::parties(source).map_err(Error::told)?;
         let problems = configure::party::problems(&parties);
         if !problems.is_empty() {
-            return Err(problems.join("; "));
+            return Err(Error::told(problems.join("; ")));
         }
         if parties.is_empty() {
-            return Err("the configuration declares no [[parties]]".to_string());
+            return Err(Error::refused("the configuration declares no [[parties]]"));
         }
-        let applications = configure::applications(source)?;
+        let applications = configure::applications(source).map_err(Error::told)?;
         let delivered = configure::presenting::ports_delivering(&applications);
         Ok(Self { parties, delivered })
     }
@@ -65,9 +66,14 @@ impl Parties {
     /// When the shipped configuration declares none or an unsound one;
     /// `the_shipped_configuration_declares_sound_parties` holds it.
     #[must_use]
+    #[expect(
+        clippy::expect_used,
+        reason = "the configuration is compiled in, and a test holds its Parties sound"
+    )]
     pub fn configured() -> &'static Self {
-        static READ: LazyLock<Parties> =
-            LazyLock::new(|| Parties::of(CLUSTER).expect("the shipped [[parties]] read"));
+        static READ: LazyLock<Parties> = LazyLock::new(|| {
+            Parties::of(CLUSTER).expect("the shipped [[parties]] should read sound")
+        });
         &READ
     }
 
@@ -99,8 +105,12 @@ impl Parties {
     /// # Panics
     /// Where it has none: [`Parties::of`] refuses such a Party.
     #[must_use]
+    #[expect(
+        clippy::expect_used,
+        reason = "`Parties::of` refuses a Party without its id, so every one held has it"
+    )]
     pub fn id(&self, place: usize) -> PartyId {
-        self.at(place).id.expect("a sound Party has its id")
+        self.at(place).id.expect("a sound Party should have its id")
     }
 
     /// The Party at `place`.
@@ -185,21 +195,21 @@ impl Spread {
 
     /// The transports the Party at `place` sends over.
     #[must_use]
-    pub fn sends(&self, place: usize) -> Vec<String> {
+    pub fn sends(&self, place: usize) -> Vec<&str> {
         self.over(place, |transport| self.sender(transport))
     }
 
     /// The transports the Party at `place` is delivered to over.
     #[must_use]
-    pub fn receives(&self, place: usize) -> Vec<String> {
+    pub fn receives(&self, place: usize) -> Vec<&str> {
         self.over(place, |transport| self.receiver(transport))
     }
 
-    fn over(&self, place: usize, whose: impl Fn(&str) -> usize) -> Vec<String> {
+    fn over(&self, place: usize, whose: impl Fn(&str) -> usize) -> Vec<&str> {
         self.transports
             .iter()
+            .map(String::as_str)
             .filter(|transport| whose(transport) == place)
-            .cloned()
             .collect()
     }
 }
@@ -207,10 +217,11 @@ impl Spread {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::assert_matches;
 
     #[test]
     fn the_shipped_configuration_declares_sound_parties() {
-        let parties = Parties::of(CLUSTER).expect("sound");
+        let parties = Parties::of(CLUSTER).expect("the shipped Parties should be sound");
         assert!(
             parties.all().len() > 1,
             "several Parties (ADR-0028, 2026-10-06)"
@@ -227,8 +238,9 @@ mod tests {
             parties.holding("mutual-tls", Purpose::Receive, "CN=nobody"),
             None
         );
-        assert!(
-            Parties::of("[service]\nname = \"n\"\n").is_err(),
+        assert_matches!(
+            Parties::of("[service]\nname = \"n\"\n"),
+            Err(_),
             "none is refused"
         );
     }
@@ -247,9 +259,9 @@ mod tests {
             assert!(sends.iter().all(|transport| !receives.contains(transport)));
             sent.extend(sends);
         }
-        sent.sort();
-        let mut every = spread.transports().to_vec();
-        every.sort();
+        sent.sort_unstable();
+        let mut every: Vec<&str> = spread.transports().iter().map(String::as_str).collect();
+        every.sort_unstable();
         assert_eq!(sent, every, "each transport has one sending Party");
     }
 

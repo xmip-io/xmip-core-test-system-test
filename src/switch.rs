@@ -21,10 +21,14 @@ pub fn online() -> bool {
 /// The switch a word means: `true`, `false`, `yes`, `no`, `on`, `off`.
 #[must_use]
 pub fn parse(raw: &str) -> Option<bool> {
-    match raw.trim().to_ascii_lowercase().as_str() {
-        "true" | "yes" | "on" | "1" => Some(true),
-        "false" | "no" | "off" | "0" => Some(false),
-        _ => None,
+    let word = raw.trim();
+    let says = |words: [&str; 4]| words.iter().any(|one| one.eq_ignore_ascii_case(word));
+    if says(["true", "yes", "on", "1"]) {
+        Some(true)
+    } else if says(["false", "no", "off", "0"]) {
+        Some(false)
+    } else {
+        None
     }
 }
 

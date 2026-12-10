@@ -44,7 +44,7 @@ fn a_pass_over_idle_nodes_costs_each_under_a_millisecond() {
         &dir.join("shared"),
         &dir.join("snapshots"),
     )
-    .expect("the cluster spawns");
+    .expect("the cluster should spawn");
     let idle = format!("xmip:///{}/node/{}", cluster.name, names[0]);
     let pass = spawned.idle_pass(&dir, &idle, 100);
     spawned.stop();
@@ -76,7 +76,8 @@ fn the_first_beat_is_written_within_milliseconds_of_the_start() {
             let started = Instant::now();
             let heart = Heartbeat::start(&path, Duration::from_secs(60));
             let took = started.elapsed();
-            drop(heart);
+            // Waited for, so the next start writes beside no beat of this one.
+            heart.stop().expect("the heartbeat should stop");
             took
         })
         .collect();

@@ -13,6 +13,12 @@ fn main() {
         file::linked::icons("src/icon"),
         file::linked::link,
     ) {
-        panic!("{problem}");
+        #[expect(
+            clippy::panic,
+            reason = "a build script fails the build by panicking: cargo shows the words and stops"
+        )]
+        {
+            panic!("{problem}");
+        }
     }
 }

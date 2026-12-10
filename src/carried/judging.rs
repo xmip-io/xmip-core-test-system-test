@@ -4,10 +4,10 @@
 //! 2026-11-22, when the far ends outside the cluster came to carry the
 //! files (ADR-0028, amendment 2026-11-22).
 
-use std::sync::PoisonError;
 use std::time::{Duration, Instant};
 
 use observe::{Item, ItemKind};
+use xcore::lock::Locked;
 
 use super::spot::{placed_name, port_located, taken};
 use super::{Came, Carried, LOST, stamp};
@@ -41,10 +41,8 @@ impl Carried {
     /// is called where it arrived. One that carries no stamp of this run's
     /// is let go of as it is seen.
     pub(super) fn resolve(&mut self) {
-        let told: Vec<(String, (String, Instant))> =
-            std::mem::take(&mut *self.arrived.lock().unwrap_or_else(PoisonError::into_inner))
-                .into_iter()
-                .collect();
+        // Taken whole, the record let go of at once: the spots go on telling.
+        let told = std::mem::take(&mut *self.arrived.locked());
         for (name, (port, seen)) in told {
             let Some(placed) = self.ports.get(&port) else {
                 continue;
@@ -67,15 +65,15 @@ impl Carried {
     /// than [`LOST`].
     pub(super) fn judge(&mut self, root: &str, now: i64) {
         self.resolve();
-        let came: Vec<(String, Came)> = std::mem::take(&mut self.came).into_iter().collect();
+        let came = std::mem::take(&mut self.came);
         let mut judged = Vec::new();
-        for (stamp, Came { port, seen, bytes }) in &came {
-            let (Some(dropped), Some(placed)) = (self.dropped.get(stamp), self.ports.get(port))
+        for (stamp, Came { port, seen, bytes }) in came {
+            let (Some(dropped), Some(placed)) = (self.dropped.get(&stamp), self.ports.get(&port))
             else {
                 continue;
             };
             let name = &dropped.name;
-            let whole = *bytes == dropped.bytes;
+            let whole = bytes == dropped.bytes;
             let took = seen.saturating_duration_since(dropped.at);
             let routed = (dropped.port.as_deref(), port.as_str());
             self.judged
@@ -85,19 +83,19 @@ impl Carried {
                 placed_name(&self.drops[dropped.location].binding.placement),
                 placed_name(&placed.placement)
             );
-            let taker = self.far.as_ref().and_then(|far| far.receiver_of(port));
+            let detail = match self.far.as_ref().and_then(|far| far.receiver_of(&port)) {
+                Some(receiver) => format!("{said}, received by {receiver}"),
+                None => said,
+            };
             self.activity.record(Item {
                 kind: ItemKind::Message,
                 scope: port_located(root, &placed.placement),
                 id: name.clone(),
                 bytes: dropped.bytes.len() as u64,
-                detail: taker.map_or_else(
-                    || said.clone(),
-                    |receiver| format!("{said}, received by {receiver}"),
-                ),
+                detail,
                 observed_unix_nanos: now,
             });
-            judged.push(stamp.clone());
+            judged.push(stamp);
         }
         for stamp in judged {
             self.dropped.remove(&stamp);

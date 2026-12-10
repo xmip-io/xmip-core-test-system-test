@@ -32,6 +32,7 @@ use std::time::{Duration, Instant};
 
 use node::{Capability, NodeRole};
 
+use crate::Error;
 pub use crate::carried::Binding;
 use crate::real::RealNode;
 use crate::roster::Roster;
@@ -41,7 +42,7 @@ use given::{cluster_text, configured, placed};
 
 /// How long a node may take to say it accepts work: a bound on the test,
 /// never on Xmip.
-const STARTING: Duration = Duration::from_secs(60);
+const STARTING: Duration = Duration::from_mins(1);
 
 /// How long a node may take to drain once its input ends.
 const STOPPING: Duration = Duration::from_secs(30);
@@ -50,6 +51,16 @@ const STOPPING: Duration = Duration::from_secs(30);
 pub struct Served {
     started: Vec<Started>,
     pub bindings: Vec<Binding>,
+}
+
+impl std::fmt::Debug for Served {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Served")
+            .field("started", &self.started.len())
+            .field("bindings", &self.bindings.len())
+            .finish()
+    }
 }
 
 /// One node the run started: whether it keeps Xmip Storage, and its
@@ -64,9 +75,9 @@ struct Started {
 /// which the run writes as it was given them or as the System Tests' own
 /// file declares them (`Write-XmipTestCluster`; ADR-0056, amendment
 /// 2026-11-24).
-fn roles() -> Result<Vec<(String, Capability)>, String> {
+fn roles() -> Result<Vec<(String, Capability)>, Error> {
     let (_, text) = crate::environment::cluster_file()?;
-    configure::cluster::capabilities(&text)
+    configure::cluster::capabilities(&text).map_err(Error::told)
 }
 
 /// Whether any of `names` declares the Storage role: only then can the
@@ -76,10 +87,10 @@ fn roles() -> Result<Vec<(String, Capability)>, String> {
 /// # Errors
 ///
 /// Where the run's cluster file cannot be read.
-pub fn stores(names: &[String]) -> Result<bool, String> {
+pub fn stores(names: &[&str]) -> Result<bool, Error> {
     Ok(roles()?
         .iter()
-        .any(|node| names.contains(&node.0) && keeps_storage(node)))
+        .any(|node| names.contains(&node.0.as_str()) && keeps_storage(node)))
 }
 
 impl Served {
@@ -94,13 +105,13 @@ impl Served {
     /// written, its certificate issued, or it does not start.
     pub fn start(
         (cluster, roster): (&str, &Roster),
-        names: &[String],
+        names: &[&str],
         (base, service): (&Path, &Path),
-    ) -> Result<(Self, Vec<RealNode>), String> {
+    ) -> Result<(Self, Vec<RealNode>), Error> {
         let area = base.join("served");
         let declared: Vec<(String, Capability)> = roles()?
             .into_iter()
-            .filter(|(name, _)| names.contains(name))
+            .filter(|(name, _)| names.contains(&name.as_str()))
             .collect();
         let placed = placed(&declared, &area)?;
         let text = cluster_text(cluster, &declared, &placed)?;
@@ -123,11 +134,14 @@ impl Served {
                 match spawning {
                     Ok((child, said)) => {
                         started.push(Started { stores, child });
-                        waiting.push((name.clone(), said));
+                        waiting.push((name, said));
                     }
                     Err(problem) => {
                         started.iter_mut().for_each(Started::ended);
-                        return Err(format!("REFUSED: {name}, as xmip-service: {problem}"));
+                        return Err(Error::failed(
+                            format!("REFUSED: {name}, as xmip-service"),
+                            problem,
+                        ));
                     }
                 }
             }
@@ -135,9 +149,9 @@ impl Served {
                 let scope = format!("xmip:///{cluster}/node/{name}");
                 if let Err(problem) = accepting(&said, &scope) {
                     started.iter_mut().for_each(Started::ended);
-                    return Err(format!(
+                    return Err(Error::refused(format!(
                         "REFUSED: {name}, started as xmip-service, {problem}"
-                    ));
+                    )));
                 }
             }
         }
@@ -166,12 +180,11 @@ impl Served {
     pub fn stop(self) {
         let (stores, rest): (Vec<Started>, Vec<Started>) =
             self.started.into_iter().partition(|one| one.stores);
-        for group in [rest, stores] {
-            let mut ending: Vec<Started> = group;
-            for one in &mut ending {
+        for mut group in [rest, stores] {
+            for one in &mut group {
                 drop(one.child.stdin.take());
             }
-            for mut one in ending {
+            for mut one in group {
                 if !exited(&mut one.child, STOPPING) {
                     one.ended();
                 }
@@ -182,6 +195,11 @@ impl Served {
 
 impl Started {
     /// Killed, where it did not drain.
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "a node that would not drain is killed at best: one that has exited \
+                  since cannot be, and the run goes on either way"
+    )]
     fn ended(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
@@ -216,18 +234,26 @@ pub(crate) fn exited(child: &mut Child, within: Duration) -> bool {
 /// # Errors
 ///
 /// The image could not be laid down, in words.
-fn imaged(service: &Path, (cluster, name): (&str, &str)) -> Result<PathBuf, String> {
-    crate::image::of_node(service, (cluster, name)).map_err(|error| format!("its image: {error}"))
+fn imaged(service: &Path, (cluster, name): (&str, &str)) -> Result<PathBuf, Error> {
+    crate::image::of_node(service, (cluster, name))
+        .map_err(|error| Error::failed("its image", error))
 }
 
 /// `service` started over `configuration` in a console of its own, its
 /// input held open until the run ends it, what it says written to
-/// `console.log` beside its configuration and handed on.
+/// `console.log` beside its configuration and handed on. A log that cannot
+/// be made or written costs the log alone; once the run no longer listens,
+/// what the node says still goes to the log, and its output is still read
+/// to its end.
+#[expect(
+    clippy::let_underscore_must_use,
+    reason = "the log is kept at best, and the run stops listening once the node accepts work"
+)]
 fn spawned(
     service: &Path,
     configuration: &Path,
     area: &Path,
-) -> Result<(Child, Receiver<String>), String> {
+) -> Result<(Child, Receiver<String>), Error> {
     let folder = configuration.parent().unwrap_or(area);
     let mut command = Command::new(service);
     command
@@ -247,8 +273,11 @@ fn spawned(
     }
     let mut child = command
         .spawn()
-        .map_err(|error| format!("{} did not start: {error}", service.display()))?;
-    let stdout = child.stdout.take().ok_or("its output")?;
+        .map_err(|error| Error::failed(format!("{} did not start", service.display()), error))?;
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| Error::refused("its output"))?;
     let log = folder.join("console.log");
     let (tell, told) = mpsc::channel();
     std::thread::spawn(move || {
@@ -268,19 +297,22 @@ fn spawned(
 /// # Errors
 ///
 /// What it said instead, where it never did.
-fn accepting(said: &Receiver<String>, scope: &str) -> Result<(), String> {
+fn accepting(said: &Receiver<String>, scope: &str) -> Result<(), Error> {
     let deadline = Instant::now() + STARTING;
-    let mut heard = Vec::new();
+    let accepts = format!("{scope} accepts work");
+    let mut last = None;
     loop {
         let left = deadline.saturating_duration_since(Instant::now());
         match said.recv_timeout(left) {
-            Ok(line) if line.contains(&format!("{scope} accepts work")) => return Ok(()),
-            Ok(line) => heard.push(line),
+            Ok(line) if line.contains(&accepts) => return Ok(()),
+            Ok(line) => last = Some(line),
+            // Timed out, or the node's output ended: either way it never
+            // said so.
             Err(_) => {
-                return Err(format!(
+                return Err(Error::refused(format!(
                     "never said it accepts work: {}",
-                    heard.last().map_or("it said nothing", String::as_str)
-                ));
+                    last.as_deref().unwrap_or("it said nothing")
+                )));
             }
         }
     }

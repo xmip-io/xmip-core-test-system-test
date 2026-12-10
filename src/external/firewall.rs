@@ -11,6 +11,7 @@ use xaudit::program_audit::ProgramAudit;
 use xfirewall::{Firewall, Place};
 
 use super::program::{Order, Port};
+use crate::Error;
 use crate::process_audit;
 
 /// The action a refusal is audited under.
@@ -24,13 +25,25 @@ pub struct Guard<'a> {
     audit: &'a ProgramAudit,
 }
 
+impl std::fmt::Debug for Guard<'_> {
+    /// Its name and its firewall: the audit is another owner's and says
+    /// nothing of itself.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Guard")
+            .field("name", &self.name)
+            .field("firewall", &self.firewall)
+            .finish_non_exhaustive()
+    }
+}
+
 impl<'a> Guard<'a> {
     /// The far end `name` behind the Reference Environment's firewall,
     /// refusals recorded in `audit`.
     ///
     /// # Errors
     /// Where the firewall's file does not read.
-    pub fn new(name: &'a str, audit: &'a ProgramAudit) -> Result<Self, String> {
+    pub fn new(name: &'a str, audit: &'a ProgramAudit) -> Result<Self, Error> {
         Ok(Self {
             name,
             firewall: crate::reference_environment::firewall()?,
@@ -43,7 +56,7 @@ impl<'a> Guard<'a> {
     ///
     /// # Errors
     /// The firewall's refusal, in its one sentence, audited.
-    pub fn dropping(&self, order: &Order) -> Result<(), String> {
+    pub fn dropping(&self, order: &Order) -> Result<(), Error> {
         self.crossing(self.name, &order.node, &order.path)
     }
 
@@ -52,18 +65,19 @@ impl<'a> Guard<'a> {
     ///
     /// # Errors
     /// The firewall's refusal, in its one sentence, audited.
-    pub fn taking(&self, port: &Port) -> Result<(), String> {
+    pub fn taking(&self, port: &Port) -> Result<(), Error> {
         self.crossing(&port.node, self.name, &port.path)
     }
 
-    fn crossing(&self, from: &str, to: &str, path: &str) -> Result<(), String> {
+    fn crossing(&self, from: &str, to: &str, path: &str) -> Result<(), Error> {
         let place = Place::Path(path.to_string());
         self.firewall
             .let_through(from, to, &place)
             .map(|_| ())
-            .inspect_err(|refused| {
+            .map_err(|refused| {
                 let crossing = [("from", from), ("to", to), ("path", path)];
-                process_audit::refused(self.audit, REFUSED, refused, &crossing);
+                process_audit::refused(self.audit, REFUSED, &refused, &crossing);
+                Error::told(refused)
             })
     }
 }
@@ -121,7 +135,10 @@ mod tests {
         let guard = Guard::new(&opened.from, &audit).expect("the firewall reads");
         let into = |one: &Opening| order(&one.to, &one.place.to_string());
         guard.dropping(&into(opened)).expect("its opening");
-        let refused = guard.dropping(&into(closed)).expect_err("no opening");
+        let refused = guard
+            .dropping(&into(closed))
+            .expect_err("no opening should let it through")
+            .to_string();
         assert!(refused.starts_with("REFUSED by the firewall"), "{refused}");
         let (taken, kept) = crossings(&firewall, Direction::Outbound);
         let receiver = Guard::new(&taken.to, &audit).expect("the firewall reads");

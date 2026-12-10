@@ -67,6 +67,7 @@ impl Contract {
 /// A content contract the System Tests exercise. Implements the estate's
 /// [`ContractTrait`], so the `RoundTrip` test validates an arrived Stream exactly as a
 /// Message on its Journey would.
+#[derive(Debug)]
 pub struct ContentContract {
     descriptor: ContractDescriptor,
     contract: Contract,
@@ -149,7 +150,7 @@ fn check(contract: Contract, bytes: &[u8]) -> Vec<ValidationIssue> {
         | Contract::OpenApi
         | Contract::AsyncApi
         | Contract::Sql => Vec::new(),
-        Contract::Text => match std::str::from_utf8(bytes) {
+        Contract::Text => match str::from_utf8(bytes) {
             Ok(_) => Vec::new(),
             Err(error) => vec![ValidationIssue::malformed(format!(
                 "not valid UTF-8: {error}"
@@ -161,7 +162,7 @@ fn check(contract: Contract, bytes: &[u8]) -> Vec<ValidationIssue> {
 
 /// HTML is not XML — a lighter claim: valid UTF-8 that carries markup.
 fn has_markup(bytes: &[u8]) -> Vec<ValidationIssue> {
-    match std::str::from_utf8(bytes) {
+    match str::from_utf8(bytes) {
         Ok(text) if text.contains('<') && text.contains('>') => Vec::new(),
         Ok(_) => vec![ValidationIssue::malformed("no HTML markup found")],
         Err(error) => vec![ValidationIssue::malformed(format!(

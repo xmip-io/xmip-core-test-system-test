@@ -28,6 +28,8 @@ mod judged;
 mod taker;
 
 use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
+use std::fmt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -38,6 +40,7 @@ use far_ends::{Speaking, bursts_every, transport};
 pub use judged::Judged;
 pub use taker::Taker;
 
+use crate::Error;
 use crate::parties::Parties;
 
 /// Files each Party drops at once, over each protocol.
@@ -109,12 +112,25 @@ impl DropBox {
 /// the judgment recorded.
 pub struct Dropping {
     drop_box: DropBox,
-    far_ends: Result<FarEnds, String>,
+    far_ends: Result<FarEnds, Error>,
     /// Each Party's sending transport by protocol, kept so a server's
     /// connection carries every burst.
     senders: BTreeMap<(String, String), Speaking>,
     judged: BTreeMap<&'static str, Judged>,
     round: u64,
+}
+
+impl fmt::Debug for Dropping {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Dropping")
+            .field("drop_box", &self.drop_box)
+            .field("far_ends", &self.far_ends)
+            .field("senders", &self.senders.keys())
+            .field("judged", &self.judged)
+            .field("round", &self.round)
+            .finish()
+    }
 }
 
 impl Dropping {
@@ -138,7 +154,7 @@ impl Dropping {
     ///
     /// # Errors
     /// A file that could not be sent or recorded, in words.
-    pub fn drop_burst(&mut self, parties: &Parties, round: u64) -> Result<usize, String> {
+    pub fn drop_burst(&mut self, parties: &Parties, round: u64) -> Result<usize, Error> {
         let mut dropped = 0;
         for protocol in PROTOCOLS {
             if !(round - 1).is_multiple_of(bursts_every(protocol)) {
@@ -146,22 +162,23 @@ impl Dropping {
             }
             for name in parties.names() {
                 let record = self.drop_box.dropped(protocol, name);
-                std::fs::create_dir_all(&record).map_err(|error| error.to_string())?;
-                std::fs::create_dir_all(self.drop_box.location(name))
-                    .map_err(|error| error.to_string())?;
-                let key = (protocol.to_string(), name.to_string());
-                if !self.senders.contains_key(&key) {
-                    let built = transport(&self.drop_box, protocol, name, None)
-                        .ok_or_else(|| format!("{protocol} for {name}: no server"))??;
-                    self.senders.insert(key.clone(), built);
-                }
-                let into = &self.senders[&key];
+                std::fs::create_dir_all(&record).map_err(Error::of)?;
+                std::fs::create_dir_all(self.drop_box.location(name)).map_err(Error::of)?;
+                let into = match self.senders.entry((protocol.to_string(), name.to_string())) {
+                    Entry::Occupied(built) => built.into_mut(),
+                    Entry::Vacant(unbuilt) => unbuilt.insert(
+                        transport(&self.drop_box, protocol, name, None).ok_or_else(|| {
+                            Error::refused(format!("{protocol} for {name}: no server"))
+                        })??,
+                    ),
+                };
                 for one in 0..BURST {
                     let file = format!("{round:010}-{one:02}.txt");
-                    std::fs::write(record.join(&file), b"").map_err(|error| error.to_string())?;
+                    std::fs::write(record.join(&file), b"").map_err(Error::of)?;
                     let body = format!("{name} dropped {file} over {protocol}");
-                    into.send(&file, body.as_bytes())
-                        .map_err(|error| format!("{protocol}: {name}: {file}: {error}"))?;
+                    into.send(&file, body.as_bytes()).map_err(|error| {
+                        Error::failed(format!("{protocol}: {name}: {file}"), error)
+                    })?;
                     dropped += 1;
                 }
             }
@@ -177,10 +194,13 @@ impl Dropping {
         let parties = Parties::configured();
         let dropped = match &self.far_ends {
             Ok(_) => self.drop_burst(parties, self.round),
-            Err(why) => Err(format!("the drop box's servers did not start: {why}")),
+            Err(why) => Err(Error::refused(format!(
+                "the drop box's servers did not start: {why}"
+            ))),
         };
+        let at = system_time(now);
         for (protocol, judged) in &mut self.judged {
-            judged.judge(&self.drop_box, protocol, parties, SystemTime::now());
+            judged.judge(&self.drop_box, protocol, parties, at);
             let mut record = judged.record(root, protocol, now);
             if let Err(why) = &dropped {
                 record.health = Health::Done;
@@ -205,9 +225,16 @@ impl Dropping {
     ///
     /// # Errors
     /// A far end whose accepting thread panicked, in words.
-    pub fn end(&mut self) -> Result<(), String> {
+    pub fn end(&mut self) -> Result<(), Error> {
         self.far_ends.as_mut().map_or(Ok(()), FarEnds::stop)
     }
+}
+
+/// `now`, in unix nanoseconds as the estate's one clock says it
+/// (`observe::now_unix_nanos`), as the system time a file's record is
+/// written at.
+fn system_time(now: i64) -> SystemTime {
+    SystemTime::UNIX_EPOCH + Duration::from_nanos(u64::try_from(now).unwrap_or_default())
 }
 
 #[cfg(test)]
@@ -272,9 +299,11 @@ mod tests {
             std::thread::sleep(Duration::from_millis(50));
         }
         assert_eq!(took(), dropped as u64);
-        drop(racing);
+        for (_, taker) in racing {
+            taker.stop().expect("every Location should stop");
+        }
 
-        let later = SystemTime::now() + 2 * GRACE;
+        let later = system_time(observe::now_unix_nanos()) + 2 * GRACE;
         let mut files = 0;
         for protocol in PROTOCOLS {
             let mut judged = Judged::default();

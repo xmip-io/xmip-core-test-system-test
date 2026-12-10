@@ -83,5 +83,5 @@ fn rate_severity(tally: &Tally) -> u8 {
     }
 
     let rate = (tally.failures * 80) / tally.rounds;
-    rate.clamp(1, 80) as u8
+    u8::try_from(rate.clamp(1, 80)).unwrap_or(80)
 }

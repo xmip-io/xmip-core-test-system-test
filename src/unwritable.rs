@@ -19,10 +19,13 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::Error;
+
 /// The record of a strike that holds, beneath the run's directory.
 pub const RECORD: &str = "unwritable.toml";
 
 /// A folder made unwritable, writable again as this is dropped.
+#[derive(Debug)]
 pub struct Unwritable {
     folder: PathBuf,
     record: PathBuf,
@@ -36,7 +39,7 @@ impl Unwritable {
     /// # Errors
     /// REFUSED, in the system's words, where the folder cannot be read,
     /// shut or recorded; shut and not recorded, it is given back at once.
-    pub fn made(folder: &Path, record: &Path) -> Result<Self, String> {
+    pub fn made(folder: &Path, record: &Path) -> Result<Self, Error> {
         lifted(record)?;
         let mode = shut(folder)?;
         let struck = Self {
@@ -46,11 +49,10 @@ impl Unwritable {
         };
         let mut table = toml::Table::new();
         let path = folder.display().to_string();
-        table.insert("folder".to_string(), toml::Value::String(path));
-        table.insert("mode".to_string(), toml::Value::Integer(i64::from(mode)));
-        let refused = |why: String| format!("REFUSED: {}: {why}", record.display());
-        let text = toml::to_string(&table).map_err(|error| refused(error.to_string()))?;
-        std::fs::write(record, text).map_err(|error| refused(error.to_string()))?;
+        table.insert("folder".to_owned(), toml::Value::String(path));
+        table.insert("mode".to_owned(), toml::Value::Integer(i64::from(mode)));
+        let text = toml::to_string(&table).map_err(|error| refused(record, &error))?;
+        std::fs::write(record, text).map_err(|error| refused(record, &error))?;
         Ok(struck)
     }
 
@@ -64,9 +66,20 @@ impl Unwritable {
 impl Drop for Unwritable {
     fn drop(&mut self) {
         if opened(&self.folder, self.mode).is_ok() {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "a record left behind is given back by the next to read it, as one a \
+                          stopped roll left is"
+            )]
             let _ = std::fs::remove_file(&self.record);
         }
     }
+}
+
+/// REFUSED, saying `why` of `at`: every refusal of a strike, in the
+/// system's words.
+fn refused(at: &Path, why: &dyn std::fmt::Display) -> Error {
+    Error::refused(format!("REFUSED: {}: {why}", at.display()))
 }
 
 /// What the strike recorded at `record` left unwritable, made writable
@@ -76,63 +89,60 @@ impl Drop for Unwritable {
 /// # Errors
 /// REFUSED, in the system's words, where the record does not read or the
 /// folder cannot be given back; the record is kept for the next to try.
-pub fn lifted(record: &Path) -> Result<Option<PathBuf>, String> {
+pub fn lifted(record: &Path) -> Result<Option<PathBuf>, Error> {
     let Ok(text) = std::fs::read_to_string(record) else {
         return Ok(None);
     };
-    let refused = |why: &str| format!("REFUSED: {}: {why}", record.display());
-    let table: toml::Table = text.parse().map_err(|error| refused(&format!("{error}")))?;
+    let table: toml::Table = text.parse().map_err(|error| refused(record, &error))?;
     let folder = table
         .get("folder")
         .and_then(toml::Value::as_str)
         .map(PathBuf::from)
-        .ok_or_else(|| refused("it names no folder"))?;
+        .ok_or_else(|| refused(record, &"it names no folder"))?;
     let mode = table
         .get("mode")
         .and_then(toml::Value::as_integer)
         .and_then(|mode| u32::try_from(mode).ok())
-        .ok_or_else(|| refused("it names no mode"))?;
+        .ok_or_else(|| refused(record, &"it names no mode"))?;
     opened(&folder, mode)?;
-    std::fs::remove_file(record).map_err(|error| refused(&format!("{error}")))?;
+    std::fs::remove_file(record).map_err(|error| refused(record, &error))?;
     Ok(Some(folder))
 }
 
 /// `folder` shut to every write, and the mode it had: none on Windows,
 /// where an entry of its own is added and taken away.
 #[cfg(unix)]
-fn shut(folder: &Path) -> Result<u32, String> {
+fn shut(folder: &Path) -> Result<u32, Error> {
     use std::os::unix::fs::PermissionsExt;
-    let refused = |error: std::io::Error| format!("REFUSED: {}: {error}", folder.display());
     let mode = std::fs::metadata(folder)
-        .map_err(refused)?
+        .map_err(|error| refused(folder, &error))?
         .permissions()
         .mode()
         & 0o7777;
-    std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o555)).map_err(refused)?;
+    std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o555))
+        .map_err(|error| refused(folder, &error))?;
     Ok(mode)
 }
 
 /// `folder` given back the `mode` it had.
 #[cfg(unix)]
-fn opened(folder: &Path, mode: u32) -> Result<(), String> {
+fn opened(folder: &Path, mode: u32) -> Result<(), Error> {
     use std::os::unix::fs::PermissionsExt;
     match std::fs::set_permissions(folder, std::fs::Permissions::from_mode(mode)) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-            Err(format!("REFUSED: {}: {error}", folder.display()))
-        }
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(refused(folder, &error)),
         _ => Ok(()),
     }
 }
 
 #[cfg(windows)]
-fn shut(folder: &Path) -> Result<u32, String> {
-    std::fs::metadata(folder).map_err(|error| format!("REFUSED: {}: {error}", folder.display()))?;
+fn shut(folder: &Path) -> Result<u32, Error> {
+    std::fs::metadata(folder).map_err(|error| refused(folder, &error))?;
     icacls(folder, &["/deny", "*S-1-1-0:(WD,AD)"])?;
     Ok(0)
 }
 
 #[cfg(windows)]
-fn opened(folder: &Path, _: u32) -> Result<(), String> {
+fn opened(folder: &Path, _: u32) -> Result<(), Error> {
     if !folder.exists() {
         return Ok(());
     }
@@ -141,21 +151,21 @@ fn opened(folder: &Path, _: u32) -> Result<(), String> {
 
 /// `icacls.exe <folder> <arguments>`, refused in its words.
 #[cfg(windows)]
-fn icacls(folder: &Path, arguments: &[&str]) -> Result<(), String> {
+fn icacls(folder: &Path, arguments: &[&str]) -> Result<(), Error> {
     let ran = std::process::Command::new("icacls.exe")
         .arg(folder)
         .args(arguments)
         .output()
-        .map_err(|error| format!("REFUSED: icacls.exe: {error}"))?;
+        .map_err(|error| Error::refused(format!("REFUSED: icacls.exe: {error}")))?;
     if ran.status.success() {
         return Ok(());
     }
-    Err(format!(
+    Err(Error::refused(format!(
         "REFUSED: icacls.exe {} {}: {}",
         folder.display(),
         arguments.join(" "),
         String::from_utf8_lossy(&ran.stdout).trim()
-    ))
+    )))
 }
 
 #[cfg(test)]
@@ -167,6 +177,10 @@ mod tests {
     fn writes(folder: &Path) -> bool {
         let file = folder.join("probe.edi");
         let written = std::fs::File::create_new(&file).is_ok();
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "a probe refused leaves no file; one written is taken away at best"
+        )]
         let _ = std::fs::remove_file(&file);
         written
     }
@@ -194,6 +208,10 @@ mod tests {
     /// A strike a stopped roll left is given back from its record alone,
     /// as the next roll starts or `--writable` asks.
     #[test]
+    #[expect(
+        clippy::mem_forget,
+        reason = "a roll stopped mid-strike never drops its strike: the test leaves it so"
+    )]
     fn a_strike_left_behind_is_given_back_from_its_record() {
         let base = scratch("unwritable-left");
         let folder = base.join("out").join("invoices-to-party-a");

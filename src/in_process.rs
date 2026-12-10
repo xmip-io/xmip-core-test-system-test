@@ -105,3 +105,13 @@ impl InProcess {
         self.round_trip.activity()
     }
 }
+
+impl std::fmt::Debug for InProcess {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("InProcess")
+            .field("chosen", &self.chosen)
+            .field("relayed", &self.relayed)
+            .finish_non_exhaustive()
+    }
+}

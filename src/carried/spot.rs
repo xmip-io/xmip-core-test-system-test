@@ -8,18 +8,19 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use configure::placed::Placement;
 use node::artifact::{self, ArtifactKind};
+use xcore::lock::Locked;
 
 /// Each file arrived, by name: the Send Port whose spot it reached and when
 /// it was first seen whole there.
 pub type Arrived = Arc<Mutex<BTreeMap<String, (String, Instant)>>>;
 
 /// Where a placed Location takes its files from, or a Send Port puts them.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub enum Spot {
     /// A folder on this computer.
     Folder(PathBuf),
@@ -30,7 +31,7 @@ pub enum Spot {
 
 /// One Receive Location, Send Port or Work Process placed, and its spot: a
 /// Work Process's, which the rig never makes or reads, its node's alone.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Binding {
     pub placement: Placement,
     pub spot: Spot,
@@ -70,8 +71,10 @@ pub fn delivery(root: &str, placement: &Placement) -> String {
 /// Every file whole in `folder` — none a send is still writing — recorded
 /// where it was not, as arrived at `port`, at `now`.
 pub(super) fn seen(folder: &Path, port: &str, arrived: &Arrived, now: Instant) {
-    let mut arrived = arrived.lock().unwrap_or_else(PoisonError::into_inner);
-    for name in whole(folder) {
+    // The folder read first: the record is held for the entries alone.
+    let names = whole(folder);
+    let mut arrived = arrived.locked();
+    for name in names {
         arrived
             .entry(name)
             .or_insert_with(|| (port.to_string(), now));
@@ -115,6 +118,10 @@ pub(super) fn taken(spot: &Spot, name: &str) -> Option<Vec<u8>> {
         Spot::Folder(folder) => {
             let path = folder.join(name);
             let bytes = std::fs::read(&path).ok();
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "a file not taken off stays where it arrived, recorded once all the same"
+            )]
             let _ = std::fs::remove_file(&path);
             bytes
         }

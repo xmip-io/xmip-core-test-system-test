@@ -11,6 +11,7 @@
 //! and its records cleared, so a file taken after it was said never taken
 //! and its signature was left behind (open problem 285).
 
+use std::borrow::Borrow;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
@@ -67,10 +68,11 @@ impl Judged {
                 if age < GRACE {
                     continue;
                 }
-                let file = record.file_name().to_string_lossy().to_string();
+                let name = record.file_name();
+                let file = name.to_string_lossy();
                 let signed = drop_box.won(protocol, party, &file);
                 let named = format!("{party}/{file}");
-                if !self.by_signatures(&signed, named.clone(), at) {
+                if !self.by_signatures(&signed, &named, at) {
                     if age < LONGEST {
                         self.waiting.push(named);
                         continue;
@@ -78,8 +80,15 @@ impl Judged {
                     self.never.push(named);
                 }
                 self.files += 1;
-                let _ = std::fs::remove_file(record.path());
-                let _ = std::fs::remove_dir_all(&signed);
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "a record left behind is judged again and said never taken, so \
+                              the loss shows in the judgment's words"
+                )]
+                {
+                    let _ = std::fs::remove_file(record.path());
+                    let _ = std::fs::remove_dir_all(&signed);
+                }
             }
         }
     }
@@ -87,11 +96,16 @@ impl Judged {
     /// The file called `named`, dropped `at`, judged by its signatures in
     /// `signed`: taken once, in time or late, or taken twice. Whether any
     /// node signed it.
-    fn by_signatures(&mut self, signed: &Path, named: String, at: SystemTime) -> bool {
+    fn by_signatures(&mut self, signed: &Path, named: &str, at: SystemTime) -> bool {
         let mut winners: Vec<(String, Option<SystemTime>)> = std::fs::read_dir(signed)
             .map_or_default(|read| {
                 read.flatten()
-                    .map(|one| (one.file_name().to_string_lossy().to_string(), written(&one)))
+                    .map(|one| {
+                        (
+                            one.file_name().to_string_lossy().into_owned(),
+                            written(&one),
+                        )
+                    })
                     .collect()
             });
         if winners.is_empty() {
@@ -101,16 +115,17 @@ impl Judged {
         let first = winners.iter().filter_map(|(_, when)| *when).min();
         let took = first.map_or_default(|first| first.duration_since(at).unwrap_or_default());
         self.slowest = self.slowest.max(took);
-        match winners.as_slice() {
+        match winners.as_mut_slice() {
             [(one, _)] => {
-                *self.by_node.entry(one.clone()).or_default() += 1;
+                *self.by_node.entry(std::mem::take(one)).or_default() += 1;
                 if took > GRACE {
-                    self.late.push((named, took));
+                    self.late.push((named.to_string(), took));
                 }
             }
-            _ => self
-                .twice
-                .push((named, winners.into_iter().map(|(node, _)| node).collect())),
+            _ => self.twice.push((
+                named.to_string(),
+                winners.into_iter().map(|(node, _)| node).collect(),
+            )),
         }
         true
     }
@@ -169,7 +184,7 @@ impl Judged {
             );
         }
         if !self.late.is_empty() {
-            let late: Vec<String> = self.late.iter().map(|(file, _)| file.clone()).collect();
+            let late: Vec<&str> = self.late.iter().map(|(file, _)| file.as_str()).collect();
             let latest = self
                 .late
                 .iter()
@@ -243,13 +258,8 @@ fn seconds(took: Duration) -> String {
 }
 
 /// `files`, the first [`NAMED`] of them, and how many more.
-fn listed(files: &[String]) -> String {
-    let shown = files
-        .iter()
-        .take(NAMED)
-        .cloned()
-        .collect::<Vec<_>>()
-        .join(", ");
+fn listed<S: Borrow<str>>(files: &[S]) -> String {
+    let shown = files.get(..NAMED).unwrap_or(files).join(", ");
     match files.len().saturating_sub(NAMED) {
         0 => shown,
         more => format!("{shown} and {more} more"),
@@ -332,7 +342,7 @@ mod tests {
         );
         assert_eq!(judged.record("r", "file", 1).health, Health::Stressed);
         assert!(
-            !signed.exists(),
+            !std::fs::exists(&signed).expect("the drop box should read"),
             "a judged file's signature goes with its record"
         );
 

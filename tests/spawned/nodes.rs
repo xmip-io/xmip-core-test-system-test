@@ -22,14 +22,21 @@ fn named() -> String {
 }
 
 /// The scope of the cluster's first node.
-pub fn first(cluster: &Cluster) -> String {
-    let name = cluster.names().next().expect("a node");
+#[expect(
+    clippy::expect_used,
+    reason = "a cluster the test spawned with no node fails the test"
+)]
+pub(crate) fn first(cluster: &Cluster) -> String {
+    let name = cluster
+        .names()
+        .next()
+        .expect("the cluster should have a node");
     format!("{}/node/{name}", cluster_root())
 }
 
 /// Orders for the test cluster's first `count` nodes, by place, none
 /// declaring a stage.
-pub fn orders(stress: Stress, count: usize, rounds: u64) -> Orders {
+pub(crate) fn orders(stress: Stress, count: usize, rounds: u64) -> Orders {
     let names: Vec<String> = (0..count)
         .map(|place| test_cluster().node(place).name.clone())
         .collect();
@@ -37,6 +44,10 @@ pub fn orders(stress: Stress, count: usize, rounds: u64) -> Orders {
 }
 
 /// A cluster of the test cluster's first `count` nodes.
+#[expect(
+    clippy::expect_used,
+    reason = "a cluster the test could not spawn fails the test"
+)]
 fn spawn(stress: Stress, count: usize, rounds: u64) -> (Folder, Cluster) {
     let dir = scratch("cluster");
     let cluster = Cluster::spawn(
@@ -45,7 +56,7 @@ fn spawn(stress: Stress, count: usize, rounds: u64) -> (Folder, Cluster) {
         &dir.join("shared"),
         &dir.join("snapshots"),
     )
-    .expect("the cluster spawns");
+    .expect("the cluster should spawn");
     (dir, cluster)
 }
 
@@ -129,7 +140,7 @@ fn a_pass_over_idle_nodes_reads_their_beats_and_parses_nothing() {
     let _alone = alone();
     // What a pass costs a node is the timing program's (tests/measured).
     let (dir, mut cluster) = spawn(Stress::Calm, 4, 0);
-    std::fs::create_dir_all(&dir).expect("the scratch directory");
+    std::fs::create_dir_all(&dir).expect("the scratch directory should be made");
     let idle = first(&cluster);
     let pass = cluster.idle_pass(&dir, &idle, 100);
     assert!(
@@ -151,7 +162,7 @@ fn declared_nodes_run_the_named_test_and_hand_each_pair_along_the_path() {
     let test = test_cluster();
     let [receiving, processing, sending] = path(&test);
     let root = cluster_root();
-    let roster = Roster::parse(&path_roster(&test)).expect("a well-formed roster");
+    let roster = Roster::parse(&path_roster(&test)).expect("the roster should be well formed");
     let orders = Orders::of(Stress::Calm, roster, 0)
         .driving(&["round-trip".to_string()])
         .in_cluster(&named());
@@ -161,7 +172,7 @@ fn declared_nodes_run_the_named_test_and_hand_each_pair_along_the_path() {
         &dir.join("shared"),
         &dir.join("snapshots"),
     )
-    .expect("the cluster spawns");
+    .expect("the cluster should spawn");
 
     let mut snapshot = cluster.tick().clone();
     for _ in 0..40 {
@@ -229,7 +240,7 @@ fn a_node_beats_within_milliseconds_of_its_start() {
     Command::new(node_binary())
         .args(["--refused", "x"])
         .output()
-        .ok();
+        .expect("the node binary should run once, refused");
     let asked = now_unix_nanos();
     let mut child = Command::new(node_binary())
         .env("XMIP_SYSTEM_TEST_CLUSTER", &test.name)
@@ -242,7 +253,7 @@ fn a_node_beats_within_milliseconds_of_its_start() {
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .spawn()
-        .expect("the node binary runs");
+        .expect("the node binary should run");
     let waiting = Instant::now();
     let beat = loop {
         let written = std::fs::read_to_string(heartbeat::beside(&snapshot)).ok();
@@ -252,9 +263,11 @@ fn a_node_beats_within_milliseconds_of_its_start() {
         assert!(waiting.elapsed() < Duration::from_secs(10), "no beat");
         std::thread::sleep(Duration::from_millis(1));
     };
-    std::fs::write(dir.join("shared").join("stop"), b"stop").ok();
-    child.kill().ok();
-    child.wait().ok();
+    std::fs::write(dir.join("shared").join("stop"), b"stop").expect("the stop should be written");
+    // The stop may have ended it already, so a kill that finds it gone is
+    // no failure; the wait is.
+    drop(child.kill());
+    child.wait().expect("the node should end");
     let took = Duration::from_nanos((beat.unix_nanos - asked).unsigned_abs());
     assert_eq!(beat.rounds, 0, "before its first round");
     assert!(
@@ -280,7 +293,7 @@ fn a_node_told_an_unknown_scenario_is_refused_with_exit_code_two() {
         .arg("--snapshot")
         .arg(&snapshot)
         .output()
-        .expect("the node binary runs");
+        .expect("the node binary should run");
     assert_eq!(output.status.code(), Some(2));
     let said = String::from_utf8_lossy(&output.stderr);
     assert!(said.contains("REFUSED"), "{said}");

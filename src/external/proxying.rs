@@ -20,6 +20,7 @@ use proxy::Kind;
 use proxy::far_end::{Rules, Running, http, socks};
 
 use super::program::READY;
+use crate::Error;
 use crate::reference_environment::{CLUSTER, proxies};
 
 /// What a proxy says after it is ready, before where it listens.
@@ -30,16 +31,20 @@ pub const LISTENING: &str = "listening";
 ///
 /// # Errors
 /// Where the settings do not read, or no node's reaches through `name`.
-pub fn kind(name: &str) -> Result<Kind, String> {
+pub fn kind(name: &str) -> Result<Kind, Error> {
     let proxies = proxies()?;
-    let nodes = configure::cluster::nodes(CLUSTER)?;
+    let nodes = configure::cluster::nodes(CLUSTER).map_err(Error::told)?;
     nodes
         .iter()
         .filter_map(|node| proxies.settings(node))
         .filter_map(proxy::Settings::tunnel)
         .find(|tunnel| tunnel.host() == name)
         .map(proxy::Proxy::kind)
-        .ok_or_else(|| format!("REFUSED: no node's proxy settings reach through {name}"))
+        .ok_or_else(|| {
+            Error::refused(format!(
+                "REFUSED: no node's proxy settings reach through {name}"
+            ))
+        })
 }
 
 /// The proxy `name` started on loopback, every far end the Reference
@@ -49,11 +54,13 @@ pub fn kind(name: &str) -> Result<Kind, String> {
 /// # Errors
 /// Where the settings do not read, name `name` as no forward proxy, or it
 /// cannot listen.
-pub fn start(name: &str, door: SocketAddr) -> Result<Running, String> {
+pub fn start(name: &str, door: SocketAddr) -> Result<Running, Error> {
     let proxies = proxies()?;
-    let forward = proxies
-        .forward(name)
-        .ok_or_else(|| format!("REFUSED: the proxy settings name no forward proxy {name}"))?;
+    let forward = proxies.forward(name).ok_or_else(|| {
+        Error::refused(format!(
+            "REFUSED: the proxy settings name no forward proxy {name}"
+        ))
+    })?;
     let named = super::named(CLUSTER)?;
     let far_ends = named.senders.iter().chain(&named.receivers);
     let rules = Rules {
@@ -65,7 +72,8 @@ pub fn start(name: &str, door: SocketAddr) -> Result<Running, String> {
         Kind::Socks5 => socks::start("127.0.0.1:0", rules),
         _ => http::start("127.0.0.1:0", rules),
     };
-    started.map_err(|failed| format!("REFUSED: the proxy {name}: {}", failed.message))
+    started
+        .map_err(|failed| Error::refused(format!("REFUSED: the proxy {name}: {}", failed.message)))
 }
 
 /// The proxy `name`: started, [`READY`] said and then [`LISTENING`] with where it
@@ -78,14 +86,14 @@ pub fn proxying(
     door: &str,
     input: impl BufRead,
     output: &mut impl Write,
-) -> Result<u64, String> {
+) -> Result<u64, Error> {
     let door: SocketAddr = door
         .parse()
-        .map_err(|failed| format!("--door {door}: {failed}"))?;
+        .map_err(|failed| Error::failed(format!("--door {door}"), failed))?;
     let running = start(name, door)?;
     writeln!(output, "{READY}\n{LISTENING} {}", running.address())
         .and_then(|()| output.flush())
-        .map_err(|failed| failed.to_string())?;
+        .map_err(Error::of)?;
     for _ in input.lines().map_while(Result::ok) {}
     Ok(u64::try_from(running.served()).unwrap_or(u64::MAX))
 }
@@ -98,15 +106,22 @@ mod tests {
 
     #[test]
     fn each_forward_proxy_is_started_as_the_settings_reach_it() {
-        assert_eq!(kind("PRX1"), Ok(Kind::Http));
-        assert_eq!(kind("PRX2"), Ok(Kind::Socks5));
+        assert_eq!(
+            kind("PRX1").expect("the settings should reach PRX1"),
+            Kind::Http
+        );
+        assert_eq!(
+            kind("PRX2").expect("the settings should reach PRX2"),
+            Kind::Socks5
+        );
         assert!(kind("RPX1").is_err(), "a reverse proxy is reached by none");
-        let door = TcpListener::bind("127.0.0.1:0").expect("a door");
-        let address = door.local_addr().expect("its address");
+        let door = TcpListener::bind("127.0.0.1:0").expect("a door should open");
+        let address = door.local_addr().expect("the door should have an address");
         let mut said = Vec::new();
-        let tunneled = proxying("PRX1", &address.to_string(), &b""[..], &mut said);
-        assert_eq!(tunneled, Ok(0));
-        let said = String::from_utf8(said).expect("text");
+        let tunneled = proxying("PRX1", &address.to_string(), &b""[..], &mut said)
+            .expect("PRX1 should serve until its input ends");
+        assert_eq!(tunneled, 0);
+        let said = String::from_utf8(said).expect("what it said should be text");
         assert!(said.starts_with("ready\nlistening 127.0.0.1:"), "{said}");
         assert!(proxying("PRX1", "nowhere", &b""[..], &mut Vec::new()).is_err());
     }

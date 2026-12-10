@@ -22,6 +22,7 @@ use xproxy::{Probed, Verdict};
 
 use super::running::Running;
 use super::{ANSWER, Externals, proxying};
+use crate::Error;
 use crate::reference_environment::{CLUSTER, proxies};
 
 /// How long a probe waits on a proxy of this computer: a bound on the
@@ -31,6 +32,7 @@ const PROBED_WITHIN: Duration = Duration::from_secs(5);
 /// Where every far end is reached through a proxy as local processes: a
 /// listener on loopback that takes each connection and closes it, the far
 /// end's listener a tunnel opens to. Closed when dropped.
+#[derive(Debug)]
 pub struct Door {
     address: SocketAddr,
     closed: Arc<AtomicBool>,
@@ -42,12 +44,10 @@ impl Door {
     ///
     /// # Errors
     /// Where no port is free.
-    pub fn open() -> Result<Self, String> {
-        let listener = TcpListener::bind("127.0.0.1:0")
-            .map_err(|error| format!("REFUSED: the far ends' door: {error}"))?;
-        let address = listener
-            .local_addr()
-            .map_err(|error| format!("REFUSED: the far ends' door: {error}"))?;
+    pub fn open() -> Result<Self, Error> {
+        let refused = |error: std::io::Error| Error::failed("REFUSED: the far ends' door", error);
+        let listener = TcpListener::bind("127.0.0.1:0").map_err(refused)?;
+        let address = listener.local_addr().map_err(refused)?;
         let closed = Arc::new(AtomicBool::new(false));
         let closing = Arc::clone(&closed);
         let taking = std::thread::spawn(move || {
@@ -78,6 +78,11 @@ impl Drop for Door {
         self.closed.store(true, Ordering::Release);
         drop(TcpStream::connect_timeout(&self.address, PROBED_WITHIN));
         if let Some(taking) = self.taking.take() {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "a listener that panicked has closed all the same: a drop has no one \
+                          to tell"
+            )]
             let _ = taking.join();
         }
     }
@@ -112,7 +117,7 @@ impl Externals {
         program: &Path,
         (cluster, area): (&str, &Path),
         named: &[String],
-    ) -> Result<(), String> {
+    ) -> Result<(), Error> {
         let stand_in = proxies()?;
         let forwards: Vec<&String> = named
             .iter()
@@ -135,9 +140,9 @@ impl Externals {
                 .strip_prefix(proxying::LISTENING)
                 .and_then(|address| address.trim().parse().ok())
                 .ok_or_else(|| {
-                    format!(
+                    Error::refused(format!(
                         "REFUSED: the proxy {name} said '{said}' where it says where it listens"
-                    )
+                    ))
                 })?;
             self.proxies.push((running, at));
         }
@@ -150,12 +155,13 @@ impl Externals {
     ///
     /// # Errors
     /// Where the settings, the firewall or the crossings do not read.
-    pub fn proxied(&self) -> Result<Vec<Probe>, String> {
+    pub fn proxied(&self) -> Result<Vec<Probe>, Error> {
         if self.proxies.is_empty() {
             return Ok(Vec::new());
         }
-        let crossings = xfirewall::every_crossing(CLUSTER, self.firewall.as_ref())?;
-        let configured = xproxy::configured(CLUSTER)?;
+        let crossings =
+            xfirewall::every_crossing(CLUSTER, self.firewall.as_ref()).map_err(Error::told)?;
+        let configured = xproxy::configured(CLUSTER).map_err(Error::told)?;
         let stand_in = proxies()?;
         let judged = xproxy::judged(&crossings, Some(&stand_in), &configured);
         let mut found = Vec::new();
@@ -203,7 +209,7 @@ mod tests {
 
     #[test]
     fn the_door_takes_each_connection_and_closes_with_its_drop() {
-        let door = Door::open().expect("a door");
+        let door = Door::open().expect("a door should open");
         let address = door.address();
         assert!(TcpStream::connect_timeout(&address, PROBED_WITHIN).is_ok());
         // Its thread is joined as it is dropped: a drop that returns closed it.

@@ -29,7 +29,7 @@ fn external_binary() -> &'static Path {
 /// The node the Reference Environment's firewall opens at `path`,
 /// `direction` as the node meets it: where a Location there is placed.
 fn opened_at(direction: Direction, path: &str) -> String {
-    let firewall = reference_environment::firewall().expect("the firewall reads");
+    let firewall = reference_environment::firewall().expect("the firewall should read");
     let place = Place::Path(path.to_string());
     firewall
         .openings()
@@ -77,7 +77,7 @@ fn each_far_end_is_a_process_behind_the_firewall_through_its_openings_alone() {
     let base = super::scratch("external");
     let cluster = configure::fixture::test_cluster();
     let (dropping, out) = (base.join("drop"), base.join("out"));
-    std::fs::create_dir_all(&dropping).expect("the Receive Location's folder");
+    std::fs::create_dir_all(&dropping).expect("the Receive Location's folder should be made");
     let bindings = sales_orders(&dropping, &out);
     let [receiving, sending] = bindings.each_ref().map(|one| one.placement.node.as_str());
     let port = bindings[1].placement.name.as_str();
@@ -88,7 +88,7 @@ fn each_far_end_is_a_process_behind_the_firewall_through_its_openings_alone() {
         &bindings,
         &arrived,
     )
-    .expect("every far end started");
+    .expect("every far end should start");
     let [
         Binding {
             spot: Spot::Folder(taken_into),
@@ -107,11 +107,11 @@ fn each_far_end_is_a_process_behind_the_firewall_through_its_openings_alone() {
     let to = dropping.display().to_string();
     let (sender, at) = far
         .dropped(&bindings[0].placement, document, (&to, "orders-0.edi"))
-        .expect("dropped");
+        .expect("the document should be dropped");
     assert!(at <= Instant::now(), "dropped before it answered");
     assert_eq!(sender, "EXTTX1", "the sender Party-A's opening names");
     assert_eq!(
-        std::fs::read(dropping.join("orders-0.edi")).expect("dropped whole"),
+        std::fs::read(dropping.join("orders-0.edi")).expect("the document should be dropped whole"),
         document
     );
 
@@ -131,7 +131,8 @@ fn each_far_end_is_a_process_behind_the_firewall_through_its_openings_alone() {
     }
 
     // Delivered at the Send Port's folder: its receiver takes it and tells.
-    std::fs::copy(dropping.join("orders-0.edi"), out.join("orders-0.edi")).expect("delivered");
+    std::fs::copy(dropping.join("orders-0.edi"), out.join("orders-0.edi"))
+        .expect("the document should be delivered");
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {
         let told = arrived
@@ -174,8 +175,8 @@ fn each_far_end_is_a_process_behind_the_firewall_through_its_openings_alone() {
     for carried in ["EXTTX1 sent 1", "EXTTX2 sent 0", "EXTRX3 received 1"] {
         assert!(words.contains(carried), "{words}");
     }
-    // Every far end ends with its input, none left running.
-    drop(far);
+    // Every far end ends with its input, waited for: none left running.
+    far.end().expect("every far end should end");
 }
 /// A far end says where its start went: its start record what declaring
 /// itself took, its stop record how long it was from its first line to its
@@ -185,7 +186,10 @@ fn a_far_end_says_in_its_audit_where_its_start_went() {
     let _alone = super::alone();
     let base = super::scratch("external-start");
     let audit = base.join("audit");
-    let name = named(CLUSTER).expect("the cluster file's far ends").senders[0].clone();
+    let name = named(CLUSTER)
+        .expect("the cluster file's far ends should be named")
+        .senders[0]
+        .clone();
     let mut far = Command::new(external_binary())
         .args(["--name", &name, "--sender"])
         .env(audit_store::DIRECTORY_VARIABLE, &audit)
@@ -194,26 +198,28 @@ fn a_far_end_says_in_its_audit_where_its_start_went() {
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .expect("started");
+        .expect("the far end should start");
     let mut said = String::new();
-    BufReader::new(far.stdout.take().expect("its output"))
+    BufReader::new(far.stdout.take().expect("its output should be piped"))
         .read_line(&mut said)
-        .expect("said");
+        .expect("its first line should be read");
     assert_eq!(said.trim_end(), program::READY);
     drop(far.stdin.take());
-    assert!(far.wait().expect("ended").success());
+    assert!(far.wait().expect("the far end should end").success());
 
     let mut records = Vec::new();
     audit_store::each(&audit.join(audit_store::FILE_NAME), |entry| {
         records.push((entry.action.clone(), entry.properties.clone()));
     })
-    .expect("its audit");
+    .expect("its audit should be read");
     let took = |action: &str, property: &str| -> f64 {
         let (_, properties) = records
             .iter()
             .find(|(said, _)| said == action)
             .unwrap_or_else(|| panic!("no {action} record in {records:?}"));
-        properties[property].parse().expect("milliseconds")
+        properties[property]
+            .parse()
+            .expect("the property should be milliseconds")
     };
     let (declared, started) = (took("start", "declared_ms"), took("stop", "started_ms"));
     assert!(
@@ -232,7 +238,7 @@ fn a_far_end_that_ends_unready_is_refused_naming_its_last_words() {
     let base = super::scratch("external-unready");
     let cluster = configure::fixture::test_cluster();
     let blocker = base.join("a-file");
-    std::fs::write(&blocker, b"not a folder").expect("written");
+    std::fs::write(&blocker, b"not a folder").expect("the blocker should be written");
     let bindings = [Binding {
         placement: Placement {
             placed: Placed::Send,
@@ -252,6 +258,7 @@ fn a_far_end_that_ends_unready_is_refused_naming_its_last_words() {
     ) else {
         panic!("a receiver that cannot watch its Send Port's folder was taken");
     };
+    let refused = refused.to_string();
 
     let receiver = "EXTRX3";
     let ended = format!("REFUSED: the far end {receiver} ended before it said it is ready, ");

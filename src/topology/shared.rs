@@ -51,13 +51,14 @@ fn store(snapshot: &Snapshot, names: &[&str]) -> TopologyNode {
         })
         .flatten()
         .max_by_key(|record| (record.health, record.severity));
-    let (state, evidence) = drawn(over_store.as_ref(), &format!("{root}/{SHARED}"));
+    let scope = format!("{root}/{SHARED}");
+    let (state, evidence) = drawn(over_store.as_ref(), &scope);
     TopologyNode {
         id: SHARED.to_string(),
         parent: CLUSTER.to_string(),
         label: "shared store".to_string(),
         kind: NodeKind::Location,
-        scope: format!("{root}/{SHARED}"),
+        scope,
         state,
         origin: Origin::Both,
         load: 0.0,

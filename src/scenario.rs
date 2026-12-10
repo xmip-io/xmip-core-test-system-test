@@ -7,6 +7,8 @@
 //! same two tests whatever was named (the owner: *nodes run the test that was
 //! named*).
 
+use crate::Error;
+
 /// Every scenario, in the order the board lists them.
 /// Written out, not built from the constants below: `test/XmipTest.Test.ps1`
 /// reads this list as text and holds `Start-XmipTest`'s test names against it.
@@ -35,21 +37,23 @@ pub const DAILY_BACKLOG: &str = "daily-backlog";
 ///
 /// When a name is not a scenario: the message says REFUSED, names every
 /// stranger and lists the scenarios there are.
-pub fn chosen(raw: Option<&str>) -> Result<Vec<String>, String> {
-    let (known, unknown): (Vec<String>, Vec<String>) = raw
-        .unwrap_or_default()
-        .split(',')
-        .map(|name| name.trim().to_ascii_lowercase())
-        .filter(|name| !name.is_empty())
-        .partition(|name| SCENARIOS.contains(&name.as_str()));
+pub fn chosen(raw: Option<&str>) -> Result<Vec<String>, Error> {
+    let (mut known, mut unknown) = (Vec::new(), Vec::new());
+    let names = raw.unwrap_or_default().split(',').map(str::trim);
+    for name in names.filter(|name| !name.is_empty()) {
+        match SCENARIOS.iter().find(|one| one.eq_ignore_ascii_case(name)) {
+            Some(scenario) => known.push((*scenario).to_string()),
+            None => unknown.push(name.to_ascii_lowercase()),
+        }
+    }
     if unknown.is_empty() {
         Ok(known)
     } else {
-        Err(format!(
+        Err(Error::refused(format!(
             "REFUSED: no scenario is named {}; the scenarios are {}",
             unknown.join(", "),
             SCENARIOS.join(", ")
-        ))
+        )))
     }
 }
 
@@ -67,7 +71,8 @@ mod tests {
     #[test]
     fn nothing_chosen_drives_every_scenario() {
         for raw in [None, Some(""), Some(" , ")] {
-            assert_eq!(chosen(raw), Ok(Vec::new()));
+            let none = chosen(raw).expect("naming nothing should be no refusal");
+            assert!(none.is_empty(), "{raw:?}: {none:?}");
         }
         for scenario in SCENARIOS {
             assert!(drives(&[], scenario));
@@ -79,7 +84,7 @@ mod tests {
 
     #[test]
     fn a_list_drives_only_what_it_names() {
-        let picked = chosen(Some(" Round-Trip, heavy-load ")).expect("both are scenarios");
+        let picked = chosen(Some(" Round-Trip, heavy-load ")).expect("both should be scenarios");
         assert_eq!(picked, ["round-trip", "heavy-load"]);
         assert!(drives(&picked, ROUND_TRIP));
         assert!(drives(&picked, "heavy-load"));
@@ -88,7 +93,9 @@ mod tests {
 
     #[test]
     fn an_unknown_name_is_refused_with_the_names_there_are() {
-        let refusal = chosen(Some("round-trip,typo")).expect_err("typo is no scenario");
+        let refusal = chosen(Some("round-trip,typo"))
+            .expect_err("typo should be no scenario")
+            .to_string();
         assert!(refusal.starts_with("REFUSED"), "{refusal}");
         assert!(refusal.contains("typo"), "{refusal}");
         assert!(refusal.contains("daily-backlog"), "{refusal}");

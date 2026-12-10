@@ -26,12 +26,14 @@ use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::path::Path;
 use std::sync::mpsc;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use configure::placed::FAR_END_PORT;
 use transport_sftp::directory::{Directory, Shared};
+use xcore::lock::Locked;
 
-use super::program::{self, Answer, Arrival, Order};
+use super::program::{self, Arrival};
+use crate::Error;
 
 /// The port a far end on a machine of its own is reached at by the roll.
 pub const CONTROL_PORT: u16 = 7423;
@@ -57,18 +59,30 @@ pub fn listening() -> Vec<String> {
 
 /// One Send Port a receiver takes from: its user, the password it logs in
 /// by, and its name, as a line `user\t<user>\t<password>\t<Send Port>`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct User {
-    pub user: String,
+    /// The account the Send Port logs in as.
+    pub account: String,
     pub password: String,
     pub port: String,
+}
+
+impl std::fmt::Debug for User {
+    /// The account and the Send Port; never the password.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("User")
+            .field("account", &self.account)
+            .field("port", &self.port)
+            .finish_non_exhaustive()
+    }
 }
 
 impl User {
     /// The user as one line.
     #[must_use]
     pub fn line(&self) -> String {
-        format!("user\t{}\t{}\t{}", self.user, self.password, self.port)
+        format!("user\t{}\t{}\t{}", self.account, self.password, self.port)
     }
 
     /// The user a line says, if it says one.
@@ -78,9 +92,9 @@ impl User {
         if parts.next()? != "user" {
             return None;
         }
-        let (user, password, port) = (parts.next()?, parts.next()?, parts.next()?);
+        let (account, password, port) = (parts.next()?, parts.next()?, parts.next()?);
         parts.next().is_none().then(|| Self {
-            user: user.to_string(),
+            account: account.to_string(),
             password: password.to_string(),
             port: port.to_string(),
         })
@@ -95,10 +109,11 @@ impl User {
 ///
 /// REFUSED, in words, where a file does not read or they are no
 /// certificate.
-pub fn identity(folder: &Path) -> Result<Arc<tls::ServerConfig>, String> {
+pub fn identity(folder: &Path) -> Result<Arc<tls::ServerConfig>, Error> {
     let file = |leaf: &str| {
         let path = folder.join(leaf);
-        std::fs::read(&path).map_err(|error| format!("REFUSED: {}: {error}", path.display()))
+        std::fs::read(&path)
+            .map_err(|error| Error::failed(format!("REFUSED: {}", path.display()), error))
     };
     tls::Identity::from_pem(
         &file("node.pem")?,
@@ -107,7 +122,12 @@ pub fn identity(folder: &Path) -> Result<Arc<tls::ServerConfig>, String> {
     )
     .and_then(|identity| identity.server())
     .map(Arc::new)
-    .map_err(|error| format!("REFUSED: the certificate in {}: {error}", folder.display()))
+    .map_err(|error| {
+        Error::failed(
+            format!("REFUSED: the certificate in {}", folder.display()),
+            error,
+        )
+    })
 }
 
 /// Serve the roll's sessions at `listener`, each over Xmip's mutual TLS
@@ -119,7 +139,7 @@ pub fn serve(
     listener: &TcpListener,
     config: &Arc<tls::ServerConfig>,
     sftp: &str,
-    ended: &(dyn Fn(Result<(String, u64), String>) + Sync),
+    ended: &(dyn Fn(Result<(String, u64), Error>) + Sync),
 ) {
     // Each session on a thread of its own, so one the roll left open never
     // keeps the next from being answered.
@@ -139,47 +159,21 @@ fn session(
     stream: std::net::TcpStream,
     config: &Arc<tls::ServerConfig>,
     sftp: &str,
-) -> Result<(String, u64), String> {
-    let guarded = tls::server(stream, Arc::clone(config)).map_err(|error| error.to_string())?;
-    let split = tls::duplex::split(guarded).map_err(|error| error.to_string())?;
+) -> Result<(String, u64), Error> {
+    let guarded = tls::server(stream, Arc::clone(config)).map_err(Error::of)?;
+    let split = tls::duplex::split(guarded).map_err(Error::of)?;
     let mut lines = BufReader::new(split.reading).lines().map_while(Result::ok);
     let mut writing = split.writing;
     let what = lines.next().unwrap_or_default();
     match what.as_str() {
-        SENDER => Ok((what, sending(lines, &mut writing))),
+        // A sender's session: ready said, then each order carried out and
+        // answered, as on one computer.
+        SENDER => Ok((what, program::sending_each(lines, &mut writing, None))),
         RECEIVER => receiving(lines, writing, sftp).map(|taken| (what, taken)),
-        other => Err(format!(
+        other => Err(Error::refused(format!(
             "a session is a {SENDER} or a {RECEIVER}, not '{other}'"
-        )),
+        ))),
     }
-}
-
-/// A sender's session: ready said, then each order carried out and
-/// answered; how many it dropped.
-fn sending(lines: impl Iterator<Item = String>, output: &mut impl Write) -> u64 {
-    let said = |output: &mut dyn Write, line: &str| {
-        writeln!(output, "{line}").and_then(|()| output.flush())
-    };
-    if said(output, program::READY).is_err() {
-        return 0;
-    }
-    let mut dropped = 0;
-    for line in lines {
-        let Some(order) = Order::read(&line) else {
-            continue;
-        };
-        let answer = match order.carried() {
-            Ok(at) => {
-                dropped += 1;
-                Answer::Dropped(order.name, at)
-            }
-            Err(problem) => Answer::Failed(order.name, problem),
-        };
-        if said(output, &answer.line()).is_err() {
-            break;
-        }
-    }
-    dropped
 }
 
 /// A receiver's session: its users read until [`SERVE`], served over SFTP,
@@ -189,7 +183,7 @@ fn receiving(
     mut lines: impl Iterator<Item = String>,
     output: impl Write + Send + 'static,
     sftp: &str,
-) -> Result<u64, String> {
+) -> Result<u64, Error> {
     let mut users = Vec::new();
     for line in lines.by_ref() {
         if line == SERVE {
@@ -205,20 +199,22 @@ fn receiving(
         let (telling, port) = (tell.clone(), user.port.clone());
         let directory = Directory::default().telling(Arc::new(move |name: &str| {
             let at = observe::now_unix_nanos();
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "a put told once the session's telling has ended is one the roll no \
+                          longer hears"
+            )]
             let _ = telling.send((port.clone(), name.to_string(), at));
         }));
         let shared: Shared = Arc::new(Mutex::new(directory));
-        directories.insert(user.user.clone(), Arc::clone(&shared));
+        directories.insert(user.account.clone(), Arc::clone(&shared));
         ports.insert(user.port, shared);
-        enrolled.push((user.user, user.password));
+        enrolled.push((user.account, user.password));
     }
     let serving = crate::far_end::serving(sftp, directories, enrolled)?;
     let output = Arc::new(Mutex::new(output));
-    let said = |line: &str| {
-        let mut output = output.lock().unwrap_or_else(PoisonError::into_inner);
-        writeln!(output, "{line}").and_then(|()| output.flush())
-    };
-    said(program::READY).map_err(|error| format!("could not say it is ready: {error}"))?;
+    program::said(&output, program::READY)
+        .map_err(|error| Error::failed("could not say it is ready", error))?;
     // Each put told, taken off its directory and said with its bytes, on a
     // thread of its own: the directory tells while it is held.
     let telling = {
@@ -229,25 +225,20 @@ fn receiving(
             // directories that tell are this thread's own to the last.
             for (port, name, at_unix_nanos) in puts.iter().take_while(|(port, ..)| !port.is_empty())
             {
-                let bytes = ports.get(&port).and_then(|shared| {
-                    shared
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .files
-                        .remove(&name)
-                });
+                let bytes = ports
+                    .get(&port)
+                    .and_then(|shared| shared.locked().files.remove(&name));
                 let Some(bytes) = bytes else {
                     continue;
                 };
                 taken += 1;
-                let arrival = Arrival {
-                    port,
-                    name,
-                    at_unix_nanos,
-                    bytes,
-                };
-                let mut output = output.lock().unwrap_or_else(PoisonError::into_inner);
-                let _ = writeln!(output, "{}", arrival.line()).and_then(|()| output.flush());
+                let arrival = Arrival::line_of(&port, &name, at_unix_nanos, &bytes);
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "an output that fails is a session the roll has ended: no one is \
+                              left to tell"
+                )]
+                let _ = program::said(&output, &arrival);
             }
             taken
         })
@@ -258,9 +249,15 @@ fn receiving(
     // the next session binds its port.
     let stopped = serving
         .stop()
-        .map_err(|error| format!("the far end did not stop: {error}"));
+        .map_err(|error| Error::failed("the far end did not stop", error));
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "the telling thread ends at this word or has ended already; its join says which"
+    )]
     let _ = tell.send((String::new(), String::new(), 0));
-    let taken = telling.join().unwrap_or_default();
+    let taken = telling
+        .join()
+        .map_err(|thrown| Error::panicked("the receiver's telling", &*thrown))?;
     stopped.map(|()| taken)
 }
 
@@ -273,27 +270,35 @@ fn receiving(
 ///
 /// REFUSED, in words, where its certificate does not read, its port is not
 /// given, or the manager did not start it.
-pub fn run(name: &str, folder: &Path, ended: Ended) -> Result<u8, String> {
+pub fn run(name: &str, folder: &Path, ended: Ended) -> Result<u8, Error> {
     let config = identity(folder)?;
     let listener = TcpListener::bind(("0.0.0.0", CONTROL_PORT))
-        .map_err(|error| format!("REFUSED: port {CONTROL_PORT}: {error}"))?;
+        .map_err(|error| Error::failed(format!("REFUSED: port {CONTROL_PORT}"), error))?;
     let sftp = format!("0.0.0.0:{FAR_END_PORT}");
     #[cfg(windows)]
     {
         use runtime::registration::control_manager::{self, Reporter};
         let (stop, stopped) = mpsc::channel::<()>();
         let stopping = Box::new(move |_: &'static str| {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "a stop sent where the serving has ended already has nothing to stop"
+            )]
             let _ = stop.send(());
         });
         let serving = Box::new(move |reporter: &Reporter| {
             std::thread::spawn(move || serve(&listener, &config, &sftp, &*ended));
             reporter.running();
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "a stop said and a stopper gone both mean the service stops"
+            )]
             let _ = stopped.recv();
             reporter.stopping();
             0
         });
         let service = runtime::registration::node_service_name(name);
-        control_manager::run(&service, stopping, serving)
+        control_manager::run(&service, stopping, serving).map_err(Error::told)
     }
     // Its unit is the runtime's, `Type=notify`: systemd counts it started
     // once it says it is ready, its port open, and stopped it every 90
@@ -303,14 +308,16 @@ pub fn run(name: &str, folder: &Path, ended: Ended) -> Result<u8, String> {
         let _ = name;
         let serving = std::thread::spawn(move || serve(&listener, &config, &sftp, &*ended));
         runtime::registration::readiness::ready();
-        let _ = serving.join();
+        serving
+            .join()
+            .map_err(|thrown| Error::panicked("the far end's serving", &*thrown))?;
         Ok(0)
     }
 }
 
 /// What a served far end tells of each session as it ends: what it was for
 /// it and how many files it carried, or why it failed.
-pub type Ended = Box<dyn Fn(Result<(String, u64), String>) + Send + Sync>;
+pub type Ended = Box<dyn Fn(Result<(String, u64), Error>) + Send + Sync>;
 
 /// The far end `name` registered as the service that serves, its
 /// certificate in `folder`, its audit beside it, and started: through the
@@ -320,10 +327,10 @@ pub type Ended = Box<dyn Fn(Result<(String, u64), String>) + Send + Sync>;
 /// # Errors
 ///
 /// The service manager's refusal, in its words.
-pub fn install(name: &str, folder: &Path) -> Result<String, String> {
+pub fn install(name: &str, folder: &Path) -> Result<String, Error> {
     use runtime::registration::{ServiceDefinition, apply, node_service_name};
     let executable =
-        std::env::current_exe().map_err(|error| format!("this program's own path: {error}"))?;
+        std::env::current_exe().map_err(|error| Error::failed("this program's own path", error))?;
     let configuration = folder.display().to_string();
     let service = ServiceDefinition {
         name: node_service_name(name),
@@ -335,9 +342,9 @@ pub fn install(name: &str, folder: &Path) -> Result<String, String> {
              {CONTROL_PORT}, and a receiver's Send Ports on {FAR_END_PORT}."
         ),
         executable: executable.display().to_string(),
-        arguments: ["--name", name, "--serve", "--configuration", &configuration]
-            .map(String::from)
-            .to_vec(),
+        arguments: Vec::from(
+            ["--name", name, "--serve", "--configuration", &configuration].map(String::from),
+        ),
         service_identity: None,
         working_directory: configuration.clone(),
         environment: vec![(
@@ -346,7 +353,7 @@ pub fn install(name: &str, folder: &Path) -> Result<String, String> {
         )],
         local: None,
     };
-    apply::register(&service, name, &|| Ok(()))?;
+    apply::register(&service, name, &|| Ok(())).map_err(Error::told)?;
     Ok(format!("{} registered and started", service.name))
 }
 
@@ -357,7 +364,7 @@ mod tests {
     #[test]
     fn a_user_line_reads_back_as_written_and_a_stranger_as_nothing() {
         let user = User {
-            user: "sales-orders-to-erp".to_string(),
+            account: "sales-orders-to-erp".to_string(),
             password: "secret".to_string(),
             port: "Sales orders to ERP".to_string(),
         };

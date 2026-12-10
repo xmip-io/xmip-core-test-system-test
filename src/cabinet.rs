@@ -80,6 +80,7 @@ pub(crate) fn file_through(store: &dyn ArchiveStore, item: ArchiveItem) -> Filed
 
 /// Parquet: one item is one Parquet file under the directory, read back with
 /// a real Parquet reader.
+#[derive(Debug)]
 pub struct ParquetCabinet {
     store: ParquetArchive,
 }
@@ -105,6 +106,7 @@ impl Cabinet for ParquetCabinet {
 
 /// `SQLite`: one item is one row of one database file under the directory,
 /// restored by row id.
+#[derive(Debug)]
 pub struct SqliteCabinet {
     store: SqlArchive<Sqlite>,
 }
@@ -130,6 +132,7 @@ impl Cabinet for SqliteCabinet {
 
 /// File: one item is one file under the directory with its metadata in a
 /// sidecar beside it, and the receipt's checksum is checked on the way back.
+#[derive(Debug)]
 pub struct FileCabinet {
     store: FileArchive,
 }
@@ -155,6 +158,7 @@ impl Cabinet for FileCabinet {
 
 /// SQL script: one item is one `INSERT` appended to a script per data type
 /// under the directory, restored by reading the script back.
+#[derive(Debug)]
 pub struct SqlScriptCabinet {
     store: SqlScriptArchive,
 }

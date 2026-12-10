@@ -6,6 +6,8 @@
 use xfirewall::Firewall;
 use xproxy::Proxies;
 
+use crate::Error;
+
 /// The Reference Environment's file, from this repository's root: written
 /// once, for [`CLUSTER`] and [`FILE`] alike.
 macro_rules! reference {
@@ -33,10 +35,10 @@ pub const FIREWALL: &str = include_str!("../configuration/reference-environment-
 ///
 /// # Errors
 /// Where the file does not read, or it and the Reference Environment
-/// disagree (`Firewall::agrees`).
-pub fn firewall() -> Result<Firewall, String> {
-    let firewall = Firewall::read(FIREWALL)?;
-    firewall.agrees(CLUSTER)?;
+/// disagree (`Firewall::agrees`), in the firewall's words.
+pub fn firewall() -> Result<Firewall, Error> {
+    let firewall = Firewall::read(FIREWALL).map_err(Error::told)?;
+    firewall.agrees(CLUSTER).map_err(Error::told)?;
     Ok(firewall)
 }
 
@@ -53,16 +55,17 @@ pub const PROXY: &str = include_str!("../configuration/reference-environment-pro
 ///
 /// # Errors
 /// Where the file does not read, or names a node the Reference Environment
-/// does not declare (`Proxies::agrees`).
-pub fn proxies() -> Result<Proxies, String> {
-    let proxies = Proxies::read(PROXY)?;
-    proxies.agrees(CLUSTER)?;
+/// does not declare (`Proxies::agrees`), in the settings' words.
+pub fn proxies() -> Result<Proxies, Error> {
+    let proxies = Proxies::read(PROXY).map_err(Error::told)?;
+    proxies.agrees(CLUSTER).map_err(Error::told)?;
     Ok(proxies)
 }
 
 /// How a roll names its cluster for a person: the short name the Reference
 /// Environment declares, `[service] short_name`, and its file. A file
-/// declaring none names the file alone.
+/// declaring none, or not read (a test holds that the shipped one reads),
+/// names the file alone.
 #[must_use]
 pub fn naming() -> observe::Naming {
     observe::Naming {
@@ -85,8 +88,8 @@ mod tests {
     #[test]
     fn a_roll_names_its_cluster_by_the_short_name_its_file_declares() {
         let declared = configure::service::short_name(CLUSTER)
-            .expect("the Reference Environment reads")
-            .expect("the Reference Environment declares a short name");
+            .expect("the Reference Environment should read")
+            .expect("the Reference Environment should declare a short name");
         let naming = naming();
         assert_eq!(naming.short_name, declared.as_str());
         let xmip = std::path::Path::new(FILE)
@@ -94,7 +97,7 @@ mod tests {
             .is_some_and(|extension| extension.eq_ignore_ascii_case("xmip"));
         assert!(xmip && FILE.starts_with("test/"), "{FILE}");
         assert_eq!(
-            configure::cluster::cluster_name(CLUSTER).expect("reads"),
+            configure::cluster::cluster_name(CLUSTER).expect("the cluster's name should read"),
             Some(declared.to_string()),
             "the file names the cluster by its short name"
         );
@@ -112,7 +115,7 @@ mod tests {
             configure::cluster::environment_file(CLUSTER, xproxy::PROXY),
             Ok(Some("reference-environment-proxy.toml".to_string()))
         );
-        let proxies = proxies().expect("the proxy settings read and agree");
+        let proxies = proxies().expect("the proxy settings should read and agree");
         let cluster = configure::fixture::test_cluster();
         let alone = |role: &str| {
             cluster
@@ -127,7 +130,7 @@ mod tests {
         // in front of the first that receives alone.
         assert!(proxies.settings(sending[2]).is_some(), "{sending:?}");
         assert!(proxies.in_front_of(receiving[0]).is_some(), "{receiving:?}");
-        let far_ends = crate::external::named(CLUSTER).expect("named");
+        let far_ends = crate::external::named(CLUSTER).expect("the far ends should be named");
         assert_eq!(far_ends.proxies, ["PRX1", "PRX2", "RPX1"]);
     }
 }

@@ -8,6 +8,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use crate::Error;
 use crate::roster::Roster;
 use crate::scenario;
 
@@ -36,7 +37,7 @@ const PUBLISHED: &str = "XMIP_SYSTEM_TEST_PUBLISHED";
 /// # Errors
 ///
 /// When a name is no scenario, as [`scenario::chosen`] refuses it.
-pub fn scenarios() -> Result<Vec<String>, String> {
+pub fn scenarios() -> Result<Vec<String>, Error> {
     let raw = std::env::var("XMIP_SYSTEM_TEST_SCENARIOS").ok();
     scenario::chosen(raw.as_deref())
 }
@@ -61,10 +62,9 @@ pub const CLUSTER_FILE: &str = "XMIP_SYSTEM_TEST_CLUSTER_FILE";
 ///
 /// When no file is named or it cannot be read, or a word is no role or no
 /// Node capability: REFUSED, naming the file (ADR-0055).
-pub fn roster() -> Result<Roster, String> {
+pub fn roster() -> Result<Roster, Error> {
     let (file, text) = cluster_file()?;
-    Roster::of_cluster(&text)
-        .map_err(|problem| format!("REFUSED: the cluster file {}: {problem}", file.display()))
+    Roster::of_cluster(&text).map_err(|problem| refused_file(&file, problem))
 }
 
 /// The run's cluster file [`CLUSTER_FILE`] names, and its text.
@@ -72,19 +72,26 @@ pub fn roster() -> Result<Roster, String> {
 /// # Errors
 ///
 /// When no file is named or it cannot be read: REFUSED, naming the file.
-pub fn cluster_file() -> Result<(PathBuf, String), String> {
+pub fn cluster_file() -> Result<(PathBuf, String), Error> {
     let file = std::env::var_os(CLUSTER_FILE)
         .filter(|named| !named.is_empty())
         .map(PathBuf::from)
         .ok_or_else(|| {
-            format!(
+            Error::refused(format!(
                 "REFUSED: a roll spawns the nodes of a cluster's cluster.xmip; \
                  {CLUSTER_FILE} names none."
-            )
+            ))
         })?;
-    let text = std::fs::read_to_string(&file)
-        .map_err(|error| format!("REFUSED: the cluster file {}: {error}", file.display()))?;
+    let text = std::fs::read_to_string(&file).map_err(|error| refused_file(&file, error))?;
     Ok((file, text))
+}
+
+/// The cluster file `file` REFUSED for `problem`, naming it.
+fn refused_file(file: &Path, problem: impl Into<crate::error::Source>) -> Error {
+    Error::failed(
+        format!("REFUSED: the cluster file {}", file.display()),
+        problem,
+    )
 }
 
 /// The `xmip-service` a roll starts each node it does not simulate as,
@@ -115,7 +122,7 @@ pub fn service() -> Option<PathBuf> {
 ///
 /// REFUSED, in words, where an entry is malformed ([`Machines::parse`],
 /// [`Machines::published`]).
-pub fn machines() -> Result<Option<Machines>, String> {
+pub fn machines() -> Result<Option<Machines>, Error> {
     let given = |name: &str| {
         std::env::var(name)
             .ok()
@@ -149,15 +156,15 @@ impl Machines {
     /// REFUSED, naming the entry, where it is no `name=address`, its name is
     /// none a process can carry, its address is no IP address, or a name is
     /// said twice.
-    pub fn parse(said: &str) -> Result<Self, String> {
+    pub fn parse(said: &str) -> Result<Self, Error> {
         let mut machines: Vec<(String, IpAddr)> = Vec::new();
         for entry in said.split(',').map(str::trim).filter(|one| !one.is_empty()) {
             let refused = |why: &str| {
-                format!(
+                Error::refused(format!(
                     "REFUSED: {MACHINES} says {entry}, {why}; Start-XmipTest -VirtualMachine \
                      sets it from what Deploy-XmipEnvironment recorded, -Container from the \
                      containers it made"
-                )
+                ))
             };
             let (name, address) = entry
                 .split_once('=')
@@ -168,6 +175,11 @@ impl Machines {
                     "and a name is letters, digits and hyphens starting with a letter",
                 ));
             }
+            #[expect(
+                clippy::map_err_ignore,
+                reason = "the entry and why it is refused are the operator's words; the \
+                          parser's own would change what Start-XmipTest shows"
+            )]
             let address: IpAddr = address
                 .trim()
                 .parse()
@@ -191,13 +203,13 @@ impl Machines {
     ///
     /// REFUSED, naming the entry, where it is no `name:port=address:port`,
     /// its name is no machine's, or a listener is said twice.
-    pub fn published(mut self, said: &str) -> Result<Self, String> {
+    pub fn published(mut self, said: &str) -> Result<Self, Error> {
         for entry in said.split(',').map(str::trim).filter(|one| !one.is_empty()) {
             let refused = |why: &str| {
-                format!(
+                Error::refused(format!(
                     "REFUSED: {PUBLISHED} says {entry}, {why}; Start-XmipTest -Container sets \
                      it from the ports it published"
-                )
+                ))
             };
             let (listener, at) = entry
                 .split_once('=')
@@ -207,6 +219,11 @@ impl Machines {
                 .split_once(':')
                 .and_then(|(name, port)| Some((name, port.parse::<u16>().ok()?)))
                 .ok_or_else(|| refused("whose listener is no name:port"))?;
+            #[expect(
+                clippy::map_err_ignore,
+                reason = "the entry and why it is refused are the operator's words; the \
+                          parser's own would change what Start-XmipTest shows"
+            )]
             let at: SocketAddr = at
                 .trim()
                 .parse()
@@ -279,6 +296,11 @@ pub fn certificate() -> Option<PathBuf> {
 /// The directory a roll publishes in: `XMIP_SYSTEM_TEST_AREA`, where
 /// `Start-XmipTest` keeps the run, else the temp directory.
 #[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the area where Start-XmipTest named none, as before; recorded: rust-style.md 5f \
+              allows the roll's own folder alone (the operation redo, 2026-12-09)"
+)]
 pub fn publish_area() -> PathBuf {
     std::env::var_os("XMIP_SYSTEM_TEST_AREA")
         .filter(|named| !named.is_empty())
@@ -412,7 +434,7 @@ mod tests {
             ),
         ];
         for (said, why) in cases {
-            let refused = Machines::parse(&said).expect_err(&said);
+            let refused = Machines::parse(&said).expect_err(&said).to_string();
             assert!(
                 refused.starts_with(&format!("REFUSED: {MACHINES} says ")),
                 "{refused}"
@@ -466,7 +488,11 @@ mod tests {
             ),
         ];
         for (said, why) in cases {
-            let refused = machines.clone().published(&said).expect_err(&said);
+            let refused = machines
+                .clone()
+                .published(&said)
+                .expect_err(&said)
+                .to_string();
             assert!(
                 refused.starts_with(&format!("REFUSED: {PUBLISHED} says ")),
                 "{refused}"

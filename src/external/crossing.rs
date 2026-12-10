@@ -97,7 +97,7 @@ impl Externals {
                     "{sender} dropped into {} on {}, which the firewall refuses it",
                     placement.name, placement.node
                 )),
-                Err(problem) => Err(problem),
+                Err(problem) => Err(problem.to_string()),
             },
         };
         Trial {

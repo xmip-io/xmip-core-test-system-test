@@ -73,10 +73,10 @@ impl Rotation {
             Stage::Send => self.spread.receives(party),
             _ => self.spread.sends(party),
         };
-        let candidates: Vec<String> = over.into_iter().filter(|one| one != STEADY).collect();
+        let candidates: Vec<&str> = over.into_iter().filter(|one| *one != STEADY).collect();
         let mixed = mix(turn);
         let at = usize::try_from(mixed % candidates.len().max(1) as u64).ok()?;
-        let transport = candidates.get(at)?.clone();
+        let transport = (*candidates.get(at)?).to_string();
         let stream = turn % 2 == 1;
         let contract = stream.then(|| {
             let index = usize::try_from((mixed >> 16) % CONTRACTS.len() as u64).unwrap_or(0);
@@ -199,7 +199,11 @@ mod tests {
         let rotation = rotation();
         let count = Parties::configured().all().len() as u64;
         let turns: Vec<Strike> = (0..4 * count)
-            .map(|turn| rotation.turn(turn).expect("a target every turn"))
+            .map(|turn| {
+                rotation
+                    .turn(turn)
+                    .expect("every turn should have a target")
+            })
             .collect();
         let parties: std::collections::BTreeSet<usize> = turns.iter().map(|s| s.party).collect();
         assert_eq!(parties.len() as u64, count, "every Party has its bad day");
@@ -217,7 +221,7 @@ mod tests {
                 _ => spread.sends(strike.party),
             };
             assert!(
-                theirs.contains(&strike.transport),
+                theirs.contains(&strike.transport.as_str()),
                 "turn {turn}: its Party's"
             );
             assert_ne!(strike.transport, STEADY);
@@ -230,7 +234,7 @@ mod tests {
         let rotation = rotation();
         let turn = 1000;
         let start = turn * PERIOD;
-        let strike = rotation.turn(turn).expect("a target");
+        let strike = rotation.turn(turn).expect("the turn should have a target");
         let contract = strike.contract.unwrap_or(CONTRACTS[0]);
         let at = |seconds| rotation.fault_for(strike.stage, &strike.transport, contract, seconds);
         assert_eq!(at(start), Some(strike.fault));
@@ -247,7 +251,10 @@ mod tests {
             None
         );
         if let Some(only) = strike.contract {
-            let another = CONTRACTS.into_iter().find(|one| *one != only).expect("two");
+            let another = CONTRACTS
+                .into_iter()
+                .find(|one| *one != only)
+                .expect("there should be two contracts");
             let spared = rotation.fault_for(strike.stage, &strike.transport, another, start);
             assert_eq!(
                 spared, None,

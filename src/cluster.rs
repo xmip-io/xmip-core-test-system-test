@@ -44,10 +44,10 @@ mod orders;
 mod quick;
 mod spawned;
 
-use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
+use std::{fmt, io};
 
 use observe::Snapshot;
 
@@ -90,6 +90,21 @@ pub struct Cluster {
     changed: bool,
 }
 
+impl fmt::Debug for Cluster {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Cluster")
+            .field("binary", &self.binary)
+            .field("shared", &self.shared)
+            .field("orders", &self.orders)
+            .field("liveness", &self.liveness)
+            .field("nodes", &self.names().collect::<Vec<_>>())
+            .field("said", &self.said)
+            .field("changed", &self.changed)
+            .finish_non_exhaustive()
+    }
+}
+
 impl Cluster {
     /// Spawn one node process per name in `orders` over `shared`, each
     /// publishing to `snapshots/<name>.xmip` and each running an image named
@@ -117,7 +132,12 @@ impl Cluster {
     ) -> io::Result<Self> {
         std::fs::create_dir_all(shared)?;
         std::fs::create_dir_all(snapshots)?;
-        std::fs::remove_file(shared.join("stop")).ok();
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "no stop file left from a run before is the usual case; one that stays \
+                      stops every node at once, which the board shows"
+        )]
+        let _ = std::fs::remove_file(shared.join("stop"));
 
         let mut cluster = Self {
             binary: binary.to_path_buf(),
@@ -216,12 +236,19 @@ impl Cluster {
             .iter()
             .map(|node| node.process_record(now))
             .collect();
-        let said: Vec<_> = records
+        let same = records
             .iter()
-            .map(|record| (record.health, record.evidence.clone()))
-            .collect();
-        self.changed = said != self.said || self.nodes.iter().any(|node| node.fresh);
+            .map(|record| (record.health, record.evidence.as_str()))
+            .eq(self
+                .said
+                .iter()
+                .map(|(health, evidence)| (*health, evidence.as_str())));
+        self.changed = !same || self.nodes.iter().any(|node| node.fresh);
         if self.changed {
+            let said = records
+                .iter()
+                .map(|record| (record.health, record.evidence.clone()))
+                .collect();
             let mut view = Snapshot::new();
             for (node, record) in self.nodes.iter().zip(records) {
                 view.merge(&node.published);
@@ -263,21 +290,29 @@ impl Cluster {
         // cluster longer than a node may stay silent, and that is not the
         // node's silence.
         node.listen();
-        if node.hung(&self.liveness) {
-            node.kill();
-            node.restarts += 1;
-            let (name, path) = (node.name.clone(), node.path.clone());
-            match self.start(&name, &path) {
-                Ok(child) => self.nodes[index].restarted(child),
-                Err(error) => eprintln!("cluster: could not restart {name}: {error}"),
-            }
+        if !node.hung(&self.liveness) {
+            return;
+        }
+        node.kill();
+        node.restarts += 1;
+        let node = &self.nodes[index];
+        match self.start(&node.name, &node.path) {
+            Ok(child) => self.nodes[index].restarted(child),
+            Err(error) => eprintln!(
+                "cluster: could not restart {}: {error}",
+                self.nodes[index].name
+            ),
         }
     }
 
     /// Ask every node to leave — the stop file — wait for them, and kill what
     /// remains after the wait.
     pub fn stop(&mut self) {
-        std::fs::write(self.shared.join("stop"), b"stop").ok();
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "a stop file not written is a wait the kill after it ends"
+        )]
+        let _ = std::fs::write(self.shared.join("stop"), b"stop");
         let started = Instant::now();
         while self.alive() > 0 && started.elapsed() < STOP_WAIT {
             for node in &mut self.nodes {
@@ -319,10 +354,11 @@ impl Cluster {
 }
 
 impl Drop for Cluster {
-    /// A failing test leaves no orphans.
+    /// A failing test leaves no orphans: every node killed, never waited
+    /// for ([`Cluster::stop`] waits).
     fn drop(&mut self) {
         for node in &mut self.nodes {
-            node.kill();
+            node.signal_kill();
         }
     }
 }

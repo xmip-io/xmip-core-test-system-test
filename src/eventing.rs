@@ -22,6 +22,7 @@
 //! ones: one paused in the hub is seen to fill, and one removed is seen gone.
 
 use std::collections::BTreeMap;
+use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -40,7 +41,7 @@ use xevent::Event;
 use xevent::filter::Filter;
 use xevent::outcome::Outcome;
 
-use crate::process_audit;
+use crate::{Error, process_audit};
 
 /// The Party that hears a node's Events, as the System Tests declare it: its
 /// identifier and the name an operator reads it by, here and nowhere else.
@@ -71,9 +72,24 @@ const CAPACITY: usize = 64;
 pub struct Eventing {
     node: String,
     stages: Vec<Stage>,
-    _listening: Option<Listener>,
+    /// The subscription called back on every Event, held while the node
+    /// runs.
+    listening: Option<Listener>,
     drained: Option<EventSubscription>,
     failing: BTreeMap<Stage, usize>,
+}
+
+impl fmt::Debug for Eventing {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Eventing")
+            .field("node", &self.node)
+            .field("stages", &self.stages)
+            .field("listening", &self.listening.is_some())
+            .field("drained", &self.drained.is_some())
+            .field("failing", &self.failing)
+            .finish()
+    }
 }
 
 impl Eventing {
@@ -90,28 +106,24 @@ impl Eventing {
         )]);
         let parties = subscribing();
         let subscribed = |filter: Filter| {
-            runtime::plane::caller::subscriber(&parties, &filter, audit).and_then(|subscriber| {
-                hub.subscribe(subscriber, filter, CAPACITY)
-                    .map_err(|refused| refused.to_string())
-            })
+            runtime::plane::caller::subscriber(&parties, &filter, audit)
+                .map_err(Error::told)
+                .and_then(|subscriber| {
+                    hub.subscribe(subscriber, filter, CAPACITY)
+                        .map_err(Error::of)
+                })
         };
-        let listening = subscribed(Filter::everything().beneath(node)).and_then(|subscription| {
-            subscription
-                .listen(|_| {})
-                .map_err(|error| error.to_string())
-        });
+        let listening = subscribed(Filter::everything().beneath(node))
+            .and_then(|subscription| subscription.listen(|_| {}).map_err(Error::of));
         let drained = subscribed(Filter::everything().ending(Outcome::Failure).beneath(node));
-        let listening = listening
-            .map_err(|problem| process_audit::fail(audit, "subscribe", &problem))
-            .ok();
-        let drained = drained
-            .map_err(|refused| process_audit::fail(audit, "subscribe", &refused))
-            .ok();
+        let failed = |problem: &Error| process_audit::fail(audit, "subscribe", problem);
+        let listening = listening.inspect_err(failed).ok();
+        let drained = drained.inspect_err(failed).ok();
 
         Self {
             node: node.to_string(),
             stages: capability.stages(),
-            _listening: listening,
+            listening,
             drained,
             failing: BTreeMap::new(),
         }
@@ -121,11 +133,19 @@ impl Eventing {
     /// the hub holds in `snapshot`.
     pub fn round(&mut self, snapshot: &mut Snapshot) {
         let hub = Hub::process();
-        for stage in self.stages.clone() {
+        // The stages lent out while each raises, and given back.
+        let stages = std::mem::take(&mut self.stages);
+        for &stage in &stages {
             self.raise(hub, snapshot, stage);
         }
+        self.stages = stages;
 
         if let Some(drained) = &self.drained {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the failures are drained to be counted delivered; the hub's keeping \
+                          thread audits what a drain hands over"
+            )]
             let _ = drained.next(Duration::ZERO, CAPACITY);
         }
         if self
@@ -172,6 +192,11 @@ impl Eventing {
         } else {
             Outcome::Success
         };
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "how many subscriptions took it is the hub's to count: the snapshot \
+                      records what each one holds"
+        )]
         let _ = hub.publish(
             Event::completed(stage, outcome, self.node.clone())
                 .saying("pairs", records.len().to_string())
@@ -224,10 +249,10 @@ mod tests {
         assert!(mine.iter().all(|held| held.node == node));
         // The Party the run's account proves to be, never one the node
         // names (ADR-0019, amendment 2026-11-11).
-        let operations = super::operations().party_id.to_string();
+        let party = operations().party_id.to_string();
         assert!(
             mine.iter()
-                .all(|held| held.subscriber == "operations" && held.party == operations),
+                .all(|held| held.subscriber == "operations" && held.party == party),
             "{mine:?}"
         );
         let failures = mine

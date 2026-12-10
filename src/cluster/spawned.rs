@@ -31,6 +31,7 @@ const GRACE: Duration = Duration::from_secs(2);
 const STOP_WAIT: Duration = Duration::from_secs(10);
 
 /// One cluster process, as the roll that spawned it holds it.
+#[derive(Debug)]
 pub struct Spawned {
     child: Option<Child>,
     /// The directory the cluster shares with its nodes; `stop` in it is how
@@ -135,16 +136,33 @@ impl Spawned {
         if !self.alive() {
             return;
         }
-        std::fs::write(self.shared.join("stop"), b"stop").ok();
+        self.ask_to_leave();
         let started = Instant::now();
         while self.alive() && started.elapsed() < STOP_WAIT {
             self.reap();
             std::thread::sleep(Duration::from_millis(25));
         }
         if let Some(mut child) = self.child.take() {
-            child.kill().ok();
-            child.wait().ok();
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "a cluster that cannot be killed has ended already, and one ended \
+                          is all the roll waits for; the wait reaps it either way"
+            )]
+            {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
         }
+    }
+
+    /// The stop file the whole tree watches, written: the signal alone,
+    /// never waited on.
+    fn ask_to_leave(&self) {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "a stop file not written is a wait the kill after it ends"
+        )]
+        let _ = std::fs::write(self.shared.join("stop"), b"stop");
     }
 
     /// Read the cluster's file; a changed one is parsed. True when this read
@@ -176,8 +194,11 @@ impl Spawned {
 
 impl Drop for Spawned {
     /// A roll that ends any other way leaves no cluster behind, and no nodes
-    /// under it: the cluster is asked first, so it stops its own.
+    /// under it: the cluster is asked to leave, so it stops its own, and is
+    /// never waited for here ([`Spawned::stop`] waits).
     fn drop(&mut self) {
-        self.stop();
+        if self.alive() {
+            self.ask_to_leave();
+        }
     }
 }

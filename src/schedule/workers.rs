@@ -4,10 +4,12 @@
 //! this is the one driver that runs them, for the schedule and the storm
 //! alike, with the order of the verdicts kept whatever the threads did.
 
+use std::fmt;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::exchange::RoundTrip;
 use crate::schedule::CONTRACTS;
+use crate::support::joined;
 use crate::verdict::Contract;
 
 /// Every (transport, contract) pair judged by `judge` from `workers` threads
@@ -20,9 +22,9 @@ use crate::verdict::Contract;
 ///
 /// # Panics
 ///
-/// When a pair's judge panics: a scheduled round that panics is a defect to
-/// fail on loudly, not a verdict to fold in. The storm catches per pair
-/// before reaching here.
+/// When a pair's judge panics, with the judge's own payload: a scheduled
+/// round that panics is a defect to fail on loudly, not a verdict to fold
+/// in. The storm catches per pair before reaching here.
 pub(crate) fn drive_pairs<T, F>(
     transports: &[Box<dyn RoundTrip>],
     workers: usize,
@@ -33,6 +35,15 @@ where
     F: Fn(&dyn RoundTrip, Contract) -> T + Sync,
 {
     drive_selected(transports, &all_pairs(transports), workers, judge)
+}
+
+/// The names of `transports`, listed as `Debug` lists them: what a driver
+/// over them says of them, since an adapter says nothing of itself.
+pub(crate) fn named(transports: &[Box<dyn RoundTrip>]) -> impl fmt::Debug + '_ {
+    fmt::from_fn(move |out| {
+        let names = transports.iter().map(|one| one.transport());
+        out.debug_list().entries(names).finish()
+    })
 }
 
 /// Every transport by every contract, in matrix order.
@@ -112,7 +123,7 @@ where
             .collect();
         hands
             .into_iter()
-            .flat_map(|hand| hand.join().expect("a pair's judge panicked"))
+            .flat_map(|hand| joined(hand.join()))
             .collect()
     });
 

@@ -59,12 +59,7 @@ pub fn named(cluster: &str, what: &str) -> String {
 /// has to be forbidden.
 #[must_use]
 pub fn node_named(cluster: &str, name: &str) -> String {
-    named(cluster, &marked(name))
-}
-
-/// A node's word in a process name.
-fn marked(name: &str) -> String {
-    format!("{NODE}-{name}")
+    format!("{SUITE}-{cluster}-{NODE}-{name}")
 }
 
 /// Why a node cannot be called `name`, if it cannot: a node's name becomes a
@@ -107,20 +102,7 @@ pub fn shaped(name: &str) -> bool {
 ///
 /// When the directory cannot be made, or the image cannot be laid down.
 pub fn of(base: &Path, (cluster, what): (&str, &str)) -> io::Result<PathBuf> {
-    let Some(directory) = image_directory() else {
-        return Ok(base.to_path_buf());
-    };
-    std::fs::create_dir_all(&directory)?;
-    let image = directory.join(format!(
-        "{}{}",
-        named(cluster, what),
-        std::env::consts::EXE_SUFFIX
-    ));
-    if image.is_file() {
-        return Ok(image);
-    }
-    laid(base, &image)?;
-    Ok(image)
+    image(base, &named(cluster, what))
 }
 
 /// The image the node called `name` of `cluster` runs, which is [`of`] with
@@ -130,7 +112,21 @@ pub fn of(base: &Path, (cluster, what): (&str, &str)) -> io::Result<PathBuf> {
 ///
 /// As [`of`].
 pub fn of_node(base: &Path, (cluster, name): (&str, &str)) -> io::Result<PathBuf> {
-    of(base, (cluster, &marked(name)))
+    image(base, &node_named(cluster, name))
+}
+
+/// The image the instance going by `name` runs, as [`of`] says.
+fn image(base: &Path, name: &str) -> io::Result<PathBuf> {
+    let Some(directory) = image_directory() else {
+        return Ok(base.to_path_buf());
+    };
+    std::fs::create_dir_all(&directory)?;
+    let image = directory.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+    if image.is_file() {
+        return Ok(image);
+    }
+    laid(base, &image)?;
+    Ok(image)
 }
 
 /// `image` laid down from `base`, on every system: a hard link, which costs
@@ -167,22 +163,28 @@ pub fn this_process(fallback: &str) -> String {
 /// holds its own image open, so the one that clears the directory cannot
 /// remove its own; `Stop-XmipTest` removes what is left, and the next roll on
 /// the same cluster clears it before it starts.
+#[expect(
+    clippy::let_underscore_must_use,
+    reason = "an image still being run, and so the directory holding it, cannot be \
+              removed and is left for Stop-XmipTest or the next roll"
+)]
 pub fn clear() {
     let Some(directory) = image_directory() else {
         return;
     };
     if let Ok(entries) = std::fs::read_dir(&directory) {
         for entry in entries.flatten() {
-            std::fs::remove_file(entry.path()).ok();
+            let _ = std::fs::remove_file(entry.path());
         }
     }
-    std::fs::remove_dir(&directory).ok();
+    let _ = std::fs::remove_dir(&directory);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::support::test_cluster;
+    use std::assert_matches;
 
     #[test]
     fn a_name_says_the_suite_the_cluster_and_which_of_the_tree_it_is() {
@@ -238,7 +240,8 @@ mod tests {
         let cluster = test_cluster();
         let name = &cluster.node(0).name;
         assert_eq!(
-            of_node(base, (&cluster.name, name)).expect("nothing to do"),
+            of_node(base, (&cluster.name, name))
+                .expect("told no directory, the image should be the binary itself"),
             base.to_path_buf()
         );
     }
@@ -252,11 +255,11 @@ mod tests {
     fn an_image_is_a_link_to_its_binary_where_one_can_be_made() {
         let folder = crate::support::scratch("image");
         let base = folder.join(format!("{SUITE}-node{}", std::env::consts::EXE_SUFFIX));
-        std::fs::write(&base, b"built").expect("a binary");
+        std::fs::write(&base, b"built").expect("the stand-in binary should be written");
         let image = folder.join(format!("{SUITE}-image{}", std::env::consts::EXE_SUFFIX));
-        laid(&base, &image).expect("laid");
+        laid(&base, &image).expect("the image should be laid down");
         let file = runtime::directory_watch::identity(&base);
-        assert!(file.is_some(), "{}", base.display());
+        assert_matches!(file, Some(_), "{}", base.display());
         assert_eq!(runtime::directory_watch::identity(&image), file);
     }
 
@@ -265,13 +268,13 @@ mod tests {
     #[test]
     fn a_process_is_called_what_its_image_is_called() {
         let said = this_process("xmip-system-test-node");
-        let running = std::env::current_exe().expect("a test has an image");
+        let running = std::env::current_exe().expect("a test should have an image");
         assert_eq!(
             said,
             running
                 .file_stem()
                 .and_then(|stem| stem.to_str())
-                .expect("a readable stem")
+                .expect("its stem should be readable")
         );
     }
 }

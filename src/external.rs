@@ -51,12 +51,14 @@ use std::io::Write;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::atomic::Ordering;
+use std::sync::mpsc::RecvTimeoutError;
 use std::time::{Duration, Instant};
 
 use configure::placed::far_ends::far_end_of;
 use configure::placed::{Placed, Placement};
 use xfirewall::{Direction, Firewall, Place};
 
+use crate::Error;
 use crate::carried::{Arrived, Binding, Spot};
 use crate::reference_environment::CLUSTER;
 pub use naming::{Named, named};
@@ -73,6 +75,7 @@ const ANSWER: Duration = Duration::from_secs(5);
 const STOPPING: Duration = Duration::from_secs(5);
 
 /// The far ends of a run, started.
+#[derive(Debug)]
 pub struct Externals {
     senders: Vec<Running>,
     receivers: Vec<Running>,
@@ -128,7 +131,7 @@ impl Externals {
         (cluster, area): (&str, &Path),
         bindings: &[Binding],
         arrived: &Arrived,
-    ) -> Result<(Self, Vec<Binding>), String> {
+    ) -> Result<(Self, Vec<Binding>), Error> {
         let named = named(CLUSTER)?;
         let firewall = crate::reference_environment::firewall()?;
         let behind = bindings
@@ -161,7 +164,7 @@ impl Externals {
         for (turn, name) in named.receivers.iter().enumerate() {
             let into = area.join("external").join(name);
             std::fs::create_dir_all(&into)
-                .map_err(|error| format!("REFUSED: {}: {error}", into.display()))?;
+                .map_err(|error| Error::failed(format!("REFUSED: {}", into.display()), error))?;
             let mut arguments = vec![
                 "--receiver".to_string(),
                 "--into".to_string(),
@@ -230,17 +233,17 @@ impl Externals {
         placement: &Placement,
         bytes: &[u8],
         (to, name): (&str, &str),
-    ) -> Result<(&str, Instant), String> {
+    ) -> Result<(&str, Instant), Error> {
         let turn = if let Some(firewall) = &self.firewall {
             let place = Place::Path(placement.folded());
             let opened = firewall.far_end_at(&placement.node, Direction::Inbound, &place);
             opened
                 .and_then(|named| self.senders.iter().position(|one| one.name == named))
                 .ok_or_else(|| {
-                    format!(
+                    Error::refused(format!(
                         "no opening of the firewall lets a sender reach {} on {}",
                         placement.name, placement.node
-                    )
+                    ))
                 })?
         } else {
             let turn = far_end_of(self.turn, self.senders.len());
@@ -261,9 +264,10 @@ impl Externals {
                 sender.carried.fetch_add(1, Ordering::Relaxed);
                 Ok((&sender.name, program::instant_of(at)))
             }
-            Answer::Failed(_, problem) => {
-                Err(format!("{} could not drop it: {problem}", sender.name))
-            }
+            Answer::Failed(_, problem) => Err(Error::refused(format!(
+                "{} could not drop it: {problem}",
+                sender.name
+            ))),
         }
     }
 
@@ -272,25 +276,39 @@ impl Externals {
     /// # Errors
     ///
     /// The sender said nothing of it in time, or has ended, in words.
-    fn answered(&mut self, turn: usize, order: &Order) -> Result<Answer, String> {
-        let sender = self.senders.get_mut(turn).ok_or("no sender is running")?;
+    fn answered(&mut self, turn: usize, order: &Order) -> Result<Answer, Error> {
+        let sender = self
+            .senders
+            .get_mut(turn)
+            .ok_or_else(|| Error::refused("no sender is running"))?;
         let line = order.line()?;
         let input = sender
             .input
             .as_mut()
-            .ok_or_else(|| format!("{} has ended", sender.name))?;
+            .ok_or_else(|| Error::refused(format!("{} has ended", sender.name)))?;
         writeln!(input, "{line}")
             .and_then(|()| input.flush())
-            .map_err(|error| format!("{} was not told of {}: {error}", sender.name, order.name))?;
+            .map_err(|error| {
+                Error::failed(
+                    format!("{} was not told of {}", sender.name, order.name),
+                    error,
+                )
+            })?;
         let deadline = Instant::now() + ANSWER;
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
-            let said = sender.said.recv_timeout(left).map_err(|_| {
-                format!(
-                    "{} said nothing of {} within {ANSWER:?}",
-                    sender.name, order.name
-                )
-            })?;
+            let said = sender
+                .said
+                .recv_timeout(left)
+                .map_err(|error| match error {
+                    RecvTimeoutError::Timeout => Error::refused(format!(
+                        "{} said nothing of {} within {ANSWER:?}",
+                        sender.name, order.name
+                    )),
+                    RecvTimeoutError::Disconnected => {
+                        Error::refused(format!("{} has ended", sender.name))
+                    }
+                })?;
             let Some(answer) = Answer::read(&said) else {
                 continue;
             };
@@ -332,35 +350,68 @@ impl Externals {
     }
 }
 
-impl Drop for Externals {
+impl Externals {
     /// Every far end ended by the end of its input, waited for, and killed
     /// where it did not end; one on a machine of its own ends its session
     /// with the connection. The door the proxies reach the far ends at is
     /// closed after them.
-    fn drop(&mut self) {
-        let proxies = self.proxies.iter_mut().map(|(running, _)| running);
-        for one in self
-            .senders
-            .iter_mut()
-            .chain(self.receivers.iter_mut())
-            .chain(proxies)
-        {
-            drop(one.input.take());
-        }
-        let proxies = self.proxies.iter_mut().map(|(running, _)| running);
-        for one in self
-            .senders
-            .iter_mut()
-            .chain(self.receivers.iter_mut())
-            .chain(proxies)
-        {
-            if let Some(child) = one.child.as_mut()
-                && !crate::served::exited(child, STOPPING)
-            {
-                let _ = child.kill();
-                let _ = child.wait();
+    ///
+    /// # Errors
+    ///
+    /// Each far end that did not end and could not be killed or waited for,
+    /// in words; every other is ended all the same.
+    pub fn end(mut self) -> Result<(), Error> {
+        self.told_to_end();
+        let mut unended = Vec::new();
+        for one in self.every() {
+            let Some(child) = one.child.as_mut() else {
+                continue;
+            };
+            if crate::served::exited(child, STOPPING) {
+                continue;
+            }
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "one that cannot be killed has ended already: the wait says whether it has"
+            )]
+            let _ = child.kill();
+            if let Err(error) = child.wait() {
+                unended.push(format!("{}: {error}", one.name));
             }
         }
+        if unended.is_empty() {
+            return Ok(());
+        }
+        Err(Error::refused(format!(
+            "far ends not ended: {}",
+            unended.join("; ")
+        )))
+    }
+
+    /// Every far end's input ended, which ends it: the signal alone, never
+    /// waited for.
+    fn told_to_end(&mut self) {
+        for one in self.every() {
+            drop(one.input.take());
+        }
+    }
+
+    /// Every far end: the senders, the receivers, then the proxies.
+    fn every(&mut self) -> impl Iterator<Item = &mut Running> {
+        let proxies = self.proxies.iter_mut().map(|(running, _)| running);
+        self.senders
+            .iter_mut()
+            .chain(self.receivers.iter_mut())
+            .chain(proxies)
+    }
+}
+
+impl Drop for Externals {
+    /// Every far end told to end by the end of its input, never waited for:
+    /// [`Externals::end`] waits. The door the proxies reach the far ends at
+    /// is closed after them, as the last of what it holds.
+    fn drop(&mut self) {
+        self.told_to_end();
     }
 }
 

@@ -23,6 +23,7 @@
 //! the same way (`crate::order_approval`).
 
 use std::collections::BTreeMap;
+use std::fmt;
 use std::path::{Path, PathBuf};
 
 use assign::Assignment;
@@ -33,6 +34,7 @@ use route_content::ContentSource;
 use stream::Stream;
 use xcore::{MessageId, SectionId, StreamId};
 
+use crate::Error;
 use crate::reference_environment::CLUSTER;
 
 /// The folder of a document no Subscription takes.
@@ -56,6 +58,17 @@ pub struct Documents {
     gathering: Gathering,
 }
 
+impl fmt::Debug for Documents {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Documents")
+            .field("folders", &self.by_folder.keys())
+            .field("subscriptions", &self.subscriptions)
+            .field("processes", &self.processes)
+            .finish_non_exhaustive()
+    }
+}
+
 /// Where the documents are shipped: beside this crate's sources.
 #[must_use]
 pub fn shipped_folder() -> PathBuf {
@@ -70,7 +83,7 @@ impl Documents {
     ///
     /// REFUSED, in words, where the folder or a document does not read, or
     /// the cluster file's Applications do not.
-    pub fn shipped() -> Result<Self, String> {
+    pub fn shipped() -> Result<Self, Error> {
         Self::read(&shipped_folder(), CLUSTER)
     }
 
@@ -79,11 +92,11 @@ impl Documents {
     /// # Errors
     ///
     /// As [`Documents::shipped`].
-    pub fn read(folder: &Path, cluster: &str) -> Result<Self, String> {
+    pub fn read(folder: &Path, cluster: &str) -> Result<Self, Error> {
         let refused = |what: &Path, error: std::io::Error| {
-            format!(
-                "REFUSED: the System Tests' documents, {}: {error}",
-                what.display()
+            Error::failed(
+                format!("REFUSED: the System Tests' documents, {}", what.display()),
+                error,
             )
         };
         let mut by_folder: BTreeMap<String, Vec<Document>> = BTreeMap::new();
@@ -110,7 +123,7 @@ impl Documents {
                 .map_or_default(|name| name.to_string_lossy().into_owned());
             by_folder.insert(name, documents);
         }
-        let applications = configure::applications(cluster)?;
+        let applications = configure::applications(cluster).map_err(Error::told)?;
         // What each Work Process whose unit is the System Tests' own assigns
         // before it publishes, so a document is followed through it.
         let assigned = crate::order_approval::assignments()?;
@@ -130,9 +143,9 @@ impl Documents {
         let sources: [&dyn route::Source; 1] = [&source];
         let gathering = Gathering::of(&sources, &subscriptions);
         if let Some(refused) = gathering.refusals().next() {
-            return Err(format!(
+            return Err(Error::refused(format!(
                 "REFUSED: a Subscription's filter cannot be read: {refused}"
-            ));
+            )));
         }
         Ok(Self {
             by_folder,
@@ -147,16 +160,16 @@ impl Documents {
     /// # Errors
     ///
     /// REFUSED, naming it, where it has none.
-    pub fn of(&self, location: &str, folded: &str) -> Result<&[Document], String> {
+    pub fn of(&self, location: &str, folded: &str) -> Result<&[Document], Error> {
         self.by_folder
             .get(folded)
             .filter(|documents| !documents.is_empty())
             .map(Vec::as_slice)
             .ok_or_else(|| {
-                format!(
+                Error::refused(format!(
                     "REFUSED: the Receive Location '{location}' has no documents to send; \
                      put them in documents/{folded}"
-                )
+                ))
             })
     }
 
@@ -183,7 +196,7 @@ impl Documents {
     /// # Errors
     ///
     /// The source's refusal, where the document does not read.
-    pub fn promoted(&self, bytes: &[u8]) -> Result<Promoted, String> {
+    pub fn promoted(&self, bytes: &[u8]) -> Result<Promoted, Error> {
         self.promoted_in(bytes, MessageContext::new())
     }
 
@@ -193,10 +206,10 @@ impl Documents {
     /// # Errors
     ///
     /// As [`Documents::promoted`].
-    pub fn promoted_in(&self, bytes: &[u8], context: MessageContext) -> Result<Promoted, String> {
+    pub fn promoted_in(&self, bytes: &[u8], context: MessageContext) -> Result<Promoted, Error> {
         self.gathering
             .promote(&received(bytes, context))
-            .map_err(|error| error.to_string())
+            .map_err(Error::of)
     }
 
     /// The Message the Work Processes publish of `bytes` before a Send Port
@@ -208,7 +221,7 @@ impl Documents {
     /// # Errors
     ///
     /// As [`Documents::promoted`].
-    pub fn published(&self, bytes: &[u8]) -> Result<(MessageContext, Promoted), String> {
+    pub fn published(&self, bytes: &[u8]) -> Result<(MessageContext, Promoted), Error> {
         let context = self.processed(bytes);
         let promoted = self.promoted_in(bytes, context.clone())?;
         Ok((context, promoted))
@@ -352,7 +365,10 @@ mod tests {
         for document in documents.unrouted() {
             assert_eq!(documents.routed(&document.bytes), Vec::<String>::new());
         }
-        let refused = documents.of("Nowhere", "nowhere").expect_err("none");
+        let refused = documents
+            .of("Nowhere", "nowhere")
+            .expect_err("none")
+            .to_string();
         assert!(
             refused.starts_with("REFUSED") && refused.contains("Nowhere"),
             "{refused}"

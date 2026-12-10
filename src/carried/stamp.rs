@@ -17,6 +17,8 @@ use path_edi::EdiLanguage;
 use stream::Stream;
 use xcore::{ScalarValue, StreamId};
 
+use crate::Error;
+
 /// Where the stamp is written: the interchange header's control reference
 /// and the trailer's, which repeats it.
 const AT: [&str; 2] = ["UNB/5", "UNZ/2"];
@@ -29,7 +31,7 @@ const TAG: usize = 4;
 /// characters, so a file a run before left on its way is never taken for
 /// one of this run's.
 #[must_use]
-pub fn run_tag(unix_seconds: u64) -> String {
+pub(crate) fn run_tag(unix_seconds: u64) -> String {
     const DIGITS: &[u8; 36] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
     let mut left = unix_seconds;
     let mut tag = [b'0'; TAG];
@@ -42,7 +44,7 @@ pub fn run_tag(unix_seconds: u64) -> String {
 
 /// The stamp of the drop numbered `number` in the run tagged `run`.
 #[must_use]
-pub fn of(run: &str, number: u64) -> String {
+pub(crate) fn of(run: &str, number: u64) -> String {
     format!("{run}{:010}", number % 10_000_000_000)
 }
 
@@ -53,27 +55,27 @@ pub fn of(run: &str, number: u64) -> String {
 ///
 /// Where `bytes` is not an interchange the `edi` language writes, in its
 /// words.
-pub fn stamped(bytes: &[u8], stamp: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn stamped(bytes: &[u8], stamp: &str) -> Result<Vec<u8>, Error> {
     let stream = Stream::new(StreamId::new(1), bytes.to_vec(), None);
     let mut rewriting = Rewriting::of(&stream, StreamId::new(2));
     for at in AT {
         compiled(at)?
             .write(&mut rewriting, ScalarValue::Text(stamp.to_string()))
-            .map_err(|error| format!("the stamp at {at}: {error}"))?;
+            .map_err(|error| Error::failed(format!("the stamp at {at}"), error))?;
     }
     let written = rewriting
         .finish()
-        .map_err(|error| format!("the stamped document: {error}"))?;
+        .map_err(|error| Error::failed("the stamped document", error))?;
     written
         .load()
         .map(<[u8]>::to_vec)
-        .map_err(|error| format!("the stamped document: {error}"))
+        .map_err(|error| Error::failed("the stamped document", error))
 }
 
 /// The stamp `bytes` carries: its header's control reference; none where it
 /// is not an interchange or names none.
 #[must_use]
-pub fn read(bytes: &[u8]) -> Option<String> {
+pub(crate) fn read(bytes: &[u8]) -> Option<String> {
     let stream = Stream::new(StreamId::new(1), bytes.to_vec(), None);
     match compiled(AT[0]).ok()?.read(&Content::of(&stream)).ok()?? {
         ScalarValue::Text(stamp) => Some(stamp),
@@ -82,10 +84,10 @@ pub fn read(bytes: &[u8]) -> Option<String> {
 }
 
 /// `at` compiled by the `edi` language.
-fn compiled(at: &str) -> Result<Box<dyn path::CompiledExpression>, String> {
+fn compiled(at: &str) -> Result<Box<dyn path::CompiledExpression>, Error> {
     EdiLanguage
         .compile(at, &Namespaces::default())
-        .map_err(|error| format!("{at}: {error}"))
+        .map_err(|error| Error::failed(at, error))
 }
 
 #[cfg(test)]

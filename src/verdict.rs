@@ -11,6 +11,7 @@ use observe::{Health, HealthRecord};
 use stream::Stream;
 use xcore::StreamId;
 
+use crate::Error;
 use crate::contracts::ContentContract;
 
 /// The content a probe sends and expects back. The matrix's second axis;
@@ -231,22 +232,25 @@ impl Contract {
     /// # Errors
     ///
     /// When the Stream is not identified as this contract's, or fails validation.
-    pub fn validate(self, arrived: &Stream) -> Result<(), String> {
+    pub fn validate(self, arrived: &Stream) -> Result<(), Error> {
         let contract = ContentContract::new(self);
 
         match contract.identify(arrived) {
             Ok(true) => {}
-            Ok(false) => return Err("the arrived Stream is not this contract's".to_string()),
-            Err(error) => return Err(format!("identify failed: {error}")),
+            Ok(false) => return Err(Error::refused("the arrived Stream is not this contract's")),
+            Err(error) => return Err(Error::failed("identify failed", error)),
         }
 
         match contract.validate(arrived) {
             Ok(result) if result.valid => Ok(()),
-            Ok(result) => Err(result
-                .issues
-                .first()
-                .map_or_else(|| "invalid".to_string(), |issue| issue.message.clone())),
-            Err(error) => Err(format!("validation failed: {error}")),
+            Ok(result) => {
+                let first = result.issues.into_iter().next();
+                Err(Error::refused(first.map_or_else(
+                    || "invalid".to_string(),
+                    |issue| issue.message,
+                )))
+            }
+            Err(error) => Err(Error::failed("validation failed", error)),
         }
     }
 }
@@ -290,16 +294,17 @@ impl Verdict {
     /// or `<node>/SendPort/…`.
     #[must_use]
     pub fn scope(&self, node: &str) -> String {
-        let base = format!(
+        let mut scope = format!(
             "{node}/{}/{}/{}",
             self.stage.configured().word(),
             self.transport,
             self.contract.name()
         );
-        match self.point {
-            Some(point) => format!("{base}/{point}"),
-            None => base,
+        if let Some(point) = self.point {
+            scope.push('/');
+            scope.push_str(point);
         }
+        scope
     }
 
     /// The verdict as a health record for the snapshot.

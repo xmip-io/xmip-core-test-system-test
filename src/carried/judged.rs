@@ -14,11 +14,11 @@ use super::{GRACE, LOST};
 
 /// How many of a Location's latest arrivals its fastest and median are
 /// told from: ten minutes of one a second.
-pub const KEPT: usize = 600;
+pub(crate) const KEPT: usize = 600;
 
 /// What became of the files dropped into each Location, by its place.
 #[derive(Default)]
-pub struct Judged {
+pub(crate) struct Judged {
     locations: BTreeMap<usize, Judgment>,
     /// Every file routed and not yet arrived, with its Location, how long
     /// it has waited, and the Send Port a strike holds it for, if one does.
@@ -40,7 +40,7 @@ impl Judged {
     /// The file `name`, dropped into the Location at `location`, arrived at
     /// the Send Port `port` where its route names `routed`: whole or not,
     /// and how long it took.
-    pub fn arrived(
+    pub(crate) fn arrived(
         &mut self,
         name: &str,
         location: usize,
@@ -68,7 +68,7 @@ impl Judged {
     /// The files routed and not yet arrived, each with its Location, how
     /// long it has waited, and the Send Port the fault every fifty seconds
     /// holds it for, if it does: what overdue and lost are told from.
-    pub fn waiting<'a>(
+    pub(crate) fn waiting<'a>(
         &mut self,
         files: impl Iterator<Item = (&'a str, usize, Duration, Option<&'a str>)>,
     ) {
@@ -82,7 +82,7 @@ impl Judged {
     /// How many files arrived whole where their route sends them, and how
     /// many routed files arrived at all.
     #[must_use]
-    pub fn tally(&self) -> (u64, u64) {
+    pub(crate) fn tally(&self) -> (u64, u64) {
         self.locations
             .values()
             .fold((0, 0), |(whole, all), judgment| {
@@ -98,7 +98,7 @@ impl Judged {
     /// otherwise, saying how long its files took and where they went, and
     /// which a Send Port's strike holds.
     #[must_use]
-    pub fn record(
+    pub(crate) fn record(
         &self,
         scope: &str,
         location: usize,
@@ -114,7 +114,14 @@ impl Judged {
             .collect();
         let overdue = mine().filter(|one| one.2 >= GRACE && one.2 < LOST).count();
         let carried = carried(judgment, mine().count());
-        let named = |files: &[String]| files.iter().take(3).cloned().collect::<Vec<_>>().join("; ");
+        let named = |files: &[String]| {
+            files
+                .iter()
+                .take(3)
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .join("; ")
+        };
         let (health, evidence) = if !problems.is_empty() {
             (
                 Health::Done,

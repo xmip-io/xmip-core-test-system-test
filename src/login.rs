@@ -101,12 +101,12 @@ mod tests {
         // The key's blob as SSH writes it: two strings, each counted.
         let mut blob = Vec::new();
         for field in [&b"ssh-ed25519"[..], verifying.as_bytes()] {
-            blob.u32_be(u32::try_from(field.len()).expect("short"));
+            blob.u32_be(u32::try_from(field.len()).expect("a key's field should be short"));
             blob.extend_from_slice(field);
         }
         let line = format!("ssh-ed25519 {}", codec::base64::encode(&blob));
         let enrolled = AuthorizedKey::parse(&line)
-            .expect("a key")
+            .expect("the line should be a key")
             .for_user("from-a");
         let check = checking([], vec![enrolled]);
         let offered = |user, key| Offer::Key(OfferedKey { user, key });
@@ -131,9 +131,11 @@ mod tests {
                 .with_nonce(&nonce);
             let mut exchange = admit
                 .exchange("mysql_native_password", &opening)
-                .expect("offered");
+                .expect("the plugin should be offered");
             exchange.step(said)
         };
+        // An answer is no `Debug` (it may carry a secret), so its shape is
+        // asserted with `matches!`.
         assert!(matches!(step("xmip", b""), Answer::Admitted { .. }));
         assert!(
             matches!(step("xmip", &[7; 20]), Answer::Refused(_)),

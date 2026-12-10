@@ -64,13 +64,6 @@ pub enum Step {
 }
 
 impl Step {
-    /// The three, in message-path order.
-    pub const RECEIVE: [Step; 3] = [
-        Step::Identification,
-        Step::Authentication,
-        Step::Authorization,
-    ];
-
     /// The token as it appears in the scope: `receive/<t>/<c>/<step>`.
     #[must_use]
     pub const fn name(self) -> &'static str {
@@ -86,6 +79,7 @@ impl Step {
 /// the identity pipeline: certificate-lifecycle and policy faults on the three
 /// Receive steps and on Send presentation. `file` is exempt, so one transport's
 /// identity stays green, exactly as its transport does.
+#[derive(Debug)]
 pub struct IdentityFaults {
     enabled: bool,
 }
@@ -184,8 +178,10 @@ impl IdentityFaults {
     }
 }
 
-fn key(step: &str, transport: &str, contract: Contract) -> String {
-    format!("{step}/{transport}/{}", contract.name())
+/// The fault's key, `<step>/<transport>/<contract>`, in the parts
+/// [`fires_keyed`] hashes in turn.
+fn key<'a>(step: &'a str, transport: &'a str, contract: Contract) -> [&'a str; 5] {
+    [step, "/", transport, "/", contract.name()]
 }
 
 /// Run the Receive Location's identity pipeline for one (transport, contract)
@@ -207,9 +203,14 @@ pub fn receive(
     // Identification.
     let subject_present = faulted.is_none_or(|(step, _)| step != Step::Identification);
     let claims = gates::identification(subject_present.then(|| facing.subject()));
-    let Some(presented) = claims.first() else {
-        let reason = faulted.map_or("no identity was presented", |(_, reason)| reason);
-        out.push((Step::Identification, Outcome::Failed(reason.to_string())));
+    let Some(presented) = claims.as_deref().ok().and_then(<[Presented]>::first) else {
+        let reason = match &claims {
+            Err(refused) => refused.to_string(),
+            Ok(_) => faulted
+                .map_or("no identity was presented", |(_, reason)| reason)
+                .to_string(),
+        };
+        out.push((Step::Identification, Outcome::Failed(reason)));
         out.push((Step::Authentication, not_reached(Step::Identification)));
         out.push((Step::Authorization, not_reached(Step::Identification)));
         return out;
@@ -249,7 +250,7 @@ pub fn receive(
 
 /// The Send Location presents an identity to the Party `facing` (ADR-0033:
 /// a Send Location presents a client certificate). Delivered when Xmip holds
-/// a credential and is authorized to present it here; Failed when it has
+/// a secret and is authorized to present it here; Failed when it has
 /// none, the one it has is unusable, or presenting it is not permitted.
 #[must_use]
 pub fn send(
@@ -325,9 +326,10 @@ mod tests {
         // Another Party's certificate at this Party's Location is refused at
         // authentication: the Location accepts its own Party alone.
         let other = facing(1);
-        let claims = gates::identification(Some(facing(0).subject()));
+        let claims = gates::identification(Some(facing(0).subject()))
+            .expect("a subject should be identified");
         let refused = gates::authentication(&other, &claims[0], true);
-        assert!(refused.is_err(), "{refused:?}");
+        assert_matches!(refused, Err(_));
     }
 
     #[test]
