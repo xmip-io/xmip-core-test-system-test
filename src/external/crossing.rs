@@ -110,6 +110,7 @@ impl Externals {
 
     /// Each pair a receiver was given to try, with what it said once ready:
     /// refused, in its words; or not refused, where it said nothing of it.
+    #[must_use]
     pub fn refused_outbound(&self) -> Vec<Trial> {
         let mut said: Vec<(String, String, String)> = Vec::new();
         for receiver in &self.receivers {
