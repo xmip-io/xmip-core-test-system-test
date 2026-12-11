@@ -235,6 +235,10 @@ fn a_node_beats_within_milliseconds_of_its_start() {
     let test = test_cluster();
     let name = test.node(0).name.as_str();
     let snapshot = dir.join(format!("{name}.xmip"));
+    // The folder a cluster shares with its nodes, made as the cluster makes
+    // it before it starts them, so the stop below has a place to be written.
+    let shared = dir.join("shared");
+    std::fs::create_dir_all(&shared).expect("the shared folder should be made");
     // Once refused first: the operating system's scan of an image it has
     // not run before is the machine's load, not the node's start.
     Command::new(node_binary())
@@ -247,7 +251,7 @@ fn a_node_beats_within_milliseconds_of_its_start() {
         .args(["--name", name, "--stress", "calm", "--rounds", "0"])
         .args(["--beat-ms", "60000"])
         .arg("--shared")
-        .arg(dir.join("shared"))
+        .arg(&shared)
         .arg("--snapshot")
         .arg(&snapshot)
         .stdin(Stdio::null())
@@ -263,11 +267,13 @@ fn a_node_beats_within_milliseconds_of_its_start() {
         assert!(waiting.elapsed() < Duration::from_secs(10), "no beat");
         std::thread::sleep(Duration::from_millis(1));
     };
-    std::fs::write(dir.join("shared").join("stop"), b"stop").expect("the stop should be written");
+    let stopped = std::fs::write(shared.join("stop"), b"stop");
     // The stop may have ended it already, so a kill that finds it gone is
-    // no failure; the wait is.
+    // no failure; the wait is. Both before the stop's own verdict, so a
+    // stop that could not be written leaves no node running.
     drop(child.kill());
     child.wait().expect("the node should end");
+    stopped.expect("the stop should be written");
     let took = Duration::from_nanos((beat.unix_nanos - asked).unsigned_abs());
     assert_eq!(beat.rounds, 0, "before its first round");
     assert!(
