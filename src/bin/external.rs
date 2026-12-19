@@ -74,6 +74,12 @@ fn main() -> ExitCode {
     let called = image::this_process("xmip-system-test-external");
     let audit = process_audit::program(&called);
     audit.watch_panics();
+    if std::env::var_os(xmip_core_test_system_test::environment::CLUSTER_FILE).is_some()
+        && let Err(problem) = xmip_core_test_system_test::reference_environment::select()
+    {
+        eprintln!("{problem}");
+        return ExitCode::FAILURE;
+    }
 
     let started = match Program::parse(std::env::args().skip(1)) {
         Ok(started) => started,

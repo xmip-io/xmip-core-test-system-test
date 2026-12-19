@@ -3,7 +3,9 @@
      approved before the ERP takes it. Each order is an Instance of its own:
      it is marked approved, a new Message generation, and published back
      through routing, where the cluster's Subscription "Approved sales
-     orders" takes it to the ERP (Xmip-reference-environment.xmip). The unit the nodes load,
+     orders" takes it to the ERP (Common Recommended Environment.xmip).
+     The approval stays open for five seconds after publication to exercise
+     timed completion without delaying delivery. The unit the nodes load,
      examples/order_approval.rs, is what process::generate makes of it;
      compile this design again rather than edit that file. -->
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" id="D"
@@ -16,9 +18,15 @@
       </bpmn:dataOutputAssociation>
     </bpmn:task>
     <bpmn:sendTask id="Publish"/>
+    <bpmn:intermediateCatchEvent id="CloseApproval" name="Wait to close approval">
+      <bpmn:timerEventDefinition id="CloseDeadline">
+        <bpmn:timeDuration>PT5S</bpmn:timeDuration>
+      </bpmn:timerEventDefinition>
+    </bpmn:intermediateCatchEvent>
     <bpmn:endEvent id="Done"/>
     <bpmn:sequenceFlow id="F1" sourceRef="Received" targetRef="Approve"/>
     <bpmn:sequenceFlow id="F2" sourceRef="Approve" targetRef="Publish"/>
-    <bpmn:sequenceFlow id="F3" sourceRef="Publish" targetRef="Done"/>
+    <bpmn:sequenceFlow id="F3" sourceRef="Publish" targetRef="CloseApproval"/>
+    <bpmn:sequenceFlow id="F4" sourceRef="CloseApproval" targetRef="Done"/>
   </bpmn:process>
 </bpmn:definitions>

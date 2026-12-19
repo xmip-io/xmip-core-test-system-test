@@ -1,0 +1,1483 @@
+# Maximum Recommended Environment (MRE), system test profile, owner 2026-12-15.
+# 15 external TX; 5 RX, 5 WP (WP2/WP5 low latency), 5 TX; 20 external RX.
+# Flows 3, 6 and 9 route directly from RX to TX without a Work Process.
+# DS1 primary, DS2 standby; OP1 gathers. No measured capacity claim.
+# HTTP/TCP alone do not prove a response Message. Party secrets are references.
+[[applications]]
+name = "MRE flow 1"
+
+[[applications.receive_locations]]
+address = "http://RX1:7481/from-exttx1"
+name = "From EXTTX1"
+node = "RX1"
+start = true
+
+[applications.receive_locations.external_peer]
+name = "EXTTX1"
+parties = ["Party1"]
+
+[[applications.send_ports]]
+address = "http://EXTRX1:7422/to-extrx1"
+name = "To EXTRX1"
+node = "TX1"
+start = true
+
+[applications.send_ports.external_peer]
+name = "EXTRX1"
+parties = ["Party1"]
+
+[[applications.send_ports]]
+address = "tcp://EXTRX2:7422"
+name = "To EXTRX2"
+node = "TX2"
+start = true
+
+[applications.send_ports.external_peer]
+name = "EXTRX2"
+parties = ["Party2"]
+
+[[applications.work_processes]]
+name = "Flow 1"
+node = "WP1"
+
+[[applications]]
+name = "MRE flow 2"
+
+[[applications.receive_locations]]
+address = "tcp://WP2:7482"
+name = "From EXTTX2"
+node = "WP2"
+start = true
+
+[applications.receive_locations.external_peer]
+name = "EXTTX2"
+parties = ["Party2"]
+
+[[applications.send_ports]]
+address = "http://EXTRX3:7422/to-extrx3"
+name = "To EXTRX3"
+node = "WP2"
+start = true
+
+[applications.send_ports.external_peer]
+name = "EXTRX3"
+parties = ["Party3"]
+
+[[applications.send_ports]]
+address = "tcp://EXTRX4:7422"
+name = "To EXTRX4"
+node = "WP2"
+start = true
+
+[applications.send_ports.external_peer]
+name = "EXTRX4"
+parties = ["Party4"]
+
+[[applications.work_processes]]
+name = "Flow 2"
+node = "WP2"
+
+[[applications]]
+name = "MRE flow 3"
+
+[[applications.receive_locations]]
+address = "http://RX2:7483/from-exttx3"
+name = "From EXTTX3"
+node = "RX2"
+start = true
+
+[applications.receive_locations.external_peer]
+name = "EXTTX3"
+parties = ["Party3"]
+
+[[applications.send_ports]]
+address = "http://EXTRX5:7422/to-extrx5"
+name = "To EXTRX5"
+node = "TX3"
+start = true
+
+[applications.send_ports.external_peer]
+name = "EXTRX5"
+parties = ["Party5"]
+
+[[applications.send_ports]]
+address = "tcp://EXTRX6:7422"
+name = "To EXTRX6"
+node = "TX4"
+start = true
+
+[applications.send_ports.external_peer]
+name = "EXTRX6"
+parties = ["Party6"]
+
+[[applications]]
+name = "MRE flow 4"
+
+[[applications.receive_locations]]
+address = "tcp://RX3:7484"
+name = "From EXTTX4"
+node = "RX3"
+start = true
+
+[applications.receive_locations.external_peer]
+name = "EXTTX4"
+parties = ["Party4"]
+
+[[applications.send_ports]]
+address = "http://EXTRX7:7422/to-extrx7"
+name = "To EXTRX7"
+node = "TX5"
+start = true
+
+[applications.send_ports.external_peer]
+name = "EXTRX7"
+parties = ["Party7"]
+
+[[applications.send_ports]]
+address = "tcp://EXTRX8:7422"
+name = "To EXTRX8"
+node = "TX1"
+start = true
+
+[applications.send_ports.external_peer]
+name = "EXTRX8"
+parties = ["Party8"]
+
+[[applications.work_processes]]
+name = "Flow 4"
+node = "WP4"
+
+[[applications]]
+name = "MRE flow 5"
+
+[[applications.receive_locations]]
+address = "http://WP5:7485/from-exttx5"
+name = "From EXTTX5"
+node = "WP5"
+start = true
+
+[applications.receive_locations.external_peer]
+name = "EXTTX5"
+parties = ["Party5"]
+
+[[applications.send_ports]]
+address = "http://EXTRX9:7422/to-extrx9"
+name = "To EXTRX9"
+node = "WP5"
+start = true
+
+[applications.send_ports.external_peer]
+name = "EXTRX9"
+parties = ["Party9"]
+
+[[applications.send_ports]]
+address = "tcp://EXTRX10:7422"
+name = "To EXTRX10"
+node = "WP5"
+start = true
+
+[applications.send_ports.external_peer]
+name = "EXTRX10"
+parties = ["Party10"]
+
+[[applications.work_processes]]
+name = "Flow 5"
+node = "WP5"
+
+[[applications]]
+name = "MRE flow 6"
+
+[[applications.receive_locations]]
+address = "tcp://RX4:7486"
+name = "From EXTTX6"
+node = "RX4"
+start = true
+
+[applications.receive_locations.external_peer]
+name = "EXTTX6"
+parties = ["Party6"]
+
+[[applications.send_ports]]
+address = "http://EXTRX11:7422/to-extrx11"
+name = "To EXTRX11"
+node = "TX2"
+start = true
+
+[applications.send_ports.external_peer]
+name = "EXTRX11"
+parties = ["Party11"]
+
+[[applications]]
+name = "MRE flow 7"
+
+[[applications.receive_locations]]
+address = "http://WP2:7487/from-exttx7"
+name = "From EXTTX7"
+node = "WP2"
+start = true
+
+[applications.receive_locations.external_peer]
+name = "EXTTX7"
+parties = ["Party7"]
+
+[[applications.send_ports]]
+address = "tcp://EXTRX12:7422"
+name = "To EXTRX12"
+node = "WP2"
+start = true
+
+[applications.send_ports.external_peer]
+name = "EXTRX12"
+parties = ["Party12"]
+
+[[applications.work_processes]]
+name = "Flow 7"
+node = "WP2"
+
+[[applications]]
+name = "MRE flow 8"
+
+[[applications.receive_locations]]
+address = "tcp://RX5:7488"
+name = "From EXTTX8"
+node = "RX5"
+start = true
+
+[applications.receive_locations.external_peer]
+name = "EXTTX8"
+parties = ["Party8"]
+
+[[applications.send_ports]]
+address = "http://EXTRX13:7422/to-extrx13"
+name = "To EXTRX13"
+node = "TX3"
+start = true
+
+[applications.send_ports.external_peer]
+name = "EXTRX13"
+parties = ["Party13"]
+
+[[applications.work_processes]]
+name = "Flow 8"
+node = "WP3"
+
+[[applications]]
+name = "MRE flow 9"
+
+[[applications.receive_locations]]
+address = "http://RX1:7489/from-exttx9"
+name = "From EXTTX9"
+node = "RX1"
+start = true
+
+[applications.receive_locations.external_peer]
+name = "EXTTX9"
+parties = ["Party9"]
+
+[[applications.send_ports]]
+address = "tcp://EXTRX14:7422"
+name = "To EXTRX14"
+node = "TX4"
+start = true
+
+[applications.send_ports.external_peer]
+name = "EXTRX14"
+parties = ["Party14"]
+
+[[applications]]
+name = "MRE flow 10"
+
+[[applications.receive_locations]]
+address = "tcp://WP5:7490"
+name = "From EXTTX10"
+node = "WP5"
+start = true
+
+[applications.receive_locations.external_peer]
+name = "EXTTX10"
+parties = ["Party10"]
+
+[[applications.send_ports]]
+address = "http://EXTRX15:7422/to-extrx15"
+name = "To EXTRX15"
+node = "WP5"
+start = true
+
+[applications.send_ports.external_peer]
+name = "EXTRX15"
+parties = ["Party15"]
+
+[[applications.work_processes]]
+name = "Flow 10"
+node = "WP5"
+
+[[applications]]
+name = "MRE flow 11"
+
+[[applications.receive_locations]]
+address = "http://RX2:7491/from-exttx11"
+name = "From EXTTX11"
+node = "RX2"
+start = true
+
+[applications.receive_locations.external_peer]
+name = "EXTTX11"
+parties = ["Party11"]
+
+[[applications.send_ports]]
+address = "tcp://EXTRX16:7422"
+name = "To EXTRX16"
+node = "TX5"
+start = true
+
+[applications.send_ports.external_peer]
+name = "EXTRX16"
+parties = ["Party16"]
+
+[[applications.work_processes]]
+name = "Flow 11"
+node = "WP1"
+
+[[applications]]
+name = "MRE flow 12"
+
+[[applications.receive_locations]]
+address = "tcp://WP2:7492"
+name = "From EXTTX12"
+node = "WP2"
+start = true
+
+[applications.receive_locations.external_peer]
+name = "EXTTX12"
+parties = ["Party12"]
+
+[[applications.send_ports]]
+address = "http://EXTRX17:7422/to-extrx17"
+name = "To EXTRX17"
+node = "WP2"
+start = true
+
+[applications.send_ports.external_peer]
+name = "EXTRX17"
+parties = ["Party17"]
+
+[[applications.work_processes]]
+name = "Flow 12"
+node = "WP2"
+
+[[applications]]
+name = "MRE flow 13"
+
+[[applications.receive_locations]]
+address = "http://RX3:7493/from-exttx13"
+name = "From EXTTX13"
+node = "RX3"
+start = true
+
+[applications.receive_locations.external_peer]
+name = "EXTTX13"
+parties = ["Party13"]
+
+[[applications.send_ports]]
+address = "tcp://EXTRX18:7422"
+name = "To EXTRX18"
+node = "TX1"
+start = true
+
+[applications.send_ports.external_peer]
+name = "EXTRX18"
+parties = ["Party18"]
+
+[[applications.work_processes]]
+name = "Flow 13"
+node = "WP3"
+
+[[applications]]
+name = "MRE flow 14"
+
+[[applications.receive_locations]]
+address = "tcp://RX4:7494"
+name = "From EXTTX14"
+node = "RX4"
+start = true
+
+[applications.receive_locations.external_peer]
+name = "EXTTX14"
+parties = ["Party14"]
+
+[[applications.send_ports]]
+address = "http://EXTRX19:7422/to-extrx19"
+name = "To EXTRX19"
+node = "TX2"
+start = true
+
+[applications.send_ports.external_peer]
+name = "EXTRX19"
+parties = ["Party19"]
+
+[[applications.work_processes]]
+name = "Flow 14"
+node = "WP4"
+
+[[applications]]
+name = "MRE flow 15"
+
+[[applications.receive_locations]]
+address = "http://WP5:7495/from-exttx15"
+name = "From EXTTX15"
+node = "WP5"
+start = true
+
+[applications.receive_locations.external_peer]
+name = "EXTTX15"
+parties = ["Party15"]
+
+[[applications.send_ports]]
+address = "tcp://EXTRX20:7422"
+name = "To EXTRX20"
+node = "WP5"
+start = true
+
+[applications.send_ports.external_peer]
+name = "EXTRX20"
+parties = ["Party20"]
+
+[[applications.work_processes]]
+name = "Flow 15"
+node = "WP5"
+
+[environment.container]
+image = "quay.io/almalinuxorg/10-minimal:latest"
+
+[environment.images.AlmaLinux10]
+name = "AlmaLinux 10"
+sha256 = "90244ac532f67c978831a381b420da8bda363729e1f4cf8fb8991daca70ee287"
+family = "Linux"
+secureBootTemplate = "MicrosoftUEFICertificateAuthority"
+tpm = false
+
+[environment]
+domain = "mre.xmip.test"
+firewall = "Maximum Recommended Environment.firewall"
+
+[environment.far_ends]
+receivers = ["EXTRX1", "EXTRX2", "EXTRX3", "EXTRX4", "EXTRX5", "EXTRX6", "EXTRX7", "EXTRX8", "EXTRX9", "EXTRX10", "EXTRX11", "EXTRX12", "EXTRX13", "EXTRX14", "EXTRX15", "EXTRX16", "EXTRX17", "EXTRX18", "EXTRX19", "EXTRX20"]
+senders = ["EXTTX1", "EXTTX2", "EXTTX3", "EXTTX4", "EXTTX5", "EXTTX6", "EXTTX7", "EXTTX8", "EXTTX9", "EXTTX10", "EXTTX11", "EXTTX12", "EXTTX13", "EXTTX14", "EXTTX15"]
+
+[environment.far_ends.parties]
+EXTRX1 = ["Party1"]
+EXTRX10 = ["Party10"]
+EXTRX11 = ["Party11"]
+EXTRX12 = ["Party12"]
+EXTRX13 = ["Party13"]
+EXTRX14 = ["Party14"]
+EXTRX15 = ["Party15"]
+EXTRX16 = ["Party16"]
+EXTRX17 = ["Party17"]
+EXTRX18 = ["Party18"]
+EXTRX19 = ["Party19"]
+EXTRX2 = ["Party2"]
+EXTRX20 = ["Party20"]
+EXTRX3 = ["Party3"]
+EXTRX4 = ["Party4"]
+EXTRX5 = ["Party5"]
+EXTRX6 = ["Party6"]
+EXTRX7 = ["Party7"]
+EXTRX8 = ["Party8"]
+EXTRX9 = ["Party9"]
+EXTTX1 = ["Party1"]
+EXTTX10 = ["Party10"]
+EXTTX11 = ["Party11"]
+EXTTX12 = ["Party12"]
+EXTTX13 = ["Party13"]
+EXTTX14 = ["Party14"]
+EXTTX15 = ["Party15"]
+EXTTX2 = ["Party2"]
+EXTTX3 = ["Party3"]
+EXTTX4 = ["Party4"]
+EXTTX5 = ["Party5"]
+EXTTX6 = ["Party6"]
+EXTTX7 = ["Party7"]
+EXTTX8 = ["Party8"]
+EXTTX9 = ["Party9"]
+
+[environment.machine]
+cpu = 2
+disk_gb = 32
+memory_gb = 2
+os = "AlmaLinux10"
+
+[environment.machine.dynamic_memory]
+maximum_gb = 3
+minimum_gb = 0.5
+
+[[modules]]
+name = "order-approval"
+start = true
+
+[modules.manifest]
+offline = true
+
+[[modules.manifest.capabilities]]
+capability = "work-process"
+execution_host = "native-rust"
+trusted_required = false
+
+[modules.manifest.entrypoint]
+library_path = "order_approval"
+symbol = "xmip_create_module_v1"
+
+[modules.manifest.identity]
+name = "order-approval"
+version = "0.1.0"
+
+[[modules.manifest.units]]
+capability = "work-process"
+name = "OrderApproval"
+offline = true
+stages = ["process"]
+
+[nodes.DS1]
+roles = "storage"
+
+[nodes.DS2]
+roles = "storage"
+
+[nodes.OP1]
+roles = "operational, monitoring"
+
+[nodes.RX1]
+capabilities = ["mre-in-1", "mre-in-9"]
+roles = "receiving"
+
+[nodes.RX2]
+capabilities = ["mre-in-3", "mre-in-11"]
+roles = "receiving"
+
+[nodes.RX3]
+capabilities = ["mre-in-4", "mre-in-13"]
+roles = "receiving"
+
+[nodes.RX4]
+capabilities = ["mre-in-6", "mre-in-14"]
+roles = "receiving"
+
+[nodes.RX5]
+capabilities = ["mre-in-8"]
+roles = "receiving"
+
+[nodes.TX1]
+capabilities = ["mre-out-1", "mre-out-8", "mre-out-18"]
+roles = "sending"
+
+[nodes.TX2]
+capabilities = ["mre-out-2", "mre-out-11", "mre-out-19"]
+roles = "sending"
+
+[nodes.TX3]
+capabilities = ["mre-out-5", "mre-out-13"]
+roles = "sending"
+
+[nodes.TX4]
+capabilities = ["mre-out-6", "mre-out-14"]
+roles = "sending"
+
+[nodes.TX5]
+capabilities = ["mre-out-7", "mre-out-16"]
+roles = "sending"
+
+[nodes.WP1]
+capabilities = ["mre-lane-1"]
+roles = "work-processing"
+
+[nodes.WP2]
+capabilities = ["mre-lane-2", "mre-in-2", "mre-out-3", "mre-out-4", "mre-in-7", "mre-out-12", "mre-in-12", "mre-out-17"]
+roles = "receiving, work-processing, sending"
+
+[nodes.WP3]
+capabilities = ["mre-lane-3"]
+roles = "work-processing"
+
+[nodes.WP4]
+capabilities = ["mre-lane-4"]
+roles = "work-processing"
+
+[nodes.WP5]
+capabilities = ["mre-lane-5", "mre-in-5", "mre-out-9", "mre-out-10", "mre-in-10", "mre-out-15", "mre-in-15", "mre-out-20"]
+roles = "receiving, work-processing, sending"
+
+[nodes.OP1.provision.operator]
+authority = "authority"
+
+[operate]
+anchors = "tls/anchors.pem"
+certificate = "tls/node.pem"
+key = "tls/node.key"
+listen = "0.0.0.0:7401"
+
+[[parties]]
+id = "01a27a56-f08b-7cb0-a7d2-66c091be03d3"
+name = "Party1"
+
+[[parties.identities]]
+mechanism = "mutual-tls"
+purpose = "both"
+secret = "mre-party1.tls"
+value = "CN=mre-party1.example"
+
+[[parties]]
+id = "01a27a56-f091-7cff-8939-5e481a844f9b"
+name = "Party2"
+
+[[parties.identities]]
+mechanism = "mutual-tls"
+purpose = "both"
+secret = "mre-party2.tls"
+value = "CN=mre-party2.example"
+
+[[parties]]
+id = "01a27a56-f091-710e-8096-433bff83b97f"
+name = "Party3"
+
+[[parties.identities]]
+mechanism = "mutual-tls"
+purpose = "both"
+secret = "mre-party3.tls"
+value = "CN=mre-party3.example"
+
+[[parties]]
+id = "01a27a56-f091-725f-9697-02313717e6a0"
+name = "Party4"
+
+[[parties.identities]]
+mechanism = "mutual-tls"
+purpose = "both"
+secret = "mre-party4.tls"
+value = "CN=mre-party4.example"
+
+[[parties]]
+id = "01a27a56-f091-71ec-816b-3ead4c58c416"
+name = "Party5"
+
+[[parties.identities]]
+mechanism = "mutual-tls"
+purpose = "both"
+secret = "mre-party5.tls"
+value = "CN=mre-party5.example"
+
+[[parties]]
+id = "01a27a56-f091-7510-aaf6-c7461ebff275"
+name = "Party6"
+
+[[parties.identities]]
+mechanism = "mutual-tls"
+purpose = "both"
+secret = "mre-party6.tls"
+value = "CN=mre-party6.example"
+
+[[parties]]
+id = "01a27a56-f091-7d55-a9dd-bb2317939d36"
+name = "Party7"
+
+[[parties.identities]]
+mechanism = "mutual-tls"
+purpose = "both"
+secret = "mre-party7.tls"
+value = "CN=mre-party7.example"
+
+[[parties]]
+id = "01a27a56-f092-7150-a2f0-9d666f6b9e2b"
+name = "Party8"
+
+[[parties.identities]]
+mechanism = "mutual-tls"
+purpose = "both"
+secret = "mre-party8.tls"
+value = "CN=mre-party8.example"
+
+[[parties]]
+id = "01a27a56-f092-7542-ae5d-595e9108df4a"
+name = "Party9"
+
+[[parties.identities]]
+mechanism = "mutual-tls"
+purpose = "both"
+secret = "mre-party9.tls"
+value = "CN=mre-party9.example"
+
+[[parties]]
+id = "01a27a56-f092-700b-897f-be3d430fea70"
+name = "Party10"
+
+[[parties.identities]]
+mechanism = "mutual-tls"
+purpose = "both"
+secret = "mre-party10.tls"
+value = "CN=mre-party10.example"
+
+[[parties]]
+id = "01a27a56-f092-7c7b-9f43-6c76e5bd171f"
+name = "Party11"
+
+[[parties.identities]]
+mechanism = "mutual-tls"
+purpose = "both"
+secret = "mre-party11.tls"
+value = "CN=mre-party11.example"
+
+[[parties]]
+id = "01a27a56-f092-702d-89ce-f37ce40d5876"
+name = "Party12"
+
+[[parties.identities]]
+mechanism = "mutual-tls"
+purpose = "both"
+secret = "mre-party12.tls"
+value = "CN=mre-party12.example"
+
+[[parties]]
+id = "01a27a56-f092-7b9e-bcc0-b90116c01138"
+name = "Party13"
+
+[[parties.identities]]
+mechanism = "mutual-tls"
+purpose = "both"
+secret = "mre-party13.tls"
+value = "CN=mre-party13.example"
+
+[[parties]]
+id = "01a27a56-f092-7411-a8b1-08a215e0352b"
+name = "Party14"
+
+[[parties.identities]]
+mechanism = "mutual-tls"
+purpose = "both"
+secret = "mre-party14.tls"
+value = "CN=mre-party14.example"
+
+[[parties]]
+id = "01a27a56-f092-7b64-a6f5-3a84299225d1"
+name = "Party15"
+
+[[parties.identities]]
+mechanism = "mutual-tls"
+purpose = "both"
+secret = "mre-party15.tls"
+value = "CN=mre-party15.example"
+
+[[parties]]
+id = "01a27a56-f092-769c-864e-563be4b1aa7a"
+name = "Party16"
+
+[[parties.identities]]
+mechanism = "mutual-tls"
+purpose = "send"
+secret = "mre-party16.tls"
+value = "CN=mre-party16.example"
+
+[[parties]]
+id = "01a27a56-f092-7b7c-9549-d4aba157d602"
+name = "Party17"
+
+[[parties.identities]]
+mechanism = "mutual-tls"
+purpose = "send"
+secret = "mre-party17.tls"
+value = "CN=mre-party17.example"
+
+[[parties]]
+id = "01a27a56-f092-7968-8752-9b5cff106261"
+name = "Party18"
+
+[[parties.identities]]
+mechanism = "mutual-tls"
+purpose = "send"
+secret = "mre-party18.tls"
+value = "CN=mre-party18.example"
+
+[[parties]]
+id = "01a27a56-f092-7434-82f3-15f85aeae0d2"
+name = "Party19"
+
+[[parties.identities]]
+mechanism = "mutual-tls"
+purpose = "send"
+secret = "mre-party19.tls"
+value = "CN=mre-party19.example"
+
+[[parties]]
+id = "01a27a56-f092-7a04-90a6-52806150b41d"
+name = "Party20"
+
+[[parties.identities]]
+mechanism = "mutual-tls"
+purpose = "send"
+secret = "mre-party20.tls"
+value = "CN=mre-party20.example"
+
+[service]
+short_name = "MRE"
+
+[storage]
+anchors = "tls/anchors.pem"
+certificate = "tls/node.pem"
+key = "tls/node.key"
+listen = "0.0.0.0:7443"
+nodes = ["DS1:7443", "DS2:7443"]
+
+[[xmip_applications]]
+name = "MRE flow 1"
+
+[[xmip_applications.receive_locations]]
+depth = "light"
+name = "From EXTTX1"
+receive_port = "Input 1"
+requires = ["mre-in-1"]
+
+[[xmip_applications.receive_ports]]
+name = "Input 1"
+
+[[xmip_applications.send_ports]]
+name = "To EXTRX1"
+party = "Party1"
+requires = ["mre-out-1"]
+
+[xmip_applications.send_ports.retry]
+attempts = 3
+backoff = "1s"
+
+[[xmip_applications.send_ports]]
+name = "To EXTRX2"
+party = "Party2"
+requires = ["mre-out-2"]
+
+[xmip_applications.send_ports.retry]
+attempts = 3
+backoff = "1s"
+
+[[xmip_applications.subscriptions]]
+filter = "(\"content:edi:UNB/3/1\" = 'RECEIVER-1' or \"content:edi:UNB/3/1\" = 'RECEIVER-2') and not exists Approval"
+id = "Process flow 1"
+
+[xmip_applications.subscriptions.destination]
+work-process = "Flow 1"
+
+[[xmip_applications.subscriptions]]
+filter = "\"content:edi:UNB/3/1\" = 'RECEIVER-1' and Approval = 'approved'"
+id = "Deliver flow 1 to EXTRX1"
+
+[xmip_applications.subscriptions.destination]
+send-port = "To EXTRX1"
+
+[[xmip_applications.subscriptions]]
+filter = "\"content:edi:UNB/3/1\" = 'RECEIVER-2' and Approval = 'approved'"
+id = "Deliver flow 1 to EXTRX2"
+
+[xmip_applications.subscriptions.destination]
+send-port = "To EXTRX2"
+
+[[xmip_applications.work_processes]]
+module = "order-approval"
+name = "Flow 1"
+requires = ["mre-lane-1"]
+unit = "OrderApproval"
+
+[[xmip_applications]]
+name = "MRE flow 2"
+
+[[xmip_applications.receive_locations]]
+depth = "light"
+name = "From EXTTX2"
+receive_port = "Input 2"
+requires = ["mre-in-2"]
+
+[[xmip_applications.receive_ports]]
+name = "Input 2"
+
+[[xmip_applications.send_ports]]
+name = "To EXTRX3"
+party = "Party3"
+requires = ["mre-out-3"]
+
+[xmip_applications.send_ports.retry]
+attempts = 3
+backoff = "1s"
+
+[[xmip_applications.send_ports]]
+name = "To EXTRX4"
+party = "Party4"
+requires = ["mre-out-4"]
+
+[xmip_applications.send_ports.retry]
+attempts = 3
+backoff = "1s"
+
+[[xmip_applications.subscriptions]]
+filter = "(\"content:edi:UNB/3/1\" = 'RECEIVER-3' or \"content:edi:UNB/3/1\" = 'RECEIVER-4') and not exists Approval"
+id = "Process flow 2"
+
+[xmip_applications.subscriptions.destination]
+work-process = "Flow 2"
+
+[[xmip_applications.subscriptions]]
+filter = "\"content:edi:UNB/3/1\" = 'RECEIVER-3' and Approval = 'approved'"
+id = "Deliver flow 2 to EXTRX3"
+
+[xmip_applications.subscriptions.destination]
+send-port = "To EXTRX3"
+
+[[xmip_applications.subscriptions]]
+filter = "\"content:edi:UNB/3/1\" = 'RECEIVER-4' and Approval = 'approved'"
+id = "Deliver flow 2 to EXTRX4"
+
+[xmip_applications.subscriptions.destination]
+send-port = "To EXTRX4"
+
+[[xmip_applications.work_processes]]
+module = "order-approval"
+name = "Flow 2"
+requires = ["mre-lane-2"]
+unit = "OrderApproval"
+
+[[xmip_applications]]
+name = "MRE flow 3"
+
+[[xmip_applications.receive_locations]]
+depth = "light"
+name = "From EXTTX3"
+receive_port = "Input 3"
+requires = ["mre-in-3"]
+
+[[xmip_applications.receive_ports]]
+name = "Input 3"
+
+[[xmip_applications.send_ports]]
+name = "To EXTRX5"
+party = "Party5"
+requires = ["mre-out-5"]
+
+[xmip_applications.send_ports.retry]
+attempts = 3
+backoff = "1s"
+
+[[xmip_applications.send_ports]]
+name = "To EXTRX6"
+party = "Party6"
+requires = ["mre-out-6"]
+
+[xmip_applications.send_ports.retry]
+attempts = 3
+backoff = "1s"
+
+[[xmip_applications.subscriptions]]
+filter = "\"content:edi:UNB/3/1\" = 'RECEIVER-5'"
+id = "Deliver flow 3 to EXTRX5"
+
+[xmip_applications.subscriptions.destination]
+send-port = "To EXTRX5"
+
+[[xmip_applications.subscriptions]]
+filter = "\"content:edi:UNB/3/1\" = 'RECEIVER-6'"
+id = "Deliver flow 3 to EXTRX6"
+
+[xmip_applications.subscriptions.destination]
+send-port = "To EXTRX6"
+
+[[xmip_applications]]
+name = "MRE flow 4"
+
+[[xmip_applications.receive_locations]]
+depth = "light"
+name = "From EXTTX4"
+receive_port = "Input 4"
+requires = ["mre-in-4"]
+
+[[xmip_applications.receive_ports]]
+name = "Input 4"
+
+[[xmip_applications.send_ports]]
+name = "To EXTRX7"
+party = "Party7"
+requires = ["mre-out-7"]
+
+[xmip_applications.send_ports.retry]
+attempts = 3
+backoff = "1s"
+
+[[xmip_applications.send_ports]]
+name = "To EXTRX8"
+party = "Party8"
+requires = ["mre-out-8"]
+
+[xmip_applications.send_ports.retry]
+attempts = 3
+backoff = "1s"
+
+[[xmip_applications.subscriptions]]
+filter = "(\"content:edi:UNB/3/1\" = 'RECEIVER-7' or \"content:edi:UNB/3/1\" = 'RECEIVER-8') and not exists Approval"
+id = "Process flow 4"
+
+[xmip_applications.subscriptions.destination]
+work-process = "Flow 4"
+
+[[xmip_applications.subscriptions]]
+filter = "\"content:edi:UNB/3/1\" = 'RECEIVER-7' and Approval = 'approved'"
+id = "Deliver flow 4 to EXTRX7"
+
+[xmip_applications.subscriptions.destination]
+send-port = "To EXTRX7"
+
+[[xmip_applications.subscriptions]]
+filter = "\"content:edi:UNB/3/1\" = 'RECEIVER-8' and Approval = 'approved'"
+id = "Deliver flow 4 to EXTRX8"
+
+[xmip_applications.subscriptions.destination]
+send-port = "To EXTRX8"
+
+[[xmip_applications.work_processes]]
+module = "order-approval"
+name = "Flow 4"
+requires = ["mre-lane-4"]
+unit = "OrderApproval"
+
+[[xmip_applications]]
+name = "MRE flow 5"
+
+[[xmip_applications.receive_locations]]
+depth = "light"
+name = "From EXTTX5"
+receive_port = "Input 5"
+requires = ["mre-in-5"]
+
+[[xmip_applications.receive_ports]]
+name = "Input 5"
+
+[[xmip_applications.send_ports]]
+name = "To EXTRX9"
+party = "Party9"
+requires = ["mre-out-9"]
+
+[xmip_applications.send_ports.retry]
+attempts = 3
+backoff = "1s"
+
+[[xmip_applications.send_ports]]
+name = "To EXTRX10"
+party = "Party10"
+requires = ["mre-out-10"]
+
+[xmip_applications.send_ports.retry]
+attempts = 3
+backoff = "1s"
+
+[[xmip_applications.subscriptions]]
+filter = "(\"content:edi:UNB/3/1\" = 'RECEIVER-9' or \"content:edi:UNB/3/1\" = 'RECEIVER-10') and not exists Approval"
+id = "Process flow 5"
+
+[xmip_applications.subscriptions.destination]
+work-process = "Flow 5"
+
+[[xmip_applications.subscriptions]]
+filter = "\"content:edi:UNB/3/1\" = 'RECEIVER-9' and Approval = 'approved'"
+id = "Deliver flow 5 to EXTRX9"
+
+[xmip_applications.subscriptions.destination]
+send-port = "To EXTRX9"
+
+[[xmip_applications.subscriptions]]
+filter = "\"content:edi:UNB/3/1\" = 'RECEIVER-10' and Approval = 'approved'"
+id = "Deliver flow 5 to EXTRX10"
+
+[xmip_applications.subscriptions.destination]
+send-port = "To EXTRX10"
+
+[[xmip_applications.work_processes]]
+module = "order-approval"
+name = "Flow 5"
+requires = ["mre-lane-5"]
+unit = "OrderApproval"
+
+[[xmip_applications]]
+name = "MRE flow 6"
+
+[[xmip_applications.receive_locations]]
+depth = "light"
+name = "From EXTTX6"
+receive_port = "Input 6"
+requires = ["mre-in-6"]
+
+[[xmip_applications.receive_ports]]
+name = "Input 6"
+
+[[xmip_applications.send_ports]]
+name = "To EXTRX11"
+party = "Party11"
+requires = ["mre-out-11"]
+
+[xmip_applications.send_ports.retry]
+attempts = 3
+backoff = "1s"
+
+[[xmip_applications.subscriptions]]
+filter = "\"content:edi:UNB/3/1\" = 'RECEIVER-11'"
+id = "Deliver flow 6 to EXTRX11"
+
+[xmip_applications.subscriptions.destination]
+send-port = "To EXTRX11"
+
+[[xmip_applications]]
+name = "MRE flow 7"
+
+[[xmip_applications.receive_locations]]
+depth = "light"
+name = "From EXTTX7"
+receive_port = "Input 7"
+requires = ["mre-in-7"]
+
+[[xmip_applications.receive_ports]]
+name = "Input 7"
+
+[[xmip_applications.send_ports]]
+name = "To EXTRX12"
+party = "Party12"
+requires = ["mre-out-12"]
+
+[xmip_applications.send_ports.retry]
+attempts = 3
+backoff = "1s"
+
+[[xmip_applications.subscriptions]]
+filter = "\"content:edi:UNB/3/1\" = 'RECEIVER-12' and not exists Approval"
+id = "Process flow 7"
+
+[xmip_applications.subscriptions.destination]
+work-process = "Flow 7"
+
+[[xmip_applications.subscriptions]]
+filter = "\"content:edi:UNB/3/1\" = 'RECEIVER-12' and Approval = 'approved'"
+id = "Deliver flow 7 to EXTRX12"
+
+[xmip_applications.subscriptions.destination]
+send-port = "To EXTRX12"
+
+[[xmip_applications.work_processes]]
+module = "order-approval"
+name = "Flow 7"
+requires = ["mre-lane-2"]
+unit = "OrderApproval"
+
+[[xmip_applications]]
+name = "MRE flow 8"
+
+[[xmip_applications.receive_locations]]
+depth = "light"
+name = "From EXTTX8"
+receive_port = "Input 8"
+requires = ["mre-in-8"]
+
+[[xmip_applications.receive_ports]]
+name = "Input 8"
+
+[[xmip_applications.send_ports]]
+name = "To EXTRX13"
+party = "Party13"
+requires = ["mre-out-13"]
+
+[xmip_applications.send_ports.retry]
+attempts = 3
+backoff = "1s"
+
+[[xmip_applications.subscriptions]]
+filter = "\"content:edi:UNB/3/1\" = 'RECEIVER-13' and not exists Approval"
+id = "Process flow 8"
+
+[xmip_applications.subscriptions.destination]
+work-process = "Flow 8"
+
+[[xmip_applications.subscriptions]]
+filter = "\"content:edi:UNB/3/1\" = 'RECEIVER-13' and Approval = 'approved'"
+id = "Deliver flow 8 to EXTRX13"
+
+[xmip_applications.subscriptions.destination]
+send-port = "To EXTRX13"
+
+[[xmip_applications.work_processes]]
+module = "order-approval"
+name = "Flow 8"
+requires = ["mre-lane-3"]
+unit = "OrderApproval"
+
+[[xmip_applications]]
+name = "MRE flow 9"
+
+[[xmip_applications.receive_locations]]
+depth = "light"
+name = "From EXTTX9"
+receive_port = "Input 9"
+requires = ["mre-in-9"]
+
+[[xmip_applications.receive_ports]]
+name = "Input 9"
+
+[[xmip_applications.send_ports]]
+name = "To EXTRX14"
+party = "Party14"
+requires = ["mre-out-14"]
+
+[xmip_applications.send_ports.retry]
+attempts = 3
+backoff = "1s"
+
+[[xmip_applications.subscriptions]]
+filter = "\"content:edi:UNB/3/1\" = 'RECEIVER-14'"
+id = "Deliver flow 9 to EXTRX14"
+
+[xmip_applications.subscriptions.destination]
+send-port = "To EXTRX14"
+
+[[xmip_applications]]
+name = "MRE flow 10"
+
+[[xmip_applications.receive_locations]]
+depth = "light"
+name = "From EXTTX10"
+receive_port = "Input 10"
+requires = ["mre-in-10"]
+
+[[xmip_applications.receive_ports]]
+name = "Input 10"
+
+[[xmip_applications.send_ports]]
+name = "To EXTRX15"
+party = "Party15"
+requires = ["mre-out-15"]
+
+[xmip_applications.send_ports.retry]
+attempts = 3
+backoff = "1s"
+
+[[xmip_applications.subscriptions]]
+filter = "\"content:edi:UNB/3/1\" = 'RECEIVER-15' and not exists Approval"
+id = "Process flow 10"
+
+[xmip_applications.subscriptions.destination]
+work-process = "Flow 10"
+
+[[xmip_applications.subscriptions]]
+filter = "\"content:edi:UNB/3/1\" = 'RECEIVER-15' and Approval = 'approved'"
+id = "Deliver flow 10 to EXTRX15"
+
+[xmip_applications.subscriptions.destination]
+send-port = "To EXTRX15"
+
+[[xmip_applications.work_processes]]
+module = "order-approval"
+name = "Flow 10"
+requires = ["mre-lane-5"]
+unit = "OrderApproval"
+
+[[xmip_applications]]
+name = "MRE flow 11"
+
+[[xmip_applications.receive_locations]]
+depth = "light"
+name = "From EXTTX11"
+receive_port = "Input 11"
+requires = ["mre-in-11"]
+
+[[xmip_applications.receive_ports]]
+name = "Input 11"
+
+[[xmip_applications.send_ports]]
+name = "To EXTRX16"
+party = "Party16"
+requires = ["mre-out-16"]
+
+[xmip_applications.send_ports.retry]
+attempts = 3
+backoff = "1s"
+
+[[xmip_applications.subscriptions]]
+filter = "\"content:edi:UNB/3/1\" = 'RECEIVER-16' and not exists Approval"
+id = "Process flow 11"
+
+[xmip_applications.subscriptions.destination]
+work-process = "Flow 11"
+
+[[xmip_applications.subscriptions]]
+filter = "\"content:edi:UNB/3/1\" = 'RECEIVER-16' and Approval = 'approved'"
+id = "Deliver flow 11 to EXTRX16"
+
+[xmip_applications.subscriptions.destination]
+send-port = "To EXTRX16"
+
+[[xmip_applications.work_processes]]
+module = "order-approval"
+name = "Flow 11"
+requires = ["mre-lane-1"]
+unit = "OrderApproval"
+
+[[xmip_applications]]
+name = "MRE flow 12"
+
+[[xmip_applications.receive_locations]]
+depth = "light"
+name = "From EXTTX12"
+receive_port = "Input 12"
+requires = ["mre-in-12"]
+
+[[xmip_applications.receive_ports]]
+name = "Input 12"
+
+[[xmip_applications.send_ports]]
+name = "To EXTRX17"
+party = "Party17"
+requires = ["mre-out-17"]
+
+[xmip_applications.send_ports.retry]
+attempts = 3
+backoff = "1s"
+
+[[xmip_applications.subscriptions]]
+filter = "\"content:edi:UNB/3/1\" = 'RECEIVER-17' and not exists Approval"
+id = "Process flow 12"
+
+[xmip_applications.subscriptions.destination]
+work-process = "Flow 12"
+
+[[xmip_applications.subscriptions]]
+filter = "\"content:edi:UNB/3/1\" = 'RECEIVER-17' and Approval = 'approved'"
+id = "Deliver flow 12 to EXTRX17"
+
+[xmip_applications.subscriptions.destination]
+send-port = "To EXTRX17"
+
+[[xmip_applications.work_processes]]
+module = "order-approval"
+name = "Flow 12"
+requires = ["mre-lane-2"]
+unit = "OrderApproval"
+
+[[xmip_applications]]
+name = "MRE flow 13"
+
+[[xmip_applications.receive_locations]]
+depth = "light"
+name = "From EXTTX13"
+receive_port = "Input 13"
+requires = ["mre-in-13"]
+
+[[xmip_applications.receive_ports]]
+name = "Input 13"
+
+[[xmip_applications.send_ports]]
+name = "To EXTRX18"
+party = "Party18"
+requires = ["mre-out-18"]
+
+[xmip_applications.send_ports.retry]
+attempts = 3
+backoff = "1s"
+
+[[xmip_applications.subscriptions]]
+filter = "\"content:edi:UNB/3/1\" = 'RECEIVER-18' and not exists Approval"
+id = "Process flow 13"
+
+[xmip_applications.subscriptions.destination]
+work-process = "Flow 13"
+
+[[xmip_applications.subscriptions]]
+filter = "\"content:edi:UNB/3/1\" = 'RECEIVER-18' and Approval = 'approved'"
+id = "Deliver flow 13 to EXTRX18"
+
+[xmip_applications.subscriptions.destination]
+send-port = "To EXTRX18"
+
+[[xmip_applications.work_processes]]
+module = "order-approval"
+name = "Flow 13"
+requires = ["mre-lane-3"]
+unit = "OrderApproval"
+
+[[xmip_applications]]
+name = "MRE flow 14"
+
+[[xmip_applications.receive_locations]]
+depth = "light"
+name = "From EXTTX14"
+receive_port = "Input 14"
+requires = ["mre-in-14"]
+
+[[xmip_applications.receive_ports]]
+name = "Input 14"
+
+[[xmip_applications.send_ports]]
+name = "To EXTRX19"
+party = "Party19"
+requires = ["mre-out-19"]
+
+[xmip_applications.send_ports.retry]
+attempts = 3
+backoff = "1s"
+
+[[xmip_applications.subscriptions]]
+filter = "\"content:edi:UNB/3/1\" = 'RECEIVER-19' and not exists Approval"
+id = "Process flow 14"
+
+[xmip_applications.subscriptions.destination]
+work-process = "Flow 14"
+
+[[xmip_applications.subscriptions]]
+filter = "\"content:edi:UNB/3/1\" = 'RECEIVER-19' and Approval = 'approved'"
+id = "Deliver flow 14 to EXTRX19"
+
+[xmip_applications.subscriptions.destination]
+send-port = "To EXTRX19"
+
+[[xmip_applications.work_processes]]
+module = "order-approval"
+name = "Flow 14"
+requires = ["mre-lane-4"]
+unit = "OrderApproval"
+
+[[xmip_applications]]
+name = "MRE flow 15"
+
+[[xmip_applications.receive_locations]]
+depth = "light"
+name = "From EXTTX15"
+receive_port = "Input 15"
+requires = ["mre-in-15"]
+
+[[xmip_applications.receive_ports]]
+name = "Input 15"
+
+[[xmip_applications.send_ports]]
+name = "To EXTRX20"
+party = "Party20"
+requires = ["mre-out-20"]
+
+[xmip_applications.send_ports.retry]
+attempts = 3
+backoff = "1s"
+
+[[xmip_applications.subscriptions]]
+filter = "\"content:edi:UNB/3/1\" = 'RECEIVER-20' and not exists Approval"
+id = "Process flow 15"
+
+[xmip_applications.subscriptions.destination]
+work-process = "Flow 15"
+
+[[xmip_applications.subscriptions]]
+filter = "\"content:edi:UNB/3/1\" = 'RECEIVER-20' and Approval = 'approved'"
+id = "Deliver flow 15 to EXTRX20"
+
+[xmip_applications.subscriptions.destination]
+send-port = "To EXTRX20"
+
+[[xmip_applications.work_processes]]
+module = "order-approval"
+name = "Flow 15"
+requires = ["mre-lane-5"]
+unit = "OrderApproval"
+

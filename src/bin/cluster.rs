@@ -167,6 +167,7 @@ fn main() -> ExitCode {
     };
 
     let stop = arguments.shared.join("stop");
+    let mut chaos = xmip_core_test_system_test::chaos::Chaos::new(arguments.stress);
     let mut round = 0;
     while arguments.rounds == 0 || round < arguments.rounds {
         // A stop file that cannot be looked for is no stop: the roll's own
@@ -175,6 +176,9 @@ fn main() -> ExitCode {
             break;
         }
         round += 1;
+        if let Some(chaos) = chaos.as_mut() {
+            chaos.tick(&mut cluster, &audit);
+        }
 
         // Published only when the view changed: an unchanged one is neither
         // written here nor read again by the roll (the owner, 2026-09-26).
@@ -203,12 +207,20 @@ fn main() -> ExitCode {
     }
 
     // However this ends, its nodes end with it: no orphans.
+    let restored = chaos
+        .as_mut()
+        .map(|chaos| chaos.restore(&mut cluster, &audit));
     cluster.stop();
     process_audit::stop(
         &audit,
         &[("cluster", &root), ("rounds", &round.to_string())],
     );
-    ExitCode::SUCCESS
+    if let Some(Err(problem)) = restored {
+        process_audit::fail(&audit, "chaos-recovery", problem);
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    }
 }
 
 /// Say what was wrong and what would be right, audit it as the failure to

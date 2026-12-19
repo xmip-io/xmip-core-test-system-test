@@ -57,6 +57,7 @@ pub mod budget;
 pub mod cabinet;
 pub mod capability;
 pub mod carried;
+pub mod chaos;
 pub mod cluster;
 pub mod contracts;
 pub mod curve;

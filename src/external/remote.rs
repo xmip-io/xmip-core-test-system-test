@@ -34,7 +34,7 @@ use crate::carried::{Arrived, Binding, Spot};
 use crate::environment::{self, Machines};
 use crate::error::Source;
 use crate::real::RealNode;
-use crate::reference_environment::CLUSTER;
+use crate::reference_environment::source as selected_cluster;
 use crate::{Error, login};
 
 /// How long a far end may take to answer a connection.
@@ -53,7 +53,7 @@ pub fn on_machines(cluster: &str) -> Result<Option<Machines>, Error> {
     let Some(machines) = environment::machines()? else {
         return Ok(None);
     };
-    every_far_end(&named(CLUSTER)?, &machines, cluster)?;
+    every_far_end(&named(selected_cluster())?, &machines, cluster)?;
     Ok(Some(machines))
 }
 
@@ -107,10 +107,10 @@ impl Externals {
         area: &Path,
         arrived: &Arrived,
     ) -> Result<(Self, Vec<Binding>), Error> {
-        let named = named(CLUSTER)?;
+        let named = named(selected_cluster())?;
         let reals: Vec<String> = real.iter().map(|node| node.name.clone()).collect();
-        let present = placed::present(CLUSTER, &reals).map_err(Error::told)?;
-        let placements = placed::placements(CLUSTER, &present).map_err(Error::told)?;
+        let present = placed::present(selected_cluster(), &reals).map_err(Error::told)?;
+        let placements = placed::placements(selected_cluster(), &present).map_err(Error::told)?;
         let config = Arc::new(
             identity
                 .client()
@@ -271,7 +271,7 @@ mod tests {
     /// resolved and never started here.
     #[test]
     fn a_far_end_with_no_virtual_machine_is_refused_by_name() {
-        let named = named(CLUSTER).expect("the cluster file's far ends");
+        let named = named(selected_cluster()).expect("the cluster file's far ends");
         let cluster = test_cluster().name;
         let all: Vec<&String> = named.senders.iter().chain(&named.receivers).collect();
         let every: Vec<String> = all

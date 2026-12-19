@@ -62,7 +62,7 @@ use xfirewall::{Direction, Firewall, Place};
 
 use crate::Error;
 use crate::carried::{Arrived, Binding, Spot};
-use crate::reference_environment::CLUSTER;
+use crate::reference_environment::source as selected_cluster;
 pub use naming::{Named, named};
 use program::{Answer, Order};
 use proxied::Door;
@@ -134,7 +134,7 @@ impl Externals {
         bindings: &[Binding],
         arrived: &Arrived,
     ) -> Result<(Self, Vec<Binding>), Error> {
-        let named = named(CLUSTER)?;
+        let named = named(selected_cluster())?;
         let firewall = crate::reference_environment::firewall()?;
         let behind = bindings
             .iter()

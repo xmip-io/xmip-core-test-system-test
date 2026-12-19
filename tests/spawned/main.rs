@@ -11,6 +11,7 @@
 //! (the owner: *something is wrong if we had to change all that for some
 //! test*).
 
+mod chaos;
 mod claim;
 mod external;
 mod liveness;

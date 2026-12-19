@@ -21,7 +21,7 @@ use proxy::far_end::{Rules, Running, http, socks};
 
 use super::program::READY;
 use crate::Error;
-use crate::reference_environment::{CLUSTER, proxies};
+use crate::reference_environment::{proxies, source as selected_cluster};
 
 /// What a proxy says after it is ready, before where it listens.
 pub const LISTENING: &str = "listening";
@@ -33,7 +33,7 @@ pub const LISTENING: &str = "listening";
 /// Where the settings do not read, or no node's reaches through `name`.
 pub fn kind(name: &str) -> Result<Kind, Error> {
     let proxies = proxies()?;
-    let nodes = configure::cluster::nodes(CLUSTER).map_err(Error::told)?;
+    let nodes = configure::cluster::nodes(selected_cluster()).map_err(Error::told)?;
     nodes
         .iter()
         .filter_map(|node| proxies.settings(node))
@@ -61,7 +61,7 @@ pub fn start(name: &str, door: SocketAddr) -> Result<Running, Error> {
             "REFUSED: the proxy settings name no forward proxy {name}"
         ))
     })?;
-    let named = super::named(CLUSTER)?;
+    let named = super::named(selected_cluster())?;
     let far_ends = named.senders.iter().chain(&named.receivers);
     let rules = Rules {
         refused: forward.refuses.clone(),

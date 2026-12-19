@@ -22,6 +22,7 @@
 //! (`external`). It stops them by ending their input, the stop a
 //! node a test started takes, and waits for each to drain.
 
+mod chaos;
 mod given;
 
 use std::io::{BufRead, BufReader, Write};
@@ -42,10 +43,10 @@ use given::{cluster_text, configured, placed};
 
 /// How long a node may take to say it accepts work: a bound on the test,
 /// never on Xmip.
-const STARTING: Duration = Duration::from_mins(1);
+pub(crate) const STARTING: Duration = Duration::from_mins(1);
 
 /// How long a node may take to drain once its input ends.
-const STOPPING: Duration = Duration::from_secs(30);
+pub(crate) const STOPPING: Duration = Duration::from_secs(30);
 
 /// The nodes the run started, and where their Applications are bound.
 pub struct Served {
@@ -67,7 +68,14 @@ impl std::fmt::Debug for Served {
 /// process.
 struct Started {
     stores: bool,
+    capability: Capability,
     child: Child,
+    name: String,
+    scope: String,
+    image: PathBuf,
+    configuration: PathBuf,
+    area: PathBuf,
+    accepting: Option<Receiver<String>>,
 }
 
 /// What each node of the run declares, from the run's cluster file: its
@@ -129,11 +137,25 @@ impl Served {
                 let spawning =
                     configured(&text, (cluster, name), &area).and_then(|configuration| {
                         let image = imaged(service, (cluster, name))?;
-                        spawned(&image, &configuration, &area)
+                        let (child, said) = spawned(&image, &configuration, &area)?;
+                        Ok((
+                            Started {
+                                stores,
+                                capability: node.1.clone(),
+                                child,
+                                name: name.clone(),
+                                scope: format!("xmip:///{cluster}/node/{name}"),
+                                image,
+                                configuration,
+                                area: area.clone(),
+                                accepting: None,
+                            },
+                            said,
+                        ))
                     });
                 match spawning {
-                    Ok((child, said)) => {
-                        started.push(Started { stores, child });
+                    Ok((process, said)) => {
+                        started.push(process);
                         waiting.push((name, said));
                     }
                     Err(problem) => {
@@ -255,6 +277,11 @@ fn spawned(
     area: &Path,
 ) -> Result<(Child, Receiver<String>), Error> {
     let folder = configuration.parent().unwrap_or(area);
+    let errors = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(folder.join("console-errors.log"))
+        .map_err(Error::of)?;
     let mut command = Command::new(service);
     command
         .arg("--configuration")
@@ -263,7 +290,7 @@ fn spawned(
         .env(runtime::declared::DIRECTORY_VARIABLE, area.join("process"))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null());
+        .stderr(Stdio::from(errors));
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -281,7 +308,11 @@ fn spawned(
     let log = folder.join("console.log");
     let (tell, told) = mpsc::channel();
     std::thread::spawn(move || {
-        let mut kept = std::fs::File::create(&log).ok();
+        let mut kept = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&log)
+            .ok();
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
             if let Some(kept) = kept.as_mut() {
                 let _ = writeln!(kept, "{line}");

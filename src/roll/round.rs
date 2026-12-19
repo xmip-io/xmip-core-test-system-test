@@ -19,6 +19,7 @@ use observe::{Snapshot, Topology};
 
 use super::{drawn, ticked};
 use crate::carried::Carried;
+use crate::carried::traffic::Traffic;
 use crate::cluster::Spawned;
 use crate::in_process::InProcess;
 use crate::{Roster, Spread};
@@ -68,6 +69,8 @@ pub struct Rolling<'a> {
     pub reading: &'a mut Reading<'a>,
     /// The configured flows the run drives, where it drives them.
     pub carried: Option<&'a mut Carried>,
+    /// Latest judgments from the independent configured traffic producer.
+    pub traffic: Option<&'a Traffic>,
 }
 
 impl fmt::Debug for Rolling<'_> {
@@ -104,6 +107,7 @@ pub fn assembled(
         mut spawned,
         reading,
         carried,
+        traffic,
     } = rolling;
     let mut snapshot = ticked(in_process, simulated);
     if let Some(spawned) = spawned.as_deref_mut() {
@@ -112,6 +116,9 @@ pub fn assembled(
     let drawings = reading(&mut snapshot, now);
     if let Some(carried) = carried {
         carried.round(root, &mut snapshot, now);
+    }
+    if let Some(traffic) = traffic {
+        traffic.record(root, &mut snapshot, now);
     }
     let topology = drawn(
         &snapshot,

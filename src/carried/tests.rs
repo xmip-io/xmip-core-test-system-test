@@ -68,6 +68,90 @@ fn verdict(snapshot: &Snapshot, scope: &str) -> HealthRecord {
 }
 
 #[test]
+fn a_stalled_location_bounds_its_real_pending_files() {
+    let base = scratch("carried-bounded-load");
+    let drop = bound(
+        Placed::Receive,
+        "Sales orders from Party-A",
+        "receiver",
+        base.to_path_buf(),
+    );
+    let mut carried =
+        Carried::new(std::slice::from_ref(&drop), Carried::arrivals()).expect("configured feed");
+    carried.load(crate::Stress::Chaos);
+    carried.pending_limit = Some(2);
+    for _ in 0..3 {
+        carried.round("xmip:///bounded", &mut Snapshot::new(), now_unix_nanos());
+    }
+    assert_eq!(
+        std::fs::read_dir(folder(&drop)).expect("the drop").count(),
+        2
+    );
+    assert_eq!(carried.dropped.len(), 2);
+}
+
+#[test]
+fn real_files_keep_arriving_without_a_monitor_round_and_stop_when_the_worker_joins() {
+    let _held = crate::headroom::held();
+    let _budget = crate::Headroom::from_free(1.0).make_current();
+    let base = scratch("carried-continuous-load");
+    let drop = bound(
+        Placed::Receive,
+        "Sales orders from Party-A",
+        "receiver",
+        base.to_path_buf(),
+    );
+    let mut carried =
+        Carried::new(std::slice::from_ref(&drop), Carried::arrivals()).expect("configured feed");
+    carried.load(crate::Stress::Chaos);
+    let traffic = traffic::Traffic::start(carried, "xmip:///continuous", crate::Stress::Chaos);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while std::fs::read_dir(folder(&drop)).expect("the drop").count() <= 16 {
+        assert!(
+            Instant::now() < deadline,
+            "no traffic beyond the initial burst"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let carried = traffic.finish().expect("joined");
+    let count = std::fs::read_dir(folder(&drop)).expect("the drop").count();
+    assert!((17..=512).contains(&count), "bounded real traffic: {count}");
+    assert_eq!(carried.dropped.len(), count);
+    std::thread::sleep(Duration::from_millis(20));
+    assert_eq!(
+        std::fs::read_dir(folder(&drop)).expect("the drop").count(),
+        count
+    );
+}
+
+#[test]
+fn brutal_chaos_and_panic_drop_sixteen_real_documents_per_location_per_round() {
+    let base = scratch("carried-load");
+    for stress in [
+        crate::Stress::Brutal,
+        crate::Stress::Chaos,
+        crate::Stress::Panic,
+    ] {
+        let drop = bound(
+            Placed::Receive,
+            "Sales orders from Party-A",
+            "configured-receiver",
+            base.join(stress.name()),
+        );
+        let mut carried = Carried::new(std::slice::from_ref(&drop), Carried::arrivals())
+            .expect("configured feed");
+        carried.load(stress);
+        carried.round("xmip:///load", &mut Snapshot::new(), now_unix_nanos());
+        let files = std::fs::read_dir(folder(&drop)).expect("the drop");
+        assert_eq!(
+            files.count(),
+            16,
+            "actual payload files, not adjusted counters"
+        );
+    }
+}
+
+#[test]
 fn a_file_delivered_where_its_route_sends_it_is_fine_and_one_at_another_port_is_done() {
     let base = scratch("carried");
     let cluster = test_cluster();

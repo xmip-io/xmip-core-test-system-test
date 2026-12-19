@@ -35,6 +35,7 @@
 //! over and over).
 
 mod binary;
+mod chaos;
 #[cfg(feature = "test-support")]
 mod idle;
 mod liveness;
@@ -169,7 +170,7 @@ impl Cluster {
             match stress {
                 Stress::Calm | Stress::Realistic => 250,
                 Stress::Harsh => 1_000,
-                Stress::Brutal => 2_000,
+                Stress::Brutal | Stress::Chaos | Stress::Panic => 2_000,
             }
         }
 

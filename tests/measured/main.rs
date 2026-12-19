@@ -10,6 +10,7 @@
 //! - a heartbeat's first beat is on disk within milliseconds of its start;
 //! - `LowLatency`'s pairs stay within their budgets (`low_latency.rs`).
 
+mod configured;
 mod low_latency;
 
 use std::path::Path;

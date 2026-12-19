@@ -115,6 +115,7 @@ fn a_served_round_holds_only_the_nodes_and_draws_a_struck_location_as_it_is() {
         spawned: None,
         reading: &mut reading,
         carried: Some(&mut carried),
+        traffic: None,
     };
     let (snapshot, topology) = assembled(
         &root,

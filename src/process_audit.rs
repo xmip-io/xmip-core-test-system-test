@@ -128,6 +128,17 @@ fn owned(properties: &[(&str, &str)]) -> BTreeMap<String, String> {
         .collect()
 }
 
+/// A planned disruption or its recovery, scoped to this run's cluster and stress level.
+pub fn disruption(audit: &ProgramAudit, mode: &str, said: &str, node: &str, turn: u64) {
+    kept(audit.record(
+        mode,
+        ExecutionPhase::Execute,
+        Severity::Information,
+        Some(said),
+        owned(&[("node", node), ("disruption", &turn.to_string())]),
+    ));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

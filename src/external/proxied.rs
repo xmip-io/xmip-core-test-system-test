@@ -4,11 +4,11 @@
 //! System Tests exercise every proxy the settings name): one judged
 //! *reached through* opens its tunnel, one judged *blocked* is refused. The
 //! crossings and their verdicts are `xmip-core-proxy`'s, the ones the
-//! Firewall & Proxy Report presents; as local processes the far ends listen on no network
-//! address of their own, so each proxy reaches every far end at the
+//! Permission, Firewall & Proxy Report presents; as local processes the far
+//! ends listen on no network address of their own, so each proxy reaches every far end at the
 //! [`Door`] the roll holds open, which the roll opens as it starts them
 //! (`Externals::proxying`). On machines the proxies are machines of the
-//! environment, and the Firewall & Proxy Report probes them.
+//! environment, and the Permission, Firewall & Proxy Report probes them.
 
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::Path;
@@ -23,7 +23,7 @@ use xproxy::{Probed, Verdict};
 use super::running::Running;
 use super::{ANSWER, Externals, proxying};
 use crate::Error;
-use crate::reference_environment::{CLUSTER, proxies};
+use crate::reference_environment::{proxies, source as selected_cluster};
 
 /// How long a probe waits on a proxy of this computer: a bound on the
 /// test, never on Xmip.
@@ -159,9 +159,9 @@ impl Externals {
         if self.proxies.is_empty() {
             return Ok(Vec::new());
         }
-        let crossings =
-            xfirewall::every_crossing(CLUSTER, self.firewall.as_ref()).map_err(Error::told)?;
-        let configured = xproxy::configured(CLUSTER).map_err(Error::told)?;
+        let crossings = xfirewall::every_crossing(selected_cluster(), self.firewall.as_ref())
+            .map_err(Error::told)?;
+        let configured = xproxy::configured(selected_cluster()).map_err(Error::told)?;
         let stand_in = proxies()?;
         let judged = xproxy::judged(&crossings, Some(&stand_in), &configured);
         let mut found = Vec::new();

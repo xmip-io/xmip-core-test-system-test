@@ -4,6 +4,7 @@
 //! is the cluster process's.
 
 mod nodes;
+mod prepared;
 pub mod round;
 
 use std::path::{Path, PathBuf};
@@ -28,6 +29,7 @@ use crate::stress::Stress;
 use crate::{Roster, Spread, cluster_topology, image, process_audit};
 
 pub use nodes::{Nodes, nodes};
+pub use prepared::this_cluster;
 
 /// What a roll did, said as it stops.
 pub struct Ran {
@@ -300,6 +302,7 @@ pub fn reading(
         };
     };
     carried.strike(leveled(stress).1);
+    carried.load(stress);
     Ok(served)
 }
 
@@ -550,6 +553,7 @@ mod tests {
                 progress: 0.0,
                 attempts: 0,
                 evidence: String::new(),
+                traffic: observe::topology::traffic::Traffic::default(),
                 over: Vec::new(),
             }],
             ..observe::Topology::default()

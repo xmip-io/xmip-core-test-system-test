@@ -11,9 +11,8 @@
 //!
 //! The level is one thing read once — `XMIP_SYSTEM_TEST_STRESS` for a roll,
 //! a constant in a test — so a scenario asks the level for its numbers and
-//! never carries its own idea of "hard". `Realistic` is what every scenario
-//! ran at before the axis existed; it is the default so nothing changed
-//! quietly.
+//! never carries its own idea of "hard". Chaos is the default for a new roll;
+//! Panic is an explicitly selected escalation (ADR-0059, amendment 2026-12-16).
 
 use crate::headroom::Headroom;
 use crate::verdict::Contract;
@@ -29,35 +28,47 @@ pub enum Stress {
     /// mostly green, trouble somewhere within any minute.
     Realistic,
     /// Fault rates tripled, payloads at the sizes protocols break on, four
-    /// pairs at once, ten node processes.
+    /// pairs at once. The configured roster determines the nodes.
     Harsh,
     /// Every fault rate at its ceiling, every edge payload every round, as
-    /// many pairs at once as the machine has cores, forty node processes.
+    /// many pairs at once as the machine's available headroom allows.
     Brutal,
+    /// Brutal traffic; isolated five-second message-node outages separated by
+    /// 20–40 healthy seconds. Storage outages alternate; Operations stays available.
+    Chaos,
+    /// Brutal traffic with overlapping random crashes and widespread outages.
+    Panic,
 }
 
 impl Stress {
     /// Every level's name, in order. A surface that takes a level offers this
     /// set and names it when it refuses one (ADR-0055).
-    pub const NAMES: [&'static str; 4] = ["calm", "realistic", "harsh", "brutal"];
+    pub const NAMES: [&'static str; 6] = ["calm", "realistic", "harsh", "brutal", "chaos", "panic"];
 
-    /// The level a roll runs at: `XMIP_SYSTEM_TEST_STRESS` as one of the four
-    /// names, `realistic` when unset or unrecognized.
+    /// The level a roll runs at: `XMIP_SYSTEM_TEST_STRESS` as one of the six
+    /// names, `chaos` when unset or unrecognized.
     #[must_use]
     pub fn from_env() -> Self {
         std::env::var("XMIP_SYSTEM_TEST_STRESS")
             .ok()
             .and_then(|raw| Self::parse(&raw))
-            .unwrap_or(Self::Realistic)
+            .unwrap_or(Self::Chaos)
     }
 
     /// The level a name means, case-insensitively.
     #[must_use]
     pub fn parse(name: &str) -> Option<Self> {
         let name = name.trim();
-        [Self::Calm, Self::Realistic, Self::Harsh, Self::Brutal]
-            .into_iter()
-            .find(|level| level.name().eq_ignore_ascii_case(name))
+        [
+            Self::Calm,
+            Self::Realistic,
+            Self::Harsh,
+            Self::Brutal,
+            Self::Chaos,
+            Self::Panic,
+        ]
+        .into_iter()
+        .find(|level| level.name().eq_ignore_ascii_case(name))
     }
 
     /// The level's name, as the board and a scope show it.
@@ -68,6 +79,8 @@ impl Stress {
             Self::Realistic => "realistic",
             Self::Harsh => "harsh",
             Self::Brutal => "brutal",
+            Self::Chaos => "chaos",
+            Self::Panic => "panic",
         }
     }
 
@@ -78,7 +91,16 @@ impl Stress {
             Self::Calm => 0,
             Self::Realistic => 1,
             Self::Harsh => 3,
-            Self::Brutal => 10,
+            Self::Brutal | Self::Chaos | Self::Panic => 10,
+        }
+    }
+
+    /// Real documents dropped per configured Receive Location in each served round.
+    #[must_use]
+    pub const fn documents_per_round(self) -> usize {
+        match self {
+            Self::Calm | Self::Realistic | Self::Harsh => 1,
+            Self::Brutal | Self::Chaos | Self::Panic => 16,
         }
     }
 
@@ -98,7 +120,7 @@ impl Stress {
         match self {
             Self::Calm | Self::Realistic => 1,
             Self::Harsh => 4.min(Headroom::current().cores()),
-            Self::Brutal => Headroom::current().cores(),
+            Self::Brutal | Self::Chaos | Self::Panic => Headroom::current().cores(),
         }
     }
 
@@ -109,7 +131,7 @@ impl Stress {
             Self::Calm => 1,
             Self::Realistic => 3,
             Self::Harsh => 12,
-            Self::Brutal => 60,
+            Self::Brutal | Self::Chaos | Self::Panic => 60,
         }
     }
 
@@ -123,7 +145,7 @@ impl Stress {
             Self::Calm => &[64],
             Self::Realistic => &[64, 1_000, 3_000],
             Self::Harsh => &[0, 1, 1_471, 1_472, 1_473, 8_192, 65_507, 65_537],
-            Self::Brutal => &[
+            Self::Brutal | Self::Chaos | Self::Panic => &[
                 0,
                 1,
                 255,
@@ -210,9 +232,17 @@ mod tests {
     #[test]
     fn the_levels_order_and_name_themselves() {
         assert!(Stress::Calm < Stress::Realistic && Stress::Harsh < Stress::Brutal);
+        assert!(Stress::Brutal < Stress::Chaos);
+        assert!(Stress::Chaos < Stress::Panic);
         assert_eq!(Stress::parse("HARSH"), Some(Stress::Harsh));
         assert_eq!(Stress::parse("nope"), None);
         assert_eq!(Stress::Brutal.name(), "brutal");
+        assert_eq!(Stress::parse("CHAOS"), Some(Stress::Chaos));
+        assert_eq!(Stress::parse("PANIC"), Some(Stress::Panic));
+        assert_eq!(
+            Stress::Chaos.fault_multiplier(),
+            Stress::Brutal.fault_multiplier()
+        );
     }
 
     #[test]

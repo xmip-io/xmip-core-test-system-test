@@ -39,12 +39,27 @@ pub struct Nodes {
 /// REFUSED, as [`real::sorted`], [`remote::on_machines`], [`served::stores`]
 /// and [`Served::start`] say.
 pub fn nodes(cluster: &str, base: &Path) -> Result<Nodes, Error> {
+    let lifecycle = matches!(
+        crate::Stress::from_env(),
+        crate::Stress::Chaos | crate::Stress::Panic
+    );
+    if lifecycle && (environment::machines()?.is_some()) {
+        return Err(Error::refused(
+            "REFUSED: Chaos and Panic need lifecycle control over this run's own child processes; \
+             lifecycle agents for virtual machines and containers are not implemented",
+        ));
+    }
     let real::Sorted {
         mut real,
         mut names,
         roster,
         simulated,
     } = real::sorted(cluster, environment::roster()?)?;
+    if lifecycle && !real.is_empty() {
+        return Err(Error::refused(
+            "REFUSED: Chaos and Panic cannot interrupt nodes this test run did not start",
+        ));
+    }
     // Nodes on virtual machines or in containers of their own: driven
     // through the far ends on theirs, and none started here, which could
     // reach no Storage node of theirs (ADR-0028, amendments 2026-10-22 and

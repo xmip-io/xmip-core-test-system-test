@@ -51,6 +51,7 @@ mod judging;
 pub(crate) mod spot;
 mod stamp;
 mod struck;
+pub mod traffic;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -126,6 +127,8 @@ pub struct Carried {
     next: u64,
     /// The rounds dropped so far: whose turn each sender's is.
     rounds: u64,
+    batch: usize,
+    pending_limit: Option<usize>,
     /// The far ends carrying the files, where the run started them.
     far: Option<Externals>,
 }
@@ -249,6 +252,8 @@ impl Carried {
             _watching: watching,
             next: 0,
             rounds: 0,
+            batch: 1,
+            pending_limit: None,
             far,
         })
     }
@@ -263,6 +268,11 @@ impl Carried {
     /// level says (`rotation::leveled`).
     pub fn strike(&mut self, striking: bool) {
         self.striking = striking;
+    }
+
+    /// Apply the level's real traffic volume to each configured Receive Location.
+    pub const fn load(&mut self, stress: crate::Stress) {
+        self.batch = stress.documents_per_round();
     }
 
     /// Whether the fault every fifty seconds also strikes a placed Send
@@ -292,19 +302,7 @@ impl Carried {
         } else {
             self.send_strike.lift();
         }
-        let mut failed: Vec<(usize, String)> = Vec::new();
-        for location in 0..self.drops.len() {
-            // The Location's documents lent out for the drop, never copied:
-            // `dropping` writes the rest of the rig.
-            let place = &mut self.drops[location];
-            let documents = std::mem::take(&mut place.documents);
-            let at = place.next % documents.len();
-            place.next += 1;
-            if let Err(problem) = self.dropping(root, location, &documents[at], now) {
-                failed.push((location, problem.to_string()));
-            }
-            self.drops[location].documents = documents;
-        }
+        let mut failed = self.drop_round(root, now);
         let turn = seconds / crate::rotation::PERIOD;
         if let Some(location) = struck.filter(|_| self.struck_turn != Some(turn)) {
             self.struck_turn = Some(turn);

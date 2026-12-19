@@ -1,0 +1,280 @@
+# MRE crossings; capabilities and paths agree with the MRE configuration.
+[[openings]]
+capability = "mre-in-1"
+direction = "inbound"
+from = "EXTTX1"
+path = "from-exttx1"
+protocol = "http"
+to = "RX1"
+
+[[openings]]
+capability = "mre-out-1"
+direction = "outbound"
+from = "TX1"
+path = "to-extrx1"
+protocol = "http"
+to = "EXTRX1"
+
+[[openings]]
+capability = "mre-out-2"
+direction = "outbound"
+from = "TX2"
+path = "to-extrx2"
+protocol = "tcp"
+to = "EXTRX2"
+
+[[openings]]
+capability = "mre-in-2"
+direction = "inbound"
+from = "EXTTX2"
+path = "from-exttx2"
+protocol = "tcp"
+to = "WP2"
+
+[[openings]]
+capability = "mre-out-3"
+direction = "outbound"
+from = "WP2"
+path = "to-extrx3"
+protocol = "http"
+to = "EXTRX3"
+
+[[openings]]
+capability = "mre-out-4"
+direction = "outbound"
+from = "WP2"
+path = "to-extrx4"
+protocol = "tcp"
+to = "EXTRX4"
+
+[[openings]]
+capability = "mre-in-3"
+direction = "inbound"
+from = "EXTTX3"
+path = "from-exttx3"
+protocol = "http"
+to = "RX2"
+
+[[openings]]
+capability = "mre-out-5"
+direction = "outbound"
+from = "TX3"
+path = "to-extrx5"
+protocol = "http"
+to = "EXTRX5"
+
+[[openings]]
+capability = "mre-out-6"
+direction = "outbound"
+from = "TX4"
+path = "to-extrx6"
+protocol = "tcp"
+to = "EXTRX6"
+
+[[openings]]
+capability = "mre-in-4"
+direction = "inbound"
+from = "EXTTX4"
+path = "from-exttx4"
+protocol = "tcp"
+to = "RX3"
+
+[[openings]]
+capability = "mre-out-7"
+direction = "outbound"
+from = "TX5"
+path = "to-extrx7"
+protocol = "http"
+to = "EXTRX7"
+
+[[openings]]
+capability = "mre-out-8"
+direction = "outbound"
+from = "TX1"
+path = "to-extrx8"
+protocol = "tcp"
+to = "EXTRX8"
+
+[[openings]]
+capability = "mre-in-5"
+direction = "inbound"
+from = "EXTTX5"
+path = "from-exttx5"
+protocol = "http"
+to = "WP5"
+
+[[openings]]
+capability = "mre-out-9"
+direction = "outbound"
+from = "WP5"
+path = "to-extrx9"
+protocol = "http"
+to = "EXTRX9"
+
+[[openings]]
+capability = "mre-out-10"
+direction = "outbound"
+from = "WP5"
+path = "to-extrx10"
+protocol = "tcp"
+to = "EXTRX10"
+
+[[openings]]
+capability = "mre-in-6"
+direction = "inbound"
+from = "EXTTX6"
+path = "from-exttx6"
+protocol = "tcp"
+to = "RX4"
+
+[[openings]]
+capability = "mre-out-11"
+direction = "outbound"
+from = "TX2"
+path = "to-extrx11"
+protocol = "http"
+to = "EXTRX11"
+
+[[openings]]
+capability = "mre-in-7"
+direction = "inbound"
+from = "EXTTX7"
+path = "from-exttx7"
+protocol = "http"
+to = "WP2"
+
+[[openings]]
+capability = "mre-out-12"
+direction = "outbound"
+from = "WP2"
+path = "to-extrx12"
+protocol = "tcp"
+to = "EXTRX12"
+
+[[openings]]
+capability = "mre-in-8"
+direction = "inbound"
+from = "EXTTX8"
+path = "from-exttx8"
+protocol = "tcp"
+to = "RX5"
+
+[[openings]]
+capability = "mre-out-13"
+direction = "outbound"
+from = "TX3"
+path = "to-extrx13"
+protocol = "http"
+to = "EXTRX13"
+
+[[openings]]
+capability = "mre-in-9"
+direction = "inbound"
+from = "EXTTX9"
+path = "from-exttx9"
+protocol = "http"
+to = "RX1"
+
+[[openings]]
+capability = "mre-out-14"
+direction = "outbound"
+from = "TX4"
+path = "to-extrx14"
+protocol = "tcp"
+to = "EXTRX14"
+
+[[openings]]
+capability = "mre-in-10"
+direction = "inbound"
+from = "EXTTX10"
+path = "from-exttx10"
+protocol = "tcp"
+to = "WP5"
+
+[[openings]]
+capability = "mre-out-15"
+direction = "outbound"
+from = "WP5"
+path = "to-extrx15"
+protocol = "http"
+to = "EXTRX15"
+
+[[openings]]
+capability = "mre-in-11"
+direction = "inbound"
+from = "EXTTX11"
+path = "from-exttx11"
+protocol = "http"
+to = "RX2"
+
+[[openings]]
+capability = "mre-out-16"
+direction = "outbound"
+from = "TX5"
+path = "to-extrx16"
+protocol = "tcp"
+to = "EXTRX16"
+
+[[openings]]
+capability = "mre-in-12"
+direction = "inbound"
+from = "EXTTX12"
+path = "from-exttx12"
+protocol = "tcp"
+to = "WP2"
+
+[[openings]]
+capability = "mre-out-17"
+direction = "outbound"
+from = "WP2"
+path = "to-extrx17"
+protocol = "http"
+to = "EXTRX17"
+
+[[openings]]
+capability = "mre-in-13"
+direction = "inbound"
+from = "EXTTX13"
+path = "from-exttx13"
+protocol = "http"
+to = "RX3"
+
+[[openings]]
+capability = "mre-out-18"
+direction = "outbound"
+from = "TX1"
+path = "to-extrx18"
+protocol = "tcp"
+to = "EXTRX18"
+
+[[openings]]
+capability = "mre-in-14"
+direction = "inbound"
+from = "EXTTX14"
+path = "from-exttx14"
+protocol = "tcp"
+to = "RX4"
+
+[[openings]]
+capability = "mre-out-19"
+direction = "outbound"
+from = "TX2"
+path = "to-extrx19"
+protocol = "http"
+to = "EXTRX19"
+
+[[openings]]
+capability = "mre-in-15"
+direction = "inbound"
+from = "EXTTX15"
+path = "from-exttx15"
+protocol = "http"
+to = "WP5"
+
+[[openings]]
+capability = "mre-out-20"
+direction = "outbound"
+from = "WP5"
+path = "to-extrx20"
+protocol = "tcp"
+to = "EXTRX20"

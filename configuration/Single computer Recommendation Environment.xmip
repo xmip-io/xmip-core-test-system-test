@@ -1,0 +1,217 @@
+# Single computer Recommendation Environment (SRE), owner 2026-12-16.
+# One message server XM1: receive, route, optionally process, send and gather.
+# Separate storage server DS1. One external sender and one external receiver.
+# Direct and processed applications share XM1; no Work Process is mandatory.
+[[applications]]
+name = "SRE processed"
+
+[[applications.receive_locations]]
+address = "http://XM1:7481/from-exttx1-processed"
+name = "From EXTTX1 processed"
+node = "XM1"
+start = true
+
+[applications.receive_locations.external_peer]
+name = "EXTTX1"
+parties = ["Party1"]
+
+[[applications.send_ports]]
+address = "http://EXTRX1:7422/to-extrx1"
+name = "To EXTRX1"
+node = "XM1"
+start = true
+
+[applications.send_ports.external_peer]
+name = "EXTRX1"
+parties = ["Party1"]
+
+[[applications.work_processes]]
+name = "Flow 1"
+node = "XM1"
+
+[[applications]]
+name = "SRE direct"
+
+[[applications.receive_locations]]
+address = "http://XM1:7483/from-exttx1-direct"
+name = "From EXTTX1 direct"
+node = "XM1"
+start = true
+
+[applications.receive_locations.external_peer]
+name = "EXTTX1"
+parties = ["Party1"]
+
+[[applications.send_ports]]
+address = "http://EXTRX1:7422/to-extrx5"
+name = "To EXTRX5"
+node = "XM1"
+start = true
+
+[applications.send_ports.external_peer]
+name = "EXTRX1"
+parties = ["Party1"]
+
+[environment.container]
+image = "quay.io/almalinuxorg/10-minimal:latest"
+
+[environment.images.AlmaLinux10]
+name = "AlmaLinux 10"
+sha256 = "90244ac532f67c978831a381b420da8bda363729e1f4cf8fb8991daca70ee287"
+family = "Linux"
+secureBootTemplate = "MicrosoftUEFICertificateAuthority"
+tpm = false
+
+[environment]
+domain = "sre.xmip.test"
+firewall = "Single computer Recommendation Environment.firewall"
+
+[environment.far_ends]
+receivers = ["EXTRX1"]
+senders = ["EXTTX1"]
+
+[environment.far_ends.parties]
+EXTRX1 = ["Party1"]
+EXTTX1 = ["Party1"]
+
+[environment.machine]
+cpu = 2
+disk_gb = 32
+memory_gb = 2
+os = "AlmaLinux10"
+
+[environment.machine.dynamic_memory]
+maximum_gb = 3
+minimum_gb = 0.5
+
+[[modules]]
+name = "order-approval"
+start = true
+
+[modules.manifest]
+offline = true
+
+[[modules.manifest.capabilities]]
+capability = "work-process"
+execution_host = "native-rust"
+trusted_required = false
+
+[modules.manifest.entrypoint]
+library_path = "order_approval"
+symbol = "xmip_create_module_v1"
+
+[modules.manifest.identity]
+name = "order-approval"
+version = "0.1.0"
+
+[[modules.manifest.units]]
+capability = "work-process"
+name = "OrderApproval"
+offline = true
+stages = ["process"]
+
+[nodes.DS1]
+roles = "storage"
+
+[nodes.XM1]
+capabilities = ["mre-in-1", "mre-lane-1", "mre-out-1", "mre-in-3", "mre-out-5"]
+roles = "receiving, work-processing, sending, operational, monitoring"
+
+[nodes.XM1.provision.operator]
+authority = "authority"
+
+[operate]
+anchors = "tls/anchors.pem"
+certificate = "tls/node.pem"
+key = "tls/node.key"
+listen = "0.0.0.0:7401"
+
+[[parties]]
+id = "01a27a56-f08b-7cb0-a7d2-66c091be03d3"
+name = "Party1"
+
+[[parties.identities]]
+mechanism = "mutual-tls"
+purpose = "both"
+secret = "mre-party1.tls"
+value = "CN=mre-party1.example"
+
+[service]
+short_name = "SRE"
+
+[storage]
+anchors = "tls/anchors.pem"
+certificate = "tls/node.pem"
+key = "tls/node.key"
+listen = "0.0.0.0:7443"
+nodes = ["DS1:7443"]
+
+[[xmip_applications]]
+name = "SRE processed"
+
+[[xmip_applications.receive_locations]]
+depth = "light"
+name = "From EXTTX1 processed"
+receive_port = "Input 1"
+requires = ["mre-in-1"]
+
+[[xmip_applications.receive_ports]]
+name = "Input 1"
+
+[[xmip_applications.send_ports]]
+name = "To EXTRX1"
+party = "Party1"
+requires = ["mre-out-1"]
+
+[xmip_applications.send_ports.retry]
+attempts = 3
+backoff = "1s"
+
+[[xmip_applications.subscriptions]]
+filter = "\"content:edi:UNB/3/1\" = 'RECEIVER-1' and not exists Approval"
+id = "Process flow 1"
+
+[xmip_applications.subscriptions.destination]
+work-process = "Flow 1"
+
+[[xmip_applications.subscriptions]]
+filter = "\"content:edi:UNB/3/1\" = 'RECEIVER-1' and Approval = 'approved'"
+id = "Deliver flow 1 to EXTRX1"
+
+[xmip_applications.subscriptions.destination]
+send-port = "To EXTRX1"
+
+[[xmip_applications.work_processes]]
+module = "order-approval"
+name = "Flow 1"
+requires = ["mre-lane-1"]
+unit = "OrderApproval"
+
+[[xmip_applications]]
+name = "SRE direct"
+
+[[xmip_applications.receive_locations]]
+depth = "light"
+name = "From EXTTX1 direct"
+receive_port = "Input 3"
+requires = ["mre-in-3"]
+
+[[xmip_applications.receive_ports]]
+name = "Input 3"
+
+[[xmip_applications.send_ports]]
+name = "To EXTRX5"
+party = "Party1"
+requires = ["mre-out-5"]
+
+[xmip_applications.send_ports.retry]
+attempts = 3
+backoff = "1s"
+
+[[xmip_applications.subscriptions]]
+filter = "\"content:edi:UNB/3/1\" = 'RECEIVER-5'"
+id = "Deliver flow 3 to EXTRX5"
+
+[xmip_applications.subscriptions.destination]
+send-port = "To EXTRX5"
+

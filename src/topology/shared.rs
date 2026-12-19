@@ -116,6 +116,7 @@ fn link(name: &str, what: &str, state: Health, evidence: String) -> TopologyLink
         progress: 0.0,
         attempts: 0,
         evidence,
+        traffic: observe::topology::traffic::Traffic::default(),
         over: Vec::new(),
     }
 }

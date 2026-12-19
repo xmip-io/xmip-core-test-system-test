@@ -73,6 +73,15 @@ impl Member {
         self.since = Instant::now();
         self.beat = None;
         self.rounds = 0;
+        self.read_at = None;
+        self.beat_text.clear();
+        self.published = Snapshot::new();
+        self.hops.clear();
+    }
+
+    /// The restarted process has supplied its own heartbeat.
+    pub(super) fn beating(&self) -> bool {
+        self.alive() && self.beat.is_some()
     }
 
     /// Alive as a process and hung by its beats: none since it started for

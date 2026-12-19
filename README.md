@@ -1,7 +1,7 @@
 # xmip-core-test-system-test
 
 **The Xmip System Tests.** One integration test — the **RoundTrip test** — over
-the whole estate, over time.
+the whole estate, over time. **Common Recommended Environment (CRE)** is the default.
 
 Its scenario is a round trip: send a payload, catch it, check it came back
 whole. It runs that over every transport by every content contract, on a
@@ -15,6 +15,53 @@ RoundTrip is the scenario, not a protocol; the transport is what varies under
 it. Xmip's own transports are both ends, so nothing external is stood up.
 
 ## The scenarios
+
+The same suite accepts other cluster files in the configuration directory.
+`Maximum Recommended Environment.xmip` (MRE): 5 RX, 5 WP, 5 TX, 15 external
+senders and 20 external receivers, with WP2/WP5 serving the low-latency
+paths, DS1/DS2 storage and a separate gatherer. Flows 3, 6 and 9 route
+directly from RX to TX without a Work Process. This is the owner's layout
+test case, not a measured capacity recommendation.
+
+`Single computer Recommendation Environment.xmip` (SRE) places receiving, routing,
+optional work processing, sending and monitoring on one server, XM1,
+with storage on a separate DS1 server. A direct application and a processed
+application share that message server and its external machines.
+
+The `configuration_topology` example validates each node's slice and the
+firewall crossings, then writes a configuration-only publication for a
+snapshot surface: `cargo run -p xmip-core-test-system-test --example
+configuration_topology -- <configuration.xmip> <preview.xmip>`. It starts
+no nodes and invents no traffic.
+
+### Running an environment
+
+Omit `-ClusterFile` for CRE. Select any of the three files with the same
+command. The file supplies the short name, nodes, Parties, subscriptions,
+firewall and optional proxy settings. `-Path` sets the output directory.
+
+```powershell
+$file = './test/core/system-test/configuration/Single computer Recommendation Environment.xmip'
+$run = @{
+    Suite = 'Xmip.ReferenceEnvironment'
+    ClusterFile = $file
+    Test = 'ConfiguredFlows'
+    Stress = 'Realistic'
+    Rounds = 3
+    PassThru = $true
+}
+Start-XmipTest @run -Process
+```
+
+For containers use `Start-XmipTest @run -Container` on a prepared container host.
+For VMs deploy the selected file with `Deploy-XmipEnvironment -Path $file`
+before `Start-XmipTest @run -VirtualMachine`. The launcher verifies the deployed
+file hash. Use Realistic for a common baseline across all three placements.
+Chaos and Panic require direct control over local child processes.
+
+The sender reads EDI samples from the folder named for each Receive Location
+under `documents`. Recipient filters ensure each order exercises a single
+configured destination. The route test checks that every Send Port has input.
 
 ADR-0028 keeps the decisions; this section is where the scenarios are
 described.
@@ -109,19 +156,78 @@ the run. Rate- and latency-based scenarios ignore it; they answer in real time.
 ### The stress level
 
 Loopback never fails, one payload never surprises, one round at a time never
-contends. A **stress level** — `calm`, `realistic`, `harsh`, `brutal` — turns
+contends. A **stress level** — `calm`, `realistic`, `harsh`, `brutal`, `chaos`, `panic` — turns
 each of those up together, and every scenario takes the level rather than its
 own idea of hard: the faults (none; the fault every fifty seconds alone; that
 and the realistic table tripled; that and the table at the ceiling of nine
 rounds in ten — see *Parties* below), the payload sizes (a few bytes; then the sizes protocols
 break on — a datagram's maximum transmission unit (MTU) either side, the UDP maximum, sixty-four kibibytes
 plus one, a mebibyte), how many pairs run at once (one, one, four, every core),
-how many rounds a test drives, and how many node processes a roll spawns (one,
-three, ten, forty). `realistic` is what the runner ran at before the axis
-existed and is the level a hand-started roll takes when
-`XMIP_SYSTEM_TEST_STRESS` is unset, so nothing changed quietly for one.
-`Start-XmipTest` has said `brutal` since 2026-09-19, because an omitted
-selector there means the most the rig can give (ADR-0059, amendment).
+and how many rounds a test drives. Node counts always come from the cluster's
+configuration. Chaos adds occasional isolated five-second node outages to
+Brutal's workload. It waits for readiness after recovery, then leaves 20–40 healthy
+seconds before the next random failure. Receiving and sending roles are selected
+more often than work-processing roles. Configured operational and monitoring
+roles are protected so Operations views remain accessible. Names never determine
+eligibility. Only one node may be unavailable or recovering at a time. Storage
+outages alternate through the configured Storage nodes; a sole Storage node is
+protected, and the previous node must be ready before another is interrupted.
+Interrupted nodes return with their original
+configuration and persistent data. Recovery requires the node to accept work and
+the runtime's readiness check to pass. Startup exits while dependencies recover
+are retried within the original one-minute start bound, with each retry audited;
+a refused restart or missed readiness bound fails the run.
+Every disruption and recovery is audited. The logged random seed makes the disruption
+sequence repeatable, and normal traffic continues between lifecycle actions.
+Configured traffic runs continuously on its own producer, independently of monitor
+sampling, gathering and drawing. Brutal, Chaos and Panic use bursts of 16 real
+documents per configured Receive Location, cycling that Location's own document
+set; other levels use one. The outstanding window grows gradually within half the
+CPU capacity left by other work, backs off when measured test CPU use exceeds that
+budget, and bounds each Location separately. A stopped receiver therefore builds
+a bounded real backlog while other flows continue. Health and activity snapshots
+never wait for the producer's network I/O. The producer stops before recovery and
+queue settlement at shutdown. Displayed counts and rates remain node measurements.
+
+### Watch storage failover in Operations
+
+The drill logs when Topology first reports the successor as primary.
+This includes publication delay. The separate timing line splits the
+stop and planned pause, restart until the old primary accepts work, and
+the wait for both healthy roles to appear. Only the complete pair verifies
+recovery. A missing report cannot confirm a switch.
+
+For a local Realistic process run with two dedicated storage nodes, set
+`XMIP_SYSTEM_TEST_STORAGE_FAILOVER` to the exact cluster name in the launching
+environment. Leave it unset for normal operation. After a full minute with a
+confirmed primary and a healthy standby, the drill checks readiness and asks
+the primary to hand over. A separate timer requests its restart after three
+seconds, once it has exited. Each minute starts at handover. The next switch waits for
+confirmation of the other primary and the recovered standby. Check the roll log
+for “Storage failover verified” and the A and P ribbons in Operations.
+Stopping the test ends the drill. Missed intervals never trigger a burst.
+
+### Stress levels
+
+New rolls default to Chaos, whether started through `Start-XmipTest` or directly
+with `XMIP_SYSTEM_TEST_STRESS` unset (the owner, 2026-12-16; ADR-0059).
+Naming any level still pins it, including `-Stress Brutal` without lifecycle faults.
+Panic requires explicit selection and allows larger simultaneous outage bursts;
+Chaos remains the default by the owner's explicit exception in ADR-0059.
+Chaos controls only child processes owned by the run, including simulated nodes.
+Service and simulated nodes both exercise abrupt process crashes and recovery. No
+injected outage is orderly. Chaos chooses its next target and healthy interval
+randomly, and restores the interrupted node after five seconds.
+Panic varies burst timing and outage lengths, allows overlapping widespread
+failures, and can interrupt monitoring access. Replaying a logged seed reproduces
+the choices. A delayed Chaos round never catches up with a burst of missed actions.
+The CRE scenario places ERP invoices and order responses on RX1 and Party-B
+purchase responses on RX3, exercising direct RX1-to-TX1 and RX3-to-TX3 routing.
+Approved orders go through WP1 to the ERP Send Port on TX1; WP2 keeps its other
+flows. These placements and their firewall openings are configuration data.
+Virtual-machine, container and externally managed nodes are
+refused until their explicit lifecycle-control mechanism is implemented. Before
+delivery is settled at shutdown, interrupted nodes are restored.
 
 ### The nodes are cluster.xmip
 
@@ -130,7 +236,7 @@ names: every node under its `[nodes]` is one process, declaring the roles
 its `roles` key says (`Roster::of_cluster`, over `configure::cluster::roles`),
 and a roll told no file is REFUSED. `Start-XmipTest` writes the run's own
 file, `<Path>/<cluster>.xmip`, from the Reference Environment,
-[`configuration/Xmip-reference-environment.xmip`](configuration/Xmip-reference-environment.xmip):
+[`configuration/Common Recommended Environment.xmip`](<configuration/Common Recommended Environment.xmip>):
 the nodes `-Nodes` names, or, where it names none, every node of it, each
 with the roles `-NodeRole` states or that file declares, and with the short
 name that file declares, which names the cluster. Nothing is
@@ -141,7 +247,7 @@ a stage, each runs whole tests itself, and both the roll's first line and
 ### One file, simulated nodes and real ones, 2026-10-21
 
 The owner: *one TOML file that can be run for tests regardless of node
-faking or actual nodes.* `configuration/Xmip-reference-environment.xmip` is
+faking or actual nodes.* `configuration/Common Recommended Environment.xmip` is
 that file, the Reference Environment, Xmip's one definition of an environment (ADR-0028,
 amendments 2026-10-21 and 2026-11-26). It declares the cluster's eleven
 nodes and their roles, as the owner's node plan of 2026-11-22 lays them out
@@ -275,8 +381,9 @@ a process of its own here (src/external.rs, its program src/bin/external.rs;
 ADR-0028, amendment 2026-11-22): three senders and three receivers, named in
 the cluster's file, `[environment.far_ends]`, each run from an image of its
 own, `xmip-system-test-<cluster>-external-<name>`. They stand behind the
-Reference Environment's firewall, `configuration/reference-environment-firewall.toml`
-beside its file (ADR-0028, amendment 2026-12-08; the owner, 2026-12-08: *The
+Reference Environment's firewall,
+`configuration/Common Recommended Environment.firewall` beside its file
+(ADR-0028, amendment 2026-12-08; the owner, 2026-12-08: *The
 External TXn's should send in to the Internal RXn's. Should be the same on
 the TX side of Xmip. Just keep 1-2 so you can see that not every RX is
 accepted on any node*): each Receive Location's document goes through the
@@ -295,7 +402,7 @@ with its input and audits how many files it sent or received; the roll's
 stop says each count after *carried*.
 
 **The proxies** the Reference Environment's proxy settings name stand
-beside the far ends, `configuration/reference-environment-proxy.toml`
+beside the far ends, `configuration/Common Recommended Environment.proxy`
 beside its file in `[environment] proxy` (ADR-0079; the owner, 2026-12-09:
 *Xmip may reach, but firewall and proxy settings make the rules for reach
 of Xmip*; *Reach or accept*): PRX1, an HTTP CONNECT proxy TX3 reaches its
@@ -562,7 +669,7 @@ really hold.
 
 The RoundTrip test runs the Xmip Applications held as sections of the
 Reference Environment,
-[`configuration/Xmip-reference-environment.xmip`](configuration/Xmip-reference-environment.xmip)
+[`configuration/Common Recommended Environment.xmip`](<configuration/Common Recommended Environment.xmip>)
 (ADR-0064 and ADR-0031, amendments 2026-10-03): since 2026-10-13 two business flows an ERP runs with
 its Parties, order to cash and procure to pay, their Receive Locations,
 Send Ports and Subscriptions named by the documents they move and the Party
@@ -581,8 +688,15 @@ send stage unchanged (`src/documents.rs`, `src/subscribing.rs`). Since
 2026-11-21 every sales order passes a Work Process on its way to the ERP:
 *Order approval*, the design
 [`configuration/order-approval.bpmn`](configuration/order-approval.bpmn),
-marks it approved and publishes it, and a second Subscription takes it to
-the ERP. Its unit is this crate's example `order_approval`, built with the
+approves and publishes each order immediately. A second Subscription takes
+it to the ERP. A five-second BPMN timer after publication keeps the approval
+open until its scheduled close. This exercises active and completed Work
+Processes without putting the timer on the delivery path. Both sales-order
+Receive Locations use the `Sales order stream` Correlation keyed by
+`journey:origin`. Each inbound Stream retains its own sequence until its
+last Journey ends. A waiting approval therefore leaves the next independent
+order free to start. Other Locations keep their configured sequencing.
+Its unit is this crate's example `order_approval`, built with the
 roll and copied beside each served node that opens it; the judge follows a
 document through it by what the design assigns, and the simulated node,
 which runs no Work Process step, publishes the Message the Work Process
@@ -601,7 +715,7 @@ key store in `<shared>/keys/<node>` — so it is counted as held, nothing is
 lost, and a restarted node is still paused. A resume hands on what was held,
 oldest first. The node publishes its Subscriptions with its snapshot; they
 are added and removed in the Application's section of
-`configuration/Xmip-reference-environment.xmip`.
+`configuration/Common Recommended Environment.xmip`.
 
 ### Every process audits, 2026-09-25
 
@@ -668,7 +782,7 @@ amendment). **Nowhere in Xmip is a node's name read.** A named node carries
 what `-NodeRole @{ RX1 = 'receiving' }` states for it and nothing else; a
 node given none declares none, and `Start-XmipTest` says so in words before it
 spawns anything. Omit `-Nodes` and the Reference Environment,
-`Xmip-reference-environment.xmip`, declares them. What leaves PowerShell is a cluster
+`Common Recommended Environment.xmip`, declares them. What leaves PowerShell is a cluster
 file, `[nodes.RX1] roles = "receiving"` — a declaration, not a name.
 The examples here name nodes `RX1`, `WP1`, `TX1`, as the owner names them
 (ADR-0056, amendments 2026-11-12 and 2026-12-08), and write the cluster `<cluster>`, the
@@ -767,7 +881,7 @@ Party's endpoints, and its evidence names that leaf's transport.
 
 The owner, watching a run: *You have not Implemented more Parties than
 Party-X. It is better, but not good enough.* The Parties are
-`configuration/Xmip-reference-environment.xmip`'s `[[parties]]` — `Party-A` to `Party-E` as
+`configuration/Common Recommended Environment.xmip`'s `[[parties]]` — `Party-A` to `Party-E` as
 shipped, each with its id, a universally unique identifier (UUID) of
 version 7 written once with it, and the
 certificate subject it presents as a `mutual-tls` identity for `receive`
@@ -878,7 +992,7 @@ starts.
 
 Every Start and Stop takes `-WhatIf`. A roll's switches reach it through its
 own environment, never yours: `-Stress` is `XMIP_SYSTEM_TEST_STRESS`
-(`calm`, `realistic`, `harsh`, `brutal`), `-Test` is
+(`calm`, `realistic`, `harsh`, `brutal`, `chaos`, `panic`), `-Test` is
 `XMIP_SYSTEM_TEST_SCENARIOS` (the scope segments above; unset means all),
 `-Nodes` and `-NodeRole` are the run's cluster file, `<Path>/<cluster>.xmip`,
 which `XMIP_SYSTEM_TEST_CLUSTER_FILE` names (the nodes to simulate, one
@@ -1046,3 +1160,10 @@ run on the Linux or macOS test computer beside it by `-ComputerName`. The
 roll runs where it is started, as processes or on the machines or
 containers it is given; checks on the Windows computer following a roll
 on the test computer are open problem 449.
+
+The Common Recommended Environment's `[environment.far_ends.parties]` table
+names the Parties served by each external machine. Its firewall chooses the
+machine for each Location's binding, carried as `external_peer` into the
+node's slice. Topology shows that machine's name with its associated Parties
+beneath it on both sides; no CRE name is embedded in the drawing code
+(ADR-0052, amendment 2026-12-15).

@@ -1,4 +1,4 @@
-# The Reference Environment, Xmip's one definition of an environment
+# Common Recommended Environment, Xmip's Reference Environment
 # (ADR-0028, amendment 2026-11-26), drawn in the Reference Environment deck
 # (asset/brand/presentation/Xmip-reference-environment.pptx).
 #
@@ -87,7 +87,7 @@ anchors = "tls/anchors.pem"
 # they alone are given the way out, through the gateway below (the owner,
 # 2026-11-25: "Internal TX3 shall have access to the Internet as RX1").
 # Each opening of the firewall between the cluster and its far ends,
-# `reference-environment-firewall.toml` beside this file, is a Node
+# `Common Recommended Environment.firewall` beside this file, is a Node
 # capability its node declares, firewall-party-a to firewall-party-e and
 # firewall-erp, so each far end reaches one or two nodes and never every one
 # (ADR-0028, amendment 2026-12-08; the owner, 2026-12-08: "Just keep 1-2 so
@@ -96,7 +96,7 @@ anchors = "tls/anchors.pem"
 
 [nodes.RX1]
 roles = "receiving"
-capabilities = ["online", "firewall-party-a"]
+capabilities = ["online", "firewall-party-a", "firewall-erp-documents"]
 
 # The reverse proxy in front of RX1, which the proxy settings beside this
 # file place there, is trusted to tell whom each connection is for by the
@@ -111,11 +111,11 @@ tls = "xmip"
 
 [nodes.RX2]
 roles = "receiving"
-capabilities = ["firewall-party-b", "firewall-party-c"]
+capabilities = ["firewall-party-c"]
 
 [nodes.RX3]
 roles = "receiving"
-capabilities = ["firewall-party-c", "firewall-erp"]
+capabilities = ["firewall-party-b", "firewall-party-c"]
 
 # Order approval's module is installed here.
 [nodes.WP1]
@@ -126,11 +126,14 @@ capabilities = ["order-approval-module"]
 # it reaches the ERP directly.
 [nodes.WP2]
 roles = "receiving, work-processing, sending"
-capabilities = ["firewall-party-d", "firewall-party-e", "firewall-erp", "erp-direct"]
+capabilities = [
+    "firewall-party-d", "firewall-party-e", "firewall-erp", "erp-direct",
+    "firewall-goods-receipts-erp",
+]
 
 [nodes.TX1]
 roles = "sending"
-capabilities = ["firewall-party-a"]
+capabilities = ["firewall-party-a", "firewall-sales-orders-erp"]
 
 [nodes.TX2]
 roles = "sending"
@@ -138,7 +141,7 @@ capabilities = ["firewall-party-a", "firewall-party-b"]
 
 [nodes.TX3]
 roles = "sending"
-capabilities = ["online", "firewall-party-e", "firewall-erp"]
+capabilities = ["online", "firewall-party-e", "firewall-purchase-responses-erp"]
 
 [nodes.OP1]
 roles = "operational, monitoring"
@@ -278,6 +281,12 @@ offline = true
 # 2026-12-08). The Subscriptions filter on what a document holds, never on
 # a node.
 
+# Each incoming sales-order Stream is independent. A timed approval holds
+# its own origin until it closes, leaving other orders free to proceed.
+[[correlations]]
+name = "Sales order stream"
+keys = ["journey:origin"]
+
 [[xmip_applications]]
 name = "Order to cash"
 
@@ -299,12 +308,14 @@ requires = ["firewall-party-e"]
 [[xmip_applications.receive_locations]]
 name = "Sales orders from Party-A"
 receive_port = "Sales orders"
+correlation = "Sales order stream"
 depth = "light"
 requires = ["firewall-party-a"]
 
 [[xmip_applications.receive_locations]]
 name = "Sales orders from Party-C"
 receive_port = "Sales orders"
+correlation = "Sales order stream"
 depth = "light"
 requires = ["firewall-party-c"]
 
@@ -313,7 +324,7 @@ requires = ["firewall-party-c"]
 name = "Order to cash documents from ERP"
 receive_port = "Order to cash documents from ERP"
 depth = "light"
-requires = ["firewall-erp"]
+requires = ["firewall-erp-documents"]
 
 # Every Send Port tries a refused send again, eight times two seconds apart:
 # longer than the ten seconds the fault every fifty seconds keeps a placed
@@ -327,7 +338,7 @@ requires = ["erp-direct"]
 [[xmip_applications.send_ports]]
 name = "Sales orders to ERP"
 retry = { attempts = 8, backoff = "2s" }
-requires = ["firewall-erp"]
+requires = ["firewall-sales-orders-erp"]
 
 [[xmip_applications.send_ports]]
 name = "Order responses to Party-A"
@@ -435,12 +446,12 @@ requires = ["firewall-erp"]
 [[xmip_applications.send_ports]]
 name = "Purchase order responses to ERP"
 retry = { attempts = 8, backoff = "2s" }
-requires = ["firewall-erp"]
+requires = ["firewall-purchase-responses-erp"]
 
 [[xmip_applications.send_ports]]
 name = "Goods receipts to ERP"
 retry = { attempts = 8, backoff = "2s" }
-requires = ["firewall-erp"]
+requires = ["firewall-goods-receipts-erp"]
 
 [[xmip_applications.send_ports]]
 name = "Purchase orders to Party-B"
@@ -521,8 +532,8 @@ filter = "\"content:edi:UNH/2/1\" = 'PAYMUL' and \"content:edi:UNB/3/1\" = 'PART
 # rules for reach of Xmip"; ADR-0079): Deploy-XmipEnvironment sets them on
 # each machine, and the same Report judges every crossing within them.
 [environment]
-firewall = "reference-environment-firewall.toml"
-proxy = "reference-environment-proxy.toml"
+firewall = "Common Recommended Environment.firewall"
+proxy = "Common Recommended Environment.proxy"
 domain = "xmip.test"
 domain_controller = "DC01"
 gateway = "DC01"
@@ -552,6 +563,16 @@ disk_gb = 32
 senders = ["EXTTX1", "EXTTX2", "EXTTX3"]
 receivers = ["EXTRX1", "EXTRX2", "EXTRX3"]
 proxies = ["PRX1", "PRX2", "RPX1"]
+
+# The Parties each external machine serves, shown beneath its name in Topology.
+# This describes the environment; it grants no authentication or access rights.
+[environment.far_ends.parties]
+EXTTX1 = ["Party-A", "Party-B"]
+EXTTX2 = ["Party-C"]
+EXTTX3 = ["Party-D", "Party-E"]
+EXTRX1 = ["Party-A"]
+EXTRX2 = ["Party-B", "Party-E"]
+EXTRX3 = ["Party-D"]
 
 # What a run in containers runs every node and far end in, one container
 # each, Start-XmipTest -Container (ADR-0015 and ADR-0028, amendments

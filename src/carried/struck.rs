@@ -111,7 +111,7 @@ impl SendStrike {
 /// again, as the Reference Environment declares its `retry`: none where it
 /// declares none.
 fn backoff(port: &str) -> Duration {
-    configure::applications(crate::reference_environment::CLUSTER)
+    configure::applications(crate::reference_environment::source())
         .unwrap_or_default()
         .iter()
         .flat_map(|application| &application.send_ports)

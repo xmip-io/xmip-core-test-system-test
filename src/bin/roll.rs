@@ -116,31 +116,33 @@
 )]
 
 use std::io::IsTerminal;
-use std::path::PathBuf;
+use std::process::ExitCode;
 use std::time::Duration;
 
 use observe::topology::window::Window;
 use observe::{Activity, History, Snapshot, now_unix_nanos};
 use xaudit::program_audit::ProgramAudit;
+use xmip_core_test_system_test::carried::traffic::Traffic;
+use xmip_core_test_system_test::chaos::Chaos;
 use xmip_core_test_system_test::cluster::Orders;
 use xmip_core_test_system_test::drop_box::Dropping;
 use xmip_core_test_system_test::environment::{self, max_seconds, time_factor};
+use xmip_core_test_system_test::headroom::Sampling;
 use xmip_core_test_system_test::in_process::InProcess;
 use xmip_core_test_system_test::publication::Publication;
 use xmip_core_test_system_test::real;
 use xmip_core_test_system_test::roll::round::{Drawing, Rolling, assembled, scenarios};
 use xmip_core_test_system_test::roll::{
-    Nodes, Ran, activity, announce, base, declared, leave, nodes, reading, relayed, say_started,
-    shared, spawn_cluster, the_publication, the_writable,
+    Nodes, Ran, activity, announce, declared, leave, nodes, reading, relayed, say_started, shared,
+    spawn_cluster, the_publication, the_writable, this_cluster,
 };
 use xmip_core_test_system_test::run::{announced, found};
 use xmip_core_test_system_test::{
-    Budget, Error, Headroom, Parties, Stress, cluster_name, cluster_root, record_round, redraw,
-    started, summarize,
+    Budget, Error, Parties, Stress, record_round, redraw, started, summarize,
 };
-use xmip_core_test_system_test::{image, process_audit, unwritable};
+use xmip_core_test_system_test::{image, process_audit};
 
-fn main() {
+fn main() -> ExitCode {
     // The name is the image's own — xmip-system-test-<cluster>-roll where
     // Start-XmipTest linked one — so the declaration and the audit say what
     // Get-Process says (ADR-0053, amendment 2026-09-20).
@@ -149,9 +151,13 @@ fn main() {
     audit.watch_panics();
 
     if answered_publication(&audit) || answered_writable(&audit) {
-        return;
+        return ExitCode::SUCCESS;
     }
 
+    or_refuse(
+        &audit,
+        xmip_core_test_system_test::reference_environment::select(),
+    );
     let (cluster, root, base) = or_refuse(&audit, this_cluster());
     let root = root.as_str();
     let _declared = declared(&audit, called, (&cluster, root));
@@ -162,7 +168,7 @@ fn main() {
         names: real_names,
         roster,
         simulated,
-        served,
+        mut served,
         mut carried,
         runs_as,
     } = or_refuse(&audit, nodes(&cluster, &base));
@@ -174,6 +180,10 @@ fn main() {
         reading(&chosen, (&simulated, &real_names), carried.as_mut(), stress),
     );
     let tests = (chosen.as_slice(), served_only);
+    let sampling = Sampling::start();
+    let traffic = carried
+        .take()
+        .map(|carried| Traffic::start(carried, root, stress));
     let run = started(&cluster, tests, &roster, stress, (&real_names, runs_as));
 
     let spread = Parties::configured().over_every_transport();
@@ -224,13 +234,22 @@ fn main() {
     let gatherer = or_refuse(&audit, real::gathered(&real_nodes, &roster, root));
     let mut reading = |snapshot: &mut Snapshot, now| gatherer.gathered().merged(snapshot, now);
     let drawing = Drawing::of(&roster, relayed, &spread, &real_names);
+    let mut chaos = served.as_ref().and_then(|_| Chaos::new(stress));
+    let failover = if environment::storage_failover(&cluster) && stress == Stress::Realistic {
+        served
+            .take()
+            .map(|nodes| xmip_core_test_system_test::chaos::Drill::start(nodes, audit.clone()))
+    } else {
+        None
+    };
     loop {
         round += 1;
+        if let (Some(chaos), Some(served)) = (chaos.as_mut(), served.as_mut()) {
+            chaos.tick(served, &audit);
+        }
 
-        // What everyone else is using, measured now: the levels size this
-        // round's pairs to half of what is left (ADR-0028, 2026-09-11). The
-        // level's own count of nodes was sized the same way.
-        let headroom = Headroom::refresh();
+        // The CPU sample must never hold up a publication or an election.
+        let headroom = sampling.update();
 
         // The scenarios, the cluster's own file, what the nodes the run
         // reads published and drew, Carried's verdicts, and the drawing from
@@ -239,10 +258,17 @@ fn main() {
             in_process: in_process.as_mut(),
             spawned: spawned.as_mut(),
             reading: &mut reading,
-            carried: carried.as_mut(),
+            carried: None,
+            traffic: traffic.as_ref(),
         };
         let at = (now_unix_nanos(), budget.simulated_elapsed());
         let (mut snapshot, topology) = assembled(root, at, rolling, &drawing, &mut window);
+        if let Some(test) = &failover {
+            test.observe(topology.as_ref());
+        }
+        if let Some(chaos) = &chaos {
+            chaos.record(&mut snapshot, root, at.0);
+        }
 
         // Every scope's series, and the rollup at the root that the history
         // file is written from: a scenario counts beneath the node, so a roll
@@ -252,7 +278,9 @@ fn main() {
             dropping.round(root, &mut snapshot, now_unix_nanos());
         }
         record_round(&mut history, root, &snapshot);
-        let activity = activity((in_process.as_ref(), carried.as_ref()), &idle);
+        let moving = traffic.as_ref().map(Traffic::activity);
+        let idle = moving.as_ref().unwrap_or(&idle);
+        let activity = activity((in_process.as_ref(), None), idle);
         publication.round(root, &snapshot, topology, &history, activity);
 
         said(
@@ -269,6 +297,16 @@ fn main() {
         std::thread::sleep(real);
     }
 
+    let carried = traffic.map(|traffic| or_refuse(&audit, traffic.finish()));
+    let restored = match (chaos.as_mut(), served.as_mut(), failover) {
+        (_, _, Some(test)) => {
+            let (nodes, result) = or_refuse(&audit, test.finish());
+            served = Some(nodes);
+            result
+        }
+        (Some(chaos), Some(served), _) => chaos.restore(served, &audit),
+        _ => Ok(()),
+    };
     let mut ran = Ran {
         round,
         dropping,
@@ -281,6 +319,13 @@ fn main() {
         (spawned, served),
         (&base, &cluster_path),
     );
+    match restored {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(problem) => {
+            process_audit::fail(&audit, "chaos-recovery", problem);
+            ExitCode::FAILURE
+        }
+    }
 }
 
 /// What a round says on the console: drawn whole where a person watches it
@@ -343,28 +388,4 @@ fn or_refuse<T>(audit: &ProgramAudit, told: Result<T, Error>) -> T {
         process_audit::fail(audit, "start", refusal);
         std::process::exit(2);
     })
-}
-
-/// One cluster per roll (ADR-0028): its name, its scope root, and its own
-/// scratch directory, emptied now, so a second cluster beside it neither wipes
-/// nor shares this one's directories; a Send Port's folder a stopped roll
-/// left unwritable given back first. REFUSED when nothing named it, or the
-/// folder cannot be given back.
-fn this_cluster() -> Result<(String, String, PathBuf), Error> {
-    let Some(cluster) = cluster_name() else {
-        return Err(Error::refused(
-            "REFUSED: a roll is a cluster, named by its file; set XMIP_SYSTEM_TEST_CLUSTER to \
-             the name the cluster's file declares, as Start-XmipTest does. A test spawns \
-             nodes, never a cluster.",
-        ));
-    };
-    let base = base(&cluster);
-    unwritable::lifted(&base.join(unwritable::RECORD))?;
-    #[expect(
-        clippy::let_underscore_must_use,
-        reason = "no folder from a run before is the usual case; one not emptied is this \
-                  cluster's own, written over"
-    )]
-    let _ = std::fs::remove_dir_all(&base);
-    Ok((cluster, cluster_root(), base))
 }

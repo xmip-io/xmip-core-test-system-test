@@ -392,6 +392,12 @@ pub fn time_factor() -> f64 {
         .unwrap_or(1.0)
 }
 
+/// Only the explicitly named roll may run the storage failover drill.
+#[must_use]
+pub fn storage_failover(cluster: &str) -> bool {
+    std::env::var("XMIP_SYSTEM_TEST_STORAGE_FAILOVER").as_deref() == Ok(cluster)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

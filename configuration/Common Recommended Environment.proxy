@@ -17,7 +17,7 @@
 #   TX3 -> EXTRX2, EXTRX3        through PRX1, an HTTP CONNECT proxy
 #   WP2 -> EXTRX3                past PRX1, the ERP reached directly
 #   TX2 -> EXTRX1, EXTRX2        through PRX2, a SOCKS5 proxy
-#   EXTTX1 -> RX1                through RPX1, which writes the PROXY
+#   EXTTX1, EXTTX3 -> RX1        through RPX1, which writes the PROXY
 #                                protocol v2, trusted as "front door"
 #
 # Every other crossing is reached or accepted directly.

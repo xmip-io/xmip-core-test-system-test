@@ -14,7 +14,7 @@ use node::{Capability, NodeRole, Scope, Stage};
 use configure::placed::{self, Placed};
 
 use crate::Error;
-use crate::reference_environment::CLUSTER;
+use crate::reference_environment::source as selected_cluster;
 use crate::roster::Roster;
 
 /// Write this node's configuration, sliced from the Reference
@@ -64,7 +64,7 @@ pub(super) fn configured(
     let processing: Vec<&str> = xcluster::every(Placed::Process.requirement(), &candidates)
         .map_or_default(|on| on.into_iter().map(|(one, _)| one.as_str()).collect());
     let mut required: Vec<String> = Vec::new();
-    for application in configure::applications(CLUSTER).map_err(Error::told)? {
+    for application in configure::applications(selected_cluster()).map_err(Error::told)? {
         let receives = application
             .receive_locations
             .into_iter()
@@ -97,7 +97,7 @@ pub(super) fn configured(
             nodes.push((one.clone(), declared.map_err(Error::told)?));
         }
     }
-    let placements = placed::placements(CLUSTER, &nodes).map_err(Error::told)?;
+    let placements = placed::placements(selected_cluster(), &nodes).map_err(Error::told)?;
     let bound = placed::written(&placements, |placement| placed::Binding {
         address: match placement.placed {
             Placed::Receive => inbox.clone(),
@@ -108,9 +108,10 @@ pub(super) fn configured(
         settings: Vec::new(),
         secret: None,
         accepting: false,
+        external_peer: None,
     });
-    let file =
-        format!("{CLUSTER}\n{bound}\n[nodes.{name}.service]\nname = \"xmip-system-test-{name}\"\n");
+    let file = crate::reference_environment::bind(&bound)?;
+    let file = format!("{file}\n[nodes.{name}.service]\nname = \"xmip-system-test-{name}\"\n");
     let text = configure::slice_named(&file, name, cluster).map_err(Error::told)?;
     let path = directory.join(format!("{name}.node.xmip"));
     let signed =

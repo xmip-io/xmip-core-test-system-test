@@ -13,7 +13,7 @@ use node::{Capability, NodeRole};
 
 use crate::Error;
 use crate::carried::{Binding, Spot};
-use crate::reference_environment::CLUSTER;
+use crate::reference_environment::source as selected_cluster;
 
 /// A port no one holds on loopback now.
 fn free() -> Result<u16, Error> {
@@ -32,7 +32,7 @@ pub(super) fn placed(
     declared: &[(String, Capability)],
     area: &Path,
 ) -> Result<Vec<Binding>, Error> {
-    Ok(placed::placements(CLUSTER, declared)
+    Ok(placed::placements(selected_cluster(), declared)
         .map_err(Error::told)?
         .into_iter()
         .map(|placement| {
@@ -70,6 +70,24 @@ pub(super) fn cluster_text(
     bindings: &[Binding],
 ) -> Result<String, Error> {
     let placements: Vec<Placement> = bindings.iter().map(|one| one.placement.clone()).collect();
+    let firewall = crate::reference_environment::firewall()?;
+    let peers: Vec<(Placement, configure::ExternalPeer)> = placements
+        .iter()
+        .filter_map(|placement| {
+            use xfirewall::{Direction, Place};
+            let direction = Direction::crossing(placement.placed)?;
+            let far = firewall.far_end_at(
+                &placement.node,
+                direction,
+                &Place::Path(placement.folded()),
+            )?;
+            Some(
+                configure::ExternalPeer::of(selected_cluster(), far)
+                    .map(|peer| (placement.clone(), peer)),
+            )
+        })
+        .collect::<Result<_, _>>()
+        .map_err(Error::told)?;
     let bound = placed::written(&placements, |placement| {
         let folder = bindings
             .iter()
@@ -80,12 +98,16 @@ pub(super) fn cluster_text(
             });
         placed::Binding {
             address: folder.unwrap_or_default(),
+            external_peer: peers
+                .iter()
+                .find(|(one, _)| one == placement)
+                .map(|(_, peer)| peer.clone()),
             settings: Vec::new(),
             secret: None,
             accepting: placement.placed == Placed::Receive,
         }
     });
-    let mut file: Table = format!("{CLUSTER}\n{bound}")
+    let mut file: Table = crate::reference_environment::bind(&bound)?
         .parse()
         .map_err(|error| Error::failed("the cluster's file", error))?;
     table(&mut file, &["tuning"]).insert("connect_retransmissions".to_string(), Value::Integer(0));
@@ -305,14 +327,37 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_scenario_places_direct_and_processed_flows_on_their_declared_access_paths() {
+        let declared = configure::cluster::capabilities(selected_cluster()).expect("cluster");
+        let placements = placed::placements(selected_cluster(), &declared).expect("placements");
+        for (name, access) in [
+            ("Sales orders to ERP", "firewall-sales-orders-erp"),
+            ("Order to cash documents from ERP", "firewall-erp-documents"),
+            ("Purchase order responses from Party-B", "firewall-party-b"),
+        ] {
+            let placement = placements
+                .iter()
+                .find(|placed| placed.name == name)
+                .expect("scenario artifact");
+            let owner = declared
+                .iter()
+                .find(|(node, _)| node == &placement.node)
+                .expect("configured node");
+            assert!(owner.1.declared().iter().any(|word| word == access));
+        }
+        crate::reference_environment::firewall().expect("every placement has its opening");
+        crate::reference_environment::proxies().expect("proxy settings agree");
+    }
+
+    #[test]
     fn two_runs_issue_their_nodes_under_the_one_system_test_authority() {
         // Every node the System Tests' own file declares, as it declares
         // them: a Location is placed by the Node capabilities a node
         // declares, the firewall's among them, so no fewer place the work
         // (ADR-0028 and ADR-0056, amendments 2026-12-08 and 2026-11-24); and
         // the test cluster's name.
-        let declared =
-            configure::cluster::capabilities(CLUSTER).expect("the file's roles should be read");
+        let declared = configure::cluster::capabilities(selected_cluster())
+            .expect("the file's roles should be read");
         let cluster = crate::cluster_name().expect("the test cluster should be named");
         let base = crate::support::scratch("given");
         let now = observe::now_unix_nanos() / 1_000_000_000;
@@ -418,9 +463,9 @@ mod tests {
     /// slice starts.
     #[test]
     fn the_work_process_unit_is_placed_beside_each_node_that_opens_it_and_no_other() {
-        let declared =
-            configure::cluster::capabilities(CLUSTER).expect("the file's roles should be read");
-        let running: Vec<String> = placed::placements(CLUSTER, &declared)
+        let declared = configure::cluster::capabilities(selected_cluster())
+            .expect("the file's roles should be read");
+        let running: Vec<String> = placed::placements(selected_cluster(), &declared)
             .expect("the work should be placed")
             .into_iter()
             .filter(|placement| placement.placed == Placed::Process)
@@ -474,14 +519,15 @@ mod tests {
         use crate::external::named;
         use std::collections::BTreeSet;
         use xfirewall::{Direction, Opening, Place};
-        let declared =
-            configure::cluster::capabilities(CLUSTER).expect("the file's roles should be read");
+        let declared = configure::cluster::capabilities(selected_cluster())
+            .expect("the file's roles should be read");
         let roles = |node: &str| {
             let found = declared.iter().find(|(name, _)| name == node);
             let (_, capability) = found.expect("the node should be declared");
             capability.roles().to_vec()
         };
-        let placements = placed::placements(CLUSTER, &declared).expect("the work should be placed");
+        let placements =
+            placed::placements(selected_cluster(), &declared).expect("the work should be placed");
         let of = |kind: Placed| placements.iter().filter(move |one| one.placed == kind);
         for (node, declares) in &declared {
             let serves = !declares.stages().is_empty();
@@ -536,7 +582,7 @@ mod tests {
                     && roles(to).contains(&NodeRole::Sending)),
             "documents go from a receiving node to a sending one: {across:?}"
         );
-        let far = named(CLUSTER).expect("the far ends should be named");
+        let far = named(selected_cluster()).expect("the far ends should be named");
         let firewall = crate::reference_environment::firewall().expect("the firewall should read");
         let crossing = of(Placed::Receive)
             .map(|one| (one, Direction::Inbound))
@@ -565,8 +611,10 @@ mod tests {
                     .map(Opening::node)
                     .collect();
                 assert!(
-                    matches!(reached.len(), 1 | 2) && reached.len() < meeting.len(),
-                    "{name} reaches one or two of {meeting:?}, not all: {reached:?}"
+                    !reached.is_empty()
+                        && reached.is_subset(&meeting)
+                        && reached.len() < meeting.len(),
+                    "{name} reaches a configured subset of {meeting:?}, not all: {reached:?}"
                 );
             }
         }
@@ -580,14 +628,14 @@ mod tests {
     /// 2026-11-24).
     #[test]
     fn the_plan_s_work_runs_on_the_nodes_declaring_what_it_requires() {
-        let declared =
-            configure::cluster::capabilities(CLUSTER).expect("the file's roles should be read");
+        let declared = configure::cluster::capabilities(selected_cluster())
+            .expect("the file's roles should be read");
         let of = |node: &str| {
             let found = declared.iter().find(|(name, _)| name == node);
             found.expect("the node should be declared").1.clone()
         };
-        let designed =
-            configure::applications(CLUSTER).expect("the file's Applications should be read");
+        let designed = configure::applications(selected_cluster())
+            .expect("the file's Applications should be read");
         let requires = |placement: &Placement| -> Vec<String> {
             let application = designed
                 .iter()
@@ -613,7 +661,8 @@ mod tests {
             }
             .expect("each placement should be designed")
         };
-        let placements = placed::placements(CLUSTER, &declared).expect("the work should be placed");
+        let placements =
+            placed::placements(selected_cluster(), &declared).expect("the work should be placed");
         assert!(
             placements.iter().any(|one| !requires(one).is_empty()),
             "some work requires"

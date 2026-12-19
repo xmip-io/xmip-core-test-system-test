@@ -35,7 +35,7 @@ use stream::Stream;
 use xcore::{MessageId, SectionId, StreamId};
 
 use crate::Error;
-use crate::reference_environment::CLUSTER;
+use crate::reference_environment::source as selected_cluster;
 
 /// The folder of a document no Subscription takes.
 pub const UNROUTED: &str = "unrouted";
@@ -84,7 +84,7 @@ impl Documents {
     /// REFUSED, in words, where the folder or a document does not read, or
     /// the cluster file's Applications do not.
     pub fn shipped() -> Result<Self, Error> {
-        Self::read(&shipped_folder(), CLUSTER)
+        Self::read(&shipped_folder(), selected_cluster())
     }
 
     /// The documents in `folder`, routed by the Subscriptions of `cluster`.
@@ -99,10 +99,19 @@ impl Documents {
                 error,
             )
         };
+        let applications = configure::applications(cluster).map_err(Error::told)?;
+        let locations: std::collections::BTreeSet<_> = applications
+            .iter()
+            .flat_map(|app| &app.receive_locations)
+            .map(|location| configure::placed::far_ends::folded(&location.name))
+            .collect();
         let mut by_folder: BTreeMap<String, Vec<Document>> = BTreeMap::new();
         for entry in std::fs::read_dir(folder).map_err(|error| refused(folder, error))? {
             let place = entry.map_err(|error| refused(folder, error))?.path();
-            if !place.is_dir() {
+            let name = place
+                .file_name()
+                .map_or_default(|stem| stem.to_string_lossy().into_owned());
+            if !place.is_dir() || (name != UNROUTED && !locations.contains(&name)) {
                 continue;
             }
             let mut documents = Vec::new();
@@ -118,12 +127,8 @@ impl Documents {
                 documents.push(Document { stem, bytes });
             }
             documents.sort_by(|a, b| a.stem.cmp(&b.stem));
-            let name = place
-                .file_name()
-                .map_or_default(|name| name.to_string_lossy().into_owned());
             by_folder.insert(name, documents);
         }
-        let applications = configure::applications(cluster).map_err(Error::told)?;
         // What each Work Process whose unit is the System Tests' own assigns
         // before it publishes, so a document is followed through it.
         let assigned = crate::order_approval::assignments()?;
@@ -310,14 +315,27 @@ mod tests {
 
     #[test]
     fn every_receive_location_has_documents_and_each_is_routed_to_one_send_port() {
-        let documents = Documents::shipped().expect("the shipped documents read");
-        let applications = configure::applications(CLUSTER).expect("the cluster reads");
+        for entry in std::fs::read_dir(shipped_folder().with_file_name("configuration"))
+            .expect("configurations")
+        {
+            let path = entry.expect("file").path();
+            if path.extension().is_some_and(|ext| ext == "xmip") {
+                check_routes(&std::fs::read_to_string(path).expect("configuration"));
+            }
+        }
+    }
+
+    fn check_routes(source: &str) {
+        let documents =
+            Documents::read(&shipped_folder(), source).expect("the shipped documents read");
+        let applications = configure::applications(source).expect("the cluster reads");
         let ports: Vec<&str> = applications
             .iter()
             .flat_map(|application| &application.send_ports)
             .map(|port| port.name.as_str())
             .collect();
         let mut locations = 0;
+        let mut exercised = std::collections::BTreeSet::new();
         for application in &applications {
             for location in &application.receive_locations {
                 let folded = configure::placed::Placement {
@@ -335,11 +353,20 @@ mod tests {
                     let routed = documents.routed(&document.bytes);
                     assert_eq!(routed.len(), 1, "{}: {routed:?}", document.stem);
                     assert!(ports.contains(&routed[0].as_str()), "{routed:?}");
+                    exercised.extend(routed);
                 }
                 locations += 1;
             }
         }
-        assert!(locations >= 8, "the Parties' and the ERP's, {locations}");
+        assert!(locations > 0);
+        let missing: Vec<&str> = ports
+            .into_iter()
+            .filter(|port| !exercised.contains(*port))
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "configured Send Ports lack periodic input: {missing:?}"
+        );
     }
 
     #[test]

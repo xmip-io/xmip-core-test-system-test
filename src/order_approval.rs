@@ -130,6 +130,31 @@ mod tests {
         );
     }
 
+    /// Waiting for one approval to close must leave other Streams free to start.
+    #[test]
+    fn sales_orders_are_sequenced_by_origin_during_timed_approval() {
+        let source = crate::reference_environment::CLUSTER;
+        let applications = configure::applications(source).expect("the cluster reads");
+        let cluster: toml::Table = source.parse().expect("the cluster is TOML");
+        let sets = cluster["correlations"].as_array().expect("Correlation sets");
+        let mut orders = applications
+            .iter()
+            .flat_map(|app| &app.receive_locations)
+            .filter(|location| location.receive_port.as_deref() == Some("Sales orders"))
+            .peekable();
+        assert!(orders.peek().is_some());
+        for location in orders {
+            let name = location.correlation.as_deref().expect("sales order set");
+            let set = sets
+                .iter()
+                .find(|set| set["name"].as_str() == Some(name))
+                .expect("the named set exists");
+            let keys = set["keys"].as_array().expect("the set has keys");
+            assert_eq!(keys.len(), 1);
+            assert_eq!(keys[0].as_str(), Some("journey:origin"));
+        }
+    }
+
     /// The design marks an order approved before it publishes it, and the
     /// cluster's file declares the module its unit is, under the name the
     /// generator gives it.

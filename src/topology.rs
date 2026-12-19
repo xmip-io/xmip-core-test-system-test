@@ -22,6 +22,7 @@
 //! and its words are `observe::topology`'s, which writes and reads them
 //! (open problem 25).
 
+mod external;
 mod handoff;
 mod shared;
 
@@ -108,7 +109,15 @@ pub fn cluster_topology(
         .filter(reads)
         .collect();
     let delivered = spread.parties().delivered();
-    party::facing(snapshot, &root, &served, (&[], delivered), &mut topology);
+    let external = external::configured(roster, &served);
+    party::facing_with(
+        snapshot,
+        &root,
+        &served,
+        (&[], delivered),
+        &external,
+        &mut topology,
+    );
     shared::draw(snapshot, &names, &mut topology);
     topology
 }
@@ -516,7 +525,8 @@ mod tests {
         for (endpoint, counted, value) in [
             ("<r>/ReceiveLocation/file", Counted::Streams, 40),
             ("<r>/ReceiveLocation/tcp", Counted::Streams, 2),
-            ("<s>/SendPort/tcp", Counted::Messages, 31),
+            ("<s>/SendPort/tcp", Counted::Streams, 31),
+            ("<s>/SendPort/tcp", Counted::Messages, 62),
             ("<s>/SendPort/tcp", Counted::Bytes, 9000),
         ] {
             snapshot.record_count(Count {
@@ -619,7 +629,7 @@ mod tests {
         assert_eq!(
             (delivers.volume, delivers.state, delivers.protocol.as_str()),
             (31, Health::Stressed, "tcp"),
-            "Messages at Send, not its bytes"
+            "External deliveries count Streams independently of Messages and bytes"
         );
         let idle = link(&named("party/receiving/<out-tcp>/<z>"));
         assert_eq!((idle.origin, idle.volume), (Origin::Configured, 0));

@@ -6,7 +6,7 @@ use super::*;
 /// `[environment.far_ends]`: no file of their own.
 #[test]
 fn the_cluster_file_names_three_senders_and_three_receivers() {
-    let named = named(CLUSTER).expect("the cluster file should name its far ends");
+    let named = named(selected_cluster()).expect("the cluster file should name its far ends");
     assert_eq!((named.senders.len(), named.receivers.len()), (3, 3));
 }
 

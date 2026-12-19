@@ -3,7 +3,7 @@
 //!
 //! The System Tests' `RoundTrip` test runs the Xmip Applications held as
 //! sections of the Reference Environment,
-//! `configuration/Xmip-reference-environment.xmip` — business flows an ERP
+//! `configuration/Common Recommended Environment.xmip` — business flows an ERP
 //! runs with its Parties — each Subscription picking up one kind of
 //! document by its message type and recipient and routing it to a Send Port
 //! the send stage serves (ADR-0028, amendments 2026-10-13 and 2026-11-11).
@@ -65,7 +65,7 @@ use xcore::{IdGenerator, MessageId, SectionId, StreamId, SystemClock, UuidV7Gene
 use crate::Error;
 use crate::documents::{Document, Documents};
 use crate::handoff::Handoff;
-use crate::reference_environment::CLUSTER;
+use crate::reference_environment::source as selected_cluster;
 use crate::roster::Roster;
 
 /// A node's Subscriptions, the runtime's pickup that holds them, and the
@@ -128,7 +128,7 @@ impl Subscribing {
         shared: &Path,
         audit: &ProgramAudit,
     ) -> Result<Self, Error> {
-        let designed = configure::applications(CLUSTER).map_err(Error::told)?;
+        let designed = configure::applications(selected_cluster()).map_err(Error::told)?;
         let path = configured::configured(node, name, roster, shared)?;
         let text = path.display().to_string();
         let (document, applications, files) =
@@ -399,7 +399,7 @@ mod tests {
 
     /// The Applications the shipped configuration holds.
     fn designed() -> Vec<configure::XmipApplication> {
-        configure::applications(CLUSTER).expect("the shipped configuration should read")
+        configure::applications(selected_cluster()).expect("the shipped configuration should read")
     }
 
     /// The id of the Subscription the round's document is picked up by, and

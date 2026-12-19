@@ -11,7 +11,7 @@ use std::net::SocketAddr;
 
 use crate::Error;
 use crate::environment::Machines;
-use crate::reference_environment::CLUSTER;
+use crate::reference_environment::source as selected_cluster;
 
 /// Each of `names` of `cluster` where this computer reaches its operate
 /// listener in `machines`: its machine's address, at the port the Reference
@@ -54,12 +54,12 @@ pub(super) fn mapped(
 /// as `[operate] listen` says it, read through the configuration's own
 /// slice and reader.
 pub(super) fn operate_port(cluster: &str, node: Option<&str>) -> Result<u16, Error> {
-    let declared = configure::cluster::nodes(CLUSTER).map_err(Error::told)?;
+    let declared = configure::cluster::nodes(selected_cluster()).map_err(Error::told)?;
     let asked = node
         .filter(|name| declared.iter().any(|one| one == name))
         .or_else(|| declared.first().map(String::as_str))
         .ok_or_else(|| Error::refused("REFUSED: the Reference Environment declares no node"))?;
-    let slice = configure::slice_named(CLUSTER, asked, cluster).map_err(Error::told)?;
+    let slice = configure::slice_named(selected_cluster(), asked, cluster).map_err(Error::told)?;
     let document = configure::parse_toml(&slice).map_err(Error::told)?;
     let listen = document
         .operate

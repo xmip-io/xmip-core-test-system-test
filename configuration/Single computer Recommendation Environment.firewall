@@ -1,0 +1,32 @@
+# SRE configured crossings.
+[[openings]]
+capability = "mre-in-1"
+direction = "inbound"
+from = "EXTTX1"
+path = "from-exttx1-processed"
+protocol = "http"
+to = "XM1"
+
+[[openings]]
+capability = "mre-out-1"
+direction = "outbound"
+from = "XM1"
+path = "to-extrx1"
+protocol = "http"
+to = "EXTRX1"
+
+[[openings]]
+capability = "mre-in-3"
+direction = "inbound"
+from = "EXTTX1"
+path = "from-exttx1-direct"
+protocol = "http"
+to = "XM1"
+
+[[openings]]
+capability = "mre-out-5"
+direction = "outbound"
+from = "XM1"
+path = "to-extrx5"
+protocol = "http"
+to = "EXTRX1"

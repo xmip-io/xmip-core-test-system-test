@@ -74,7 +74,7 @@ impl Parties {
         static READ: LazyLock<Parties> = LazyLock::new(|| {
             Parties::of(CLUSTER).expect("the shipped [[parties]] should read sound")
         });
-        &READ
+        crate::reference_environment::parties().unwrap_or_else(|| &READ)
     }
 
     /// Every Party, in the order written.

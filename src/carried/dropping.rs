@@ -20,6 +20,30 @@ use crate::documents::Document;
 use crate::external::crossing::Trial;
 
 impl Carried {
+    pub(super) fn drop_round(&mut self, root: &str, now: i64) -> Vec<(usize, String)> {
+        let mut failed = Vec::new();
+        let mut pending = vec![0usize; self.drops.len()];
+        for dropped in self.dropped.values() {
+            pending[dropped.location] += 1;
+        }
+        for location in 0..self.drops.len() {
+            let documents = std::mem::take(&mut self.drops[location].documents);
+            let capacity = self.pending_limit.map_or(self.batch, |limit| {
+                self.batch.min(limit.saturating_sub(pending[location]))
+            });
+            for _ in 0..capacity {
+                let place = &mut self.drops[location];
+                let at = place.next % documents.len();
+                place.next += 1;
+                if let Err(problem) = self.dropping(root, location, &documents[at], now) {
+                    failed.push((location, problem.to_string()));
+                }
+            }
+            self.drops[location].documents = documents;
+        }
+        failed
+    }
+
     /// `document` dropped into the Location at `location`, recorded with
     /// the Send Port its route names, and said as a recent item.
     pub(super) fn dropping(
