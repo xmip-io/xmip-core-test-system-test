@@ -1,7 +1,7 @@
 # xmip-core-test-system-test
 
 **The Xmip System Tests.** One integration test — the **RoundTrip test** — over
-the whole estate, over time. **Common Recommended Environment** is the default.
+the whole estate, over time. **Common Recommended Environment** is the primary test fixture.
 
 Its scenario is a round trip: send a payload, catch it, check it came back
 whole. It runs that over every transport by every content contract, on a
@@ -36,8 +36,11 @@ no nodes and invents no traffic.
 
 ### Running an environment
 
-Omit `-ClusterFile` for the Reference Environment. Select any of the three files with the same
-command. The file supplies the short name, nodes, Parties, subscriptions,
+Omit `-ClusterFile` to search the current folder or supply a folder or file.
+One environment loads automatically. With several, select by number or enter
+a path. With none, enter a path. Enter alone cancels. Unattended runs require
+an explicit file if the folder contains zero or multiple environments.
+The file supplies the short name, nodes, Parties, subscriptions,
 firewall and optional proxy settings. `-Path` sets the output directory.
 
 ```powershell

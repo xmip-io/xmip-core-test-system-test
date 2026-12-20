@@ -695,7 +695,16 @@ disk_gb = 64
 # 11's Setup does. `name` is the system in words, which each machine's
 # description says beside its role.
 [environment.images.WindowsServer2025]
-name = "Windows Server 2025 Server Core"
+name = "Windows Server 2025 Standard Core"
+sha256 = "d0ef4502e350e3c6c53c15b1b3020d38a5ded011bf04998e950720ac8579b23d"
+family = "Windows"
+edition = "Windows Server 2025 SERVERSTANDARDCORE"
+secureBootTemplate = "MicrosoftWindows"
+tpm = false
+
+# Select this edition per machine with os = "WindowsServer2025Datacenter".
+[environment.images.WindowsServer2025Datacenter]
+name = "Windows Server 2025 Datacenter Core"
 sha256 = "d0ef4502e350e3c6c53c15b1b3020d38a5ded011bf04998e950720ac8579b23d"
 family = "Windows"
 edition = "Windows Server 2025 SERVERDATACENTERCORE"

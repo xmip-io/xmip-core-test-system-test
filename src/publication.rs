@@ -67,6 +67,14 @@ impl Publication {
         self.write(&self.activity, activity_toml(root, activity), "activity");
     }
 
+    /// Keep the final evidence for reports, but tell followers that sampling stopped.
+    pub fn ended(&self, root: &str) {
+        let result = std::fs::read_to_string(&self.snapshot)
+            .map_err(Error::of)
+            .and_then(|text| ended_snapshot(&text, root, &self.run));
+        self.write(&self.snapshot, result, "end of test");
+    }
+
     /// `contents` written to `path`; where it could not be made or written,
     /// the last good file stays and the failure is audited.
     fn write(&self, path: &Path, contents: Result<String, Error>, what: &str) {
@@ -82,6 +90,21 @@ impl Publication {
     }
 }
 
+fn ended_snapshot(text: &str, root: &str, run: &Run) -> Result<String, Error> {
+    let mut last = observe::Publication::read(text).map_err(Error::told)?;
+    if last.node != root || last.run.as_ref() != Some(run) {
+        return Err(Error::told("the snapshot belongs to another run"));
+    }
+    last.records.push(observe::HealthRecord {
+        scope: format!("{root}/test/ended"),
+        health: observe::Health::Paused,
+        severity: 0,
+        evidence: String::from("Test ended"),
+        observed_unix_nanos: observe::now_unix_nanos(),
+    });
+    last.to_toml().map_err(Error::told)
+}
+
 impl std::fmt::Debug for Publication {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
@@ -90,5 +113,25 @@ impl std::fmt::Debug for Publication {
             .field("history", &self.history)
             .field("activity", &self.activity)
             .finish_non_exhaustive()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ending_preserves_the_run_and_marks_only_its_own_cluster() {
+        let run = Run::default();
+        let root = &crate::support::cluster_root();
+        let text = observe::Publication::whole("test", root, &Snapshot::new())
+            .with_run(Some(run.clone()))
+            .to_toml()
+            .expect("valid test publication");
+        assert!(ended_snapshot(&text, &crate::support::scope("other"), &run).is_err());
+        let ended = ended_snapshot(&text, root, &run).expect("valid test publication");
+        let last = observe::Publication::read(&ended).expect("valid test publication");
+        assert_eq!(last.run, Some(run));
+        assert_eq!(last.records[0].scope, format!("{root}/test/ended"));
     }
 }

@@ -319,6 +319,7 @@ fn main() -> ExitCode {
         (spawned, served),
         (&base, &cluster_path),
     );
+    publication.ended(root);
     match restored {
         Ok(()) => ExitCode::SUCCESS,
         Err(problem) => {
