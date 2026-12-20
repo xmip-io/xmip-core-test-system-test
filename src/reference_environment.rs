@@ -27,7 +27,7 @@ pub const CLUSTER: &str = include_str!(concat!("../", reference!()));
 pub const FILE: &str = concat!("test/core/system-test/", reference!());
 
 // A roll owns one configuration for its lifetime. Each local far end inherits
-// the same path. Standalone library tests have no roll and use the shipped CRE.
+// the same path. Standalone library tests have no roll and use the shipped Reference Environment.
 struct Selected {
     file: String,
     text: String,
@@ -101,8 +101,7 @@ pub(crate) fn bind(bound: &str) -> Result<String, Error> {
 /// firewall`, beside it: the network's own the far ends stand behind, and so
 /// no Xmip configuration (the owner, 2026-12-08: *Keep it in a TOML file*;
 /// ADR-0028, amendment 2026-12-08).
-pub const FIREWALL: &str =
-    include_str!("../configuration/Common Recommended Environment.firewall");
+pub const FIREWALL: &str = include_str!("../configuration/Common Recommended Environment.firewall");
 
 /// The Reference Environment's firewall: every opening of [`FIREWALL`],
 /// each agreeing with the Node capabilities placement reads.

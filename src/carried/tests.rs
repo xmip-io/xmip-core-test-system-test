@@ -81,7 +81,11 @@ fn a_stalled_location_bounds_its_real_pending_files() {
     carried.load(crate::Stress::Chaos);
     carried.pending_limit = Some(2);
     for _ in 0..3 {
-        carried.round("xmip:///bounded", &mut Snapshot::new(), now_unix_nanos());
+        carried.round(
+            &test_cluster().scope(),
+            &mut Snapshot::new(),
+            now_unix_nanos(),
+        );
     }
     assert_eq!(
         std::fs::read_dir(folder(&drop)).expect("the drop").count(),
@@ -104,7 +108,7 @@ fn real_files_keep_arriving_without_a_monitor_round_and_stop_when_the_worker_joi
     let mut carried =
         Carried::new(std::slice::from_ref(&drop), Carried::arrivals()).expect("configured feed");
     carried.load(crate::Stress::Chaos);
-    let traffic = traffic::Traffic::start(carried, "xmip:///continuous", crate::Stress::Chaos);
+    let traffic = traffic::Traffic::start(carried, &test_cluster().scope(), crate::Stress::Chaos);
     let deadline = Instant::now() + Duration::from_secs(5);
     while std::fs::read_dir(folder(&drop)).expect("the drop").count() <= 16 {
         assert!(
@@ -141,7 +145,11 @@ fn brutal_chaos_and_panic_drop_sixteen_real_documents_per_location_per_round() {
         let mut carried = Carried::new(std::slice::from_ref(&drop), Carried::arrivals())
             .expect("configured feed");
         carried.load(stress);
-        carried.round("xmip:///load", &mut Snapshot::new(), now_unix_nanos());
+        carried.round(
+            &test_cluster().scope(),
+            &mut Snapshot::new(),
+            now_unix_nanos(),
+        );
         let files = std::fs::read_dir(folder(&drop)).expect("the drop");
         assert_eq!(
             files.count(),

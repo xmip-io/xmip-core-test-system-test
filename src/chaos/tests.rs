@@ -212,7 +212,7 @@ fn a_failed_restart_is_a_failure_not_an_expected_disruption() {
     owned.fail_start = true;
     chaos.advance(&mut owned, first + Duration::from_secs(5), &audit);
     let mut snapshot = Snapshot::new();
-    chaos.record(&mut snapshot, "xmip:///configured", 0);
+    chaos.record(&mut snapshot, &crate::support::test_cluster().scope(), 0);
     assert!(
         chaos
             .failed

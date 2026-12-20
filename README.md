@@ -1,7 +1,7 @@
 # xmip-core-test-system-test
 
 **The Xmip System Tests.** One integration test — the **RoundTrip test** — over
-the whole estate, over time. **Common Recommended Environment (CRE)** is the default.
+the whole estate, over time. **Common Recommended Environment** is the default.
 
 Its scenario is a round trip: send a payload, catch it, check it came back
 whole. It runs that over every transport by every content contract, on a
@@ -36,7 +36,7 @@ no nodes and invents no traffic.
 
 ### Running an environment
 
-Omit `-ClusterFile` for CRE. Select any of the three files with the same
+Omit `-ClusterFile` for the Reference Environment. Select any of the three files with the same
 command. The file supplies the short name, nodes, Parties, subscriptions,
 firewall and optional proxy settings. `-Path` sets the output directory.
 
@@ -50,12 +50,12 @@ $run = @{
     Rounds = 3
     PassThru = $true
 }
-Start-XmipTest @run -Process
+Start-XmipTest -Process @run
 ```
 
-For containers use `Start-XmipTest @run -Container` on a prepared container host.
+For containers use `Start-XmipTest -Container @run` on a prepared container host.
 For VMs deploy the selected file with `Deploy-XmipEnvironment -Path $file`
-before `Start-XmipTest @run -VirtualMachine`. The launcher verifies the deployed
+before `Start-XmipTest -VirtualMachine @run`. The launcher verifies the deployed
 file hash. Use Realistic for a common baseline across all three placements.
 Chaos and Panic require direct control over local child processes.
 
@@ -221,7 +221,7 @@ randomly, and restores the interrupted node after five seconds.
 Panic varies burst timing and outage lengths, allows overlapping widespread
 failures, and can interrupt monitoring access. Replaying a logged seed reproduces
 the choices. A delayed Chaos round never catches up with a burst of missed actions.
-The CRE scenario places ERP invoices and order responses on RX1 and Party-B
+The Reference Environment scenario places ERP invoices and order responses on RX1 and Party-B
 purchase responses on RX3, exercising direct RX1-to-TX1 and RX3-to-TX3 routing.
 Approved orders go through WP1 to the ERP Send Port on TX1; WP2 keeps its other
 flows. These placements and their firewall openings are configuration data.
@@ -1165,5 +1165,5 @@ The Common Recommended Environment's `[environment.far_ends.parties]` table
 names the Parties served by each external machine. Its firewall chooses the
 machine for each Location's binding, carried as `external_peer` into the
 node's slice. Topology shows that machine's name with its associated Parties
-beneath it on both sides; no CRE name is embedded in the drawing code
+beneath it on both sides; no Reference Environment name is embedded in the drawing code
 (ADR-0052, amendment 2026-12-15).
