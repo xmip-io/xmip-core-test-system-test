@@ -157,7 +157,10 @@ mod tests {
         let (cluster, roll) = named();
         let audit = ProgramAudit::new(&roll, Some(FileSink::new(&*directory)));
 
-        start(&audit, &[("cluster", cluster.as_str()), ("stress", "calm")]);
+        start(
+            &audit,
+            &[("cluster", cluster.as_str()), ("stress", "normal")],
+        );
         fail(&audit, "publish", "could not write the snapshot");
         stop(&audit, &[("rounds", "3")]);
 

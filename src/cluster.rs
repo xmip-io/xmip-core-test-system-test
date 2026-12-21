@@ -168,8 +168,7 @@ impl Cluster {
         /// (2026-09-11) and the budget is half of what is free.
         fn node_interval_ms(stress: Stress) -> u64 {
             match stress {
-                Stress::Calm | Stress::Realistic => 250,
-                Stress::Harsh => 1_000,
+                Stress::Normal => 250,
                 Stress::Brutal | Stress::Chaos | Stress::Panic => 2_000,
             }
         }

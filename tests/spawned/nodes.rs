@@ -65,7 +65,7 @@ fn spawn(stress: Stress, count: usize, rounds: u64) -> (Folder, Cluster) {
 #[test]
 fn a_realistic_cluster_publishes_rolls_up_and_stops_clean() {
     let _alone = alone();
-    let (_dir, mut cluster) = spawn(Stress::Calm, 3, 0);
+    let (_dir, mut cluster) = spawn(Stress::Normal, 3, 0);
     assert_eq!(cluster.alive(), 3);
 
     let mut snapshot = cluster.tick().clone();
@@ -112,7 +112,7 @@ fn a_realistic_cluster_publishes_rolls_up_and_stops_clean() {
 #[test]
 fn a_node_that_exits_is_reported_with_its_code_and_the_cluster_stays_up() {
     let _alone = alone();
-    let (_dir, mut cluster) = spawn(Stress::Calm, 1, 1);
+    let (_dir, mut cluster) = spawn(Stress::Normal, 1, 1);
     let mut last = cluster.tick().clone();
     for _ in 0..8 {
         last = cluster.tick().clone();
@@ -139,7 +139,7 @@ fn a_node_that_exits_is_reported_with_its_code_and_the_cluster_stays_up() {
 fn a_pass_over_idle_nodes_reads_their_beats_and_parses_nothing() {
     let _alone = alone();
     // What a pass costs a node is the timing program's (tests/measured).
-    let (dir, mut cluster) = spawn(Stress::Calm, 4, 0);
+    let (dir, mut cluster) = spawn(Stress::Normal, 4, 0);
     std::fs::create_dir_all(&dir).expect("the scratch directory should be made");
     let idle = first(&cluster);
     let pass = cluster.idle_pass(&dir, &idle, 100);
@@ -163,7 +163,7 @@ fn declared_nodes_run_the_named_test_and_hand_each_pair_along_the_path() {
     let [receiving, processing, sending] = path(&test);
     let root = cluster_root();
     let roster = Roster::parse(&path_roster(&test)).expect("the roster should be well formed");
-    let orders = Orders::of(Stress::Calm, roster, 0)
+    let orders = Orders::of(Stress::Normal, roster, 0)
         .driving(&["round-trip".to_string()])
         .in_cluster(&named());
     let mut cluster = Cluster::spawn(
@@ -248,7 +248,7 @@ fn a_node_beats_within_milliseconds_of_its_start() {
     let asked = now_unix_nanos();
     let mut child = Command::new(node_binary())
         .env("XMIP_SYSTEM_TEST_CLUSTER", &test.name)
-        .args(["--name", name, "--stress", "calm", "--rounds", "0"])
+        .args(["--name", name, "--stress", "normal", "--rounds", "0"])
         .args(["--beat-ms", "60000"])
         .arg("--shared")
         .arg(&shared)
@@ -291,7 +291,7 @@ fn a_node_told_an_unknown_scenario_is_refused_with_exit_code_two() {
     let snapshot = dir.join(format!("{name}.xmip"));
     let output = Command::new(node_binary())
         .env("XMIP_SYSTEM_TEST_CLUSTER", &test.name)
-        .args(["--name", name, "--stress", "calm", "--rounds", "1"])
+        .args(["--name", name, "--stress", "normal", "--rounds", "1"])
         .args(["--role", "receiving"])
         .args(["--scenarios", "round-trip,pingpong"])
         .arg("--shared")

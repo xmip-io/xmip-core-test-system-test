@@ -139,6 +139,7 @@ impl Drop for Ending {
 }
 
 struct Ramp {
+    normal_since: Option<Instant>,
     most: usize,
     window: usize,
     next: Instant,
@@ -148,12 +149,11 @@ struct Ramp {
 impl Ramp {
     fn new(stress: Stress) -> Self {
         let (most, pause) = match stress {
-            Stress::Calm => (8, 100),
-            Stress::Realistic => (64, 20),
-            Stress::Harsh => (256, 5),
+            Stress::Normal => (64, 20),
             Stress::Brutal | Stress::Chaos | Stress::Panic => (1024, 1),
         };
         Self {
+            normal_since: (stress == Stress::Normal).then(Instant::now),
             most,
             window: stress.documents_per_round(),
             next: Instant::now() + Duration::from_secs(1),
@@ -162,7 +162,17 @@ impl Ramp {
     }
 
     fn window(&mut self, headroom: Headroom, now: Instant) -> usize {
-        let allowed = headroom.share(self.most);
+        let ceiling = if let Some(started) = self.normal_since {
+            match now.saturating_duration_since(started).as_secs() % 120 {
+                0..=29 => 8,
+                30..=59 => 32,
+                60..=89 => self.most,
+                _ => 4,
+            }
+        } else {
+            self.most
+        };
+        let allowed = headroom.share(ceiling);
         if now >= self.next {
             self.window = if headroom.over_budget() {
                 (self.window / 2).max(1)

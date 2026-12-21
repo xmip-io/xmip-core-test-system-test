@@ -159,7 +159,7 @@ mod tests {
             c,
             (&["round-trip".to_string()], false),
             &roster,
-            Stress::Harsh,
+            Stress::Chaos,
             (&[first.to_string()], VIRTUAL_MACHINE),
         );
         assert_eq!(run.real, [first], "the real nodes are said apart");
@@ -168,13 +168,13 @@ mod tests {
         assert_eq!(run.nodes, [first, second, bare]);
         assert_eq!(run.roles, roles);
         assert_eq!(run.capabilities, [format!("{first}=online")]);
-        assert_eq!((run.cluster.as_str(), run.stress.as_str()), (c, "harsh"));
+        assert_eq!((run.cluster.as_str(), run.stress.as_str()), (c, "chaos"));
 
         let every = started(
             c,
             (&[], false),
             &Roster::default(),
-            Stress::Calm,
+            Stress::Normal,
             (&[], PROCESS),
         );
         assert!(
@@ -187,14 +187,14 @@ mod tests {
             [
                 "RoundTrip",
                 "LowLatency",
-                "HeavyLoad",
+                "HeavyPayload",
                 "Retention",
                 "Filing",
                 "ExclusiveClaim",
                 "DailyBacklog"
             ]
         );
-        let served = started(c, (&[], true), &roster, Stress::Realistic, (&[], PROCESS));
+        let served = started(c, (&[], true), &roster, Stress::Normal, (&[], PROCESS));
         assert_eq!(served.tests, [CARRIED], "a served run lists only Carried");
     }
 }

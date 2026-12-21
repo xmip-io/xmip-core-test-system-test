@@ -1,8 +1,8 @@
-//! The `HeavyLoad` test: a large payload round-trips whole, and the contract
+//! The `HeavyPayload` test: a large payload round-trips whole, and the contract
 //! still holds at size.
 //!
-//! ADR-0028. `RoundTrip` sends a handful of bytes; `HeavyLoad` sends a large payload — a
-//! megabyte by default, gigabytes on demand ([`HeavyLoad::with_bytes`]) — and asks
+//! ADR-0028. `RoundTrip` sends a handful of bytes; `HeavyPayload` sends a large payload — a
+//! megabyte by default, gigabytes on demand ([`HeavyPayload::with_bytes`]) — and asks
 //! whether it comes back byte-for-byte and still validates. **Green** when it
 //! does, with the throughput; **red** when it is truncated, corrupted, or the
 //! transport cannot carry it — a UDP datagram cannot hold a megabyte, and that
@@ -16,7 +16,7 @@
 //!
 //! At a [`Stress`] level the drop rate scales with it and the payload follows
 //! it: the load's own size leads each cycle — the megabyte, or what
-//! [`HeavyLoad::with_bytes`] set — and the level's edge sizes follow, so a hard
+//! [`HeavyPayload::with_bytes`] set — and the level's edge sizes follow, so a hard
 //! round proves the transport at the sizes protocols break on as well as at
 //! scale. Pairs still run one at a time: peak memory is twice the payload,
 //! and at gigabytes that is not a thing to multiply by the cores.
@@ -39,14 +39,14 @@ use observe::now_unix_nanos;
 pub use payload::as_stream;
 pub(crate) use payload::{filler, large_payload};
 
-/// How often, in percent of rounds at `Realistic`, a pressured transfer is
+/// How often, in percent of rounds at the base rate, a pressured transfer is
 /// dropped mid-flight.
 const DROP_RATE: u8 = 4;
 
 /// The default size of one load, in bytes. A megabyte: large enough that a UDP
 /// datagram cannot carry it and a real transfer is measurable, small enough that
 /// a loopback round trip stays quick. The runner raises it — gigabytes, on a box
-/// with the memory for it — with [`HeavyLoad::with_bytes`].
+/// with the memory for it — with [`HeavyPayload::with_bytes`].
 const TARGET_BYTES: usize = 1024 * 1024;
 
 /// Above this size the structural contract is not parsed. Proving a JSON or XML
@@ -59,7 +59,7 @@ const VALIDATE_CEILING: usize = 16 * 1024 * 1024;
 /// A scheduled size exercise: every transport by every contract, a payload each
 /// round (a megabyte by default, up to gigabytes), judged on whether it survived
 /// whole and how fast it moved.
-pub struct HeavyLoad {
+pub struct HeavyPayload {
     node: String,
     transports: Vec<Box<dyn RoundTrip>>,
     bytes: usize,
@@ -76,12 +76,12 @@ pub struct HeavyLoad {
     cursor: usize,
 }
 
-impl std::fmt::Debug for HeavyLoad {
+impl std::fmt::Debug for HeavyPayload {
     /// Its node, size, level and round; the transports are behind a trait
     /// that says no more than its name.
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
-            .debug_struct("HeavyLoad")
+            .debug_struct("HeavyPayload")
             .field("node", &self.node)
             .field("bytes", &self.bytes)
             .field("stress", &self.stress)
@@ -90,7 +90,7 @@ impl std::fmt::Debug for HeavyLoad {
     }
 }
 
-impl HeavyLoad {
+impl HeavyPayload {
     /// A size exercise publishing under `node`, with no injected drops.
     #[must_use]
     pub fn new(node: impl Into<String>, file_dir: impl Into<std::path::PathBuf>) -> Self {
@@ -120,10 +120,10 @@ impl HeavyLoad {
     }
 
     /// The same exercise, dropping the occasional transfer mid-flight:
-    /// [`HeavyLoad::at`] `Realistic`.
+    /// [`HeavyPayload::at`] `Chaos`.
     #[must_use]
     pub fn under_pressure(self) -> Self {
-        self.at(Stress::Realistic)
+        self.at(Stress::Chaos)
     }
 
     /// The same exercise at a level: drops at the level's rate, and the
@@ -379,15 +379,15 @@ mod tests {
     #[test]
     fn a_large_payload_round_trips_over_file_and_tcp() {
         let dir = scratch("carry");
-        let mut hl = HeavyLoad::new(scope("heavy-load"), &dir).over(sample(&dir));
+        let mut hl = HeavyPayload::new(scope("heavy-payload"), &dir).over(sample(&dir));
         let snapshot = hl.tick();
         assert_eq!(
-            snapshot.worst(&scope("heavy-load/file")),
+            snapshot.worst(&scope("heavy-payload/file")),
             Some(Health::Fine),
             "file carries a megabyte"
         );
         assert_eq!(
-            snapshot.worst(&scope("heavy-load/tcp")),
+            snapshot.worst(&scope("heavy-payload/tcp")),
             Some(Health::Fine),
             "tcp carries a megabyte"
         );
@@ -396,10 +396,10 @@ mod tests {
     #[test]
     fn udp_cannot_carry_a_megabyte_and_says_so() {
         let dir = scratch("udp");
-        let mut hl = HeavyLoad::new(scope("heavy-load"), &dir).over(sample(&dir));
+        let mut hl = HeavyPayload::new(scope("heavy-payload"), &dir).over(sample(&dir));
         let snapshot = hl.tick();
         assert_ne!(
-            snapshot.worst(&scope("heavy-load/udp")),
+            snapshot.worst(&scope("heavy-payload/udp")),
             Some(Health::Fine),
             "a datagram cannot hold a megabyte"
         );
@@ -423,12 +423,12 @@ mod tests {
         // Just over the ceiling: a byte pattern, checked whole, no structural
         // parse. Over file only would be ideal, but a tick runs all transports;
         // the size is kept just past the ceiling so the test stays quick.
-        let mut hl = HeavyLoad::new(scope("heavy-load"), &dir)
+        let mut hl = HeavyPayload::new(scope("heavy-payload"), &dir)
             .over(sample(&dir))
             .with_bytes(VALIDATE_CEILING + 1);
         let snapshot = hl.tick();
         let file = snapshot
-            .health(&scope("heavy-load/file"))
+            .health(&scope("heavy-payload/file"))
             .into_iter()
             .next()
             .expect("a file record");
@@ -456,11 +456,11 @@ mod tests {
     #[test]
     fn bytes_moved_accumulates() {
         let dir = scratch("bytes");
-        let mut hl = HeavyLoad::new(scope("heavy-load"), &dir).over(sample(&dir));
+        let mut hl = HeavyPayload::new(scope("heavy-payload"), &dir).over(sample(&dir));
         hl.tick();
         let snapshot = hl.tick();
         let moved = snapshot
-            .measure(&scope("heavy-load"), Counted::Bytes)
+            .measure(&scope("heavy-payload"), Counted::Bytes)
             .map_or(0, |c| c.value);
         assert!(
             moved > 1024 * 1024,
@@ -469,21 +469,37 @@ mod tests {
     }
 
     #[test]
+    fn a_gigabyte_is_opt_in_at_every_level() {
+        let dir = scratch("heavy-payload-size");
+        for level in [Stress::Normal, Stress::Brutal, Stress::Chaos, Stress::Panic] {
+            let mut exercise = HeavyPayload::new(scope("heavy-payload"), &dir).at(level);
+            assert_eq!(exercise.size_this_round(), 1_048_576);
+            exercise = exercise.with_bytes(1_000_000_000);
+            exercise.round = 1;
+            assert_eq!(exercise.size_this_round(), 1_000_000_000);
+            exercise.round = 2;
+            assert!(exercise.size_this_round() < 1_000_000_000);
+        }
+    }
+
+    #[test]
     fn at_a_level_the_load_leads_a_cycle_of_the_edge_sizes() {
         let dir = scratch("sizes");
-        let mut hl = HeavyLoad::new(scope("heavy-load"), &dir)
-            .at(Stress::Harsh)
+        let mut hl = HeavyPayload::new(scope("heavy-payload"), &dir)
+            .at(Stress::Chaos)
             .over(Vec::new());
-        // Harsh's zero — the probe — is not a load and is left out.
+        // Chaos's zero — the probe — is not a load and is left out.
         let expected = [
             TARGET_BYTES,
             1,
-            1_471,
+            255,
+            256,
             1_472,
             1_473,
-            8_192,
             65_507,
+            65_536,
             65_537,
+            1 << 20,
             TARGET_BYTES,
         ];
         for size in expected {
@@ -495,7 +511,7 @@ mod tests {
     /// Drive `hl` for `rounds` at a level: every round within the storm's
     /// budget, every record a whole delivery or a reason, the rollup honest,
     /// and `file` — no drops, no ceiling — whole every round.
-    fn stress_rounds(hl: &mut HeavyLoad, rounds: u64) -> Snapshot {
+    fn stress_rounds(hl: &mut HeavyPayload, rounds: u64) -> Snapshot {
         let mut snapshot = Snapshot::new();
         for round in 1..=rounds {
             let started = Instant::now();
@@ -503,34 +519,34 @@ mod tests {
             let took = started.elapsed();
             let budget = crate::exchange::TIMEOUT * 3 * 20 * 3;
             assert!(took <= budget, "round {round} took {took:?}");
-            let lying = violations(&snapshot, &scope("heavy-load"));
+            let lying = violations(&snapshot, &scope("heavy-payload"));
             assert!(lying.is_empty(), "round {round}: {}", lying.join("; "));
-            for record in snapshot.health(&scope("heavy-load/file")) {
+            for record in snapshot.health(&scope("heavy-payload/file")) {
                 assert_eq!(record.health, Health::Fine, "round {round}: {record:?}");
             }
         }
         snapshot
     }
 
-    /// The three transports at Harsh, in two tests rather than one: udp
+    /// The three transports at Chaos, in two tests rather than one: udp
     /// declares no ceiling yet, so every round above a datagram waits twenty
     /// timeouts, and one full cycle of the level's sizes over all three would
     /// cost the suite two minutes on its own. file and tcp take the whole
     /// cycle; udp takes the rounds that prove the refusal and the carry.
     #[test]
-    fn harsh_sizes_arrive_whole_over_file_and_tcp() {
-        let dir = scratch("heavy-load-harsh");
-        let mut hl = HeavyLoad::new(scope("heavy-load"), &dir)
-            .at(Stress::Harsh)
+    fn chaos_sizes_arrive_whole_over_file_and_tcp() {
+        let dir = scratch("heavy-payload-harsh");
+        let mut hl = HeavyPayload::new(scope("heavy-payload"), &dir)
+            .at(Stress::Chaos)
             .over(vec![
                 Box::new(FileRoundTrip::new(&dir)),
                 Box::new(TcpRoundTrip),
             ]);
-        let cycle = 1 + Stress::Harsh.sizes().iter().filter(|&&s| s > 0).count() as u64;
+        let cycle = 1 + Stress::Chaos.sizes().iter().filter(|&&s| s > 0).count() as u64;
         let snapshot = stress_rounds(&mut hl, cycle);
         // tcp is dropped now and then at three times the rate; every red
         // says so, and nothing is truncated or corrupted.
-        for record in snapshot.health(&scope("heavy-load/tcp")) {
+        for record in snapshot.health(&scope("heavy-payload/tcp")) {
             assert!(
                 matches!(record.health, Health::Fine | Health::Stressed)
                     || record.evidence.contains("dropped"),
@@ -540,14 +556,14 @@ mod tests {
     }
 
     #[test]
-    fn harsh_udp_refuses_above_a_datagram_with_a_reason_and_carries_below() {
-        let dir = scratch("heavy-load-harsh-udp");
-        let mut hl = HeavyLoad::new(scope("heavy-load"), &dir)
-            .at(Stress::Harsh)
+    fn chaos_udp_refuses_above_a_datagram_with_a_reason_and_carries_below() {
+        let dir = scratch("heavy-payload-harsh-udp");
+        let mut hl = HeavyPayload::new(scope("heavy-payload"), &dir)
+            .at(Stress::Chaos)
             .over(vec![Box::new(UdpRoundTrip)]);
         // The megabyte, then one byte and the MTU minus one.
         let snapshot = stress_rounds(&mut hl, 3);
-        let udp = snapshot.health(&scope("heavy-load/udp"));
+        let udp = snapshot.health(&scope("heavy-payload/udp"));
         assert!(udp.iter().all(|r| !r.evidence.is_empty()));
         assert!(
             udp.iter().all(|r| r.health == Health::Stressed),
@@ -558,8 +574,8 @@ mod tests {
     #[test]
     #[ignore = "brutal: every transport at every size, for the runner"]
     fn brutal_sizes_over_every_transport() {
-        let dir = scratch("heavy-load-brutal");
-        let mut hl = HeavyLoad::new(scope("heavy-load"), &dir).at(Stress::Brutal);
+        let dir = scratch("heavy-payload-brutal");
+        let mut hl = HeavyPayload::new(scope("heavy-payload"), &dir).at(Stress::Brutal);
         stress_rounds(&mut hl, Stress::Brutal.rounds());
     }
 }

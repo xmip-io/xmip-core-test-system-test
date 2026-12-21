@@ -7,6 +7,9 @@ impl Chaos {
         use node::NodeRole::{
             Monitoring, Operational, Receiving, Sending, Storage, WorkProcessing,
         };
+        if self.reserved(targets, index) {
+            return 0;
+        }
         let capability = targets.capability(index);
         let roles = capability.roles();
         if roles

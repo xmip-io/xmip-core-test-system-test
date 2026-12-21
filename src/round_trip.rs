@@ -171,19 +171,19 @@ mod tests {
     // For the runner, as the brutal sizes are: it waits about twenty seconds
     // for timeouts and opens connections fast enough to exhaust Windows's
     // ports beside a landing's other parts, which stopped two landings on
-    // 2026-11-21 (open problem 89). `Start-XmipTest -Stress Harsh` drives the
+    // 2026-11-21 (open problem 89). `Start-XmipTest -Stress Chaos` drives the
     // same sizes.
     #[test]
-    #[ignore = "harsh: file, tcp and udp at the edge sizes, for the runner"]
-    fn harsh_sizes_are_carried_or_refused_with_a_reason() {
+    #[ignore = "chaos: file, tcp and udp at the edge sizes, for the runner"]
+    fn chaos_sizes_are_carried_or_refused_with_a_reason() {
         let dir = scratch("round-trip-harsh");
         let transports: Vec<Box<dyn RoundTrip>> = vec![
             Box::new(FileRoundTrip::new(&dir)),
             Box::new(TcpRoundTrip),
             Box::new(UdpRoundTrip),
         ];
-        let (refused, unexplained) = drive(&transports, Stress::Harsh);
-        // Harsh reaches sixteen bits plus one, which no datagram carries.
+        let (refused, unexplained) = drive(&transports, Stress::Chaos);
+        // Chaos reaches sixteen bits plus one, which no datagram carries.
         assert!(refused > 0, "udp refuses what is above its ceiling");
         assert!(
             unexplained.is_empty(),

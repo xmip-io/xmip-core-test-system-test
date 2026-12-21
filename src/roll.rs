@@ -22,7 +22,6 @@ use crate::drop_box::Dropping;
 use crate::environment;
 use crate::in_process::InProcess;
 use crate::real::RealNode;
-use crate::rotation::leveled;
 use crate::scenario::{ROUND_TRIP, drives};
 use crate::served::Served;
 use crate::stress::Stress;
@@ -276,7 +275,7 @@ pub fn served_only(simulated: &Roster, read: &[String]) -> bool {
 /// them, so nothing would run at all — never the scenarios in the roll's
 /// own process instead. `carried`, where the run drives Locations, is told
 /// whether the fault every fifty seconds strikes at `stress`
-/// (`rotation::leveled`).
+/// (`Stress::rejects`).
 ///
 /// # Errors
 ///
@@ -301,7 +300,7 @@ pub fn reading(
             Ok(false)
         };
     };
-    carried.strike(leveled(stress).1);
+    carried.strike(stress.rejects());
     carried.load(stress);
     Ok(served)
 }
@@ -411,11 +410,14 @@ mod tests {
         let simulated = roster(&test_cluster().node(1).name);
         assert!(!served_only(&simulated, &read), "a node simulated");
         assert_matches!(in_process_refused(&[], true), Ok(()));
-        let refused = in_process_refused(&names(&["heavy-load"]), true)
+        let refused = in_process_refused(&names(&["heavy-payload"]), true)
             .expect_err("a scenario should be refused where every node is read")
             .to_string();
-        assert!(refused.starts_with("REFUSED: heavy-load"), "{refused}");
-        assert_matches!(in_process_refused(&names(&["heavy-load"]), false), Ok(()));
+        assert!(refused.starts_with("REFUSED: heavy-payload"), "{refused}");
+        assert_matches!(
+            in_process_refused(&names(&["heavy-payload"]), false),
+            Ok(())
+        );
     }
 
     /// Every node read and none of the flows placed on them: refused in
@@ -425,7 +427,7 @@ mod tests {
     fn a_run_of_read_nodes_with_nothing_placed_on_them_is_refused() {
         let read = names(&[test_cluster().node(0).name.as_str()]);
         let none = Roster::default();
-        let refused = reading(&[], (&none, &read), None, Stress::Realistic)
+        let refused = reading(&[], (&none, &read), None, Stress::Normal)
             .expect_err("a run with nothing to carry should be refused")
             .to_string();
         assert!(
@@ -434,7 +436,7 @@ mod tests {
         );
         let simulated = roster(&test_cluster().node(1).name);
         assert_matches!(
-            reading(&[], (&simulated, &read), None, Stress::Realistic),
+            reading(&[], (&simulated, &read), None, Stress::Normal),
             Ok(false),
             "a run with simulated nodes runs its scenarios"
         );
@@ -450,7 +452,7 @@ mod tests {
         ));
         assert_matches!(relayed(&[], &path), Ok(true));
         assert_matches!(relayed(&names(&["round-trip"]), &path), Ok(true));
-        assert_matches!(relayed(&names(&["heavy-load"]), &path), Ok(false));
+        assert_matches!(relayed(&names(&["heavy-payload"]), &path), Ok(false));
         let bare = roster(&format!("{receiving},{processing}"));
         assert_matches!(relayed(&[], &bare), Ok(false));
         assert_matches!(relayed(&[], &Roster::default()), Ok(false));

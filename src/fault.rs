@@ -225,20 +225,35 @@ impl FaultPlan {
         }
     }
 
-    /// The same rules with every rate scaled to `stress` — tripled at
-    /// `Harsh`, at the ceiling at `Brutal`, nothing at `Calm` — so one table
-    /// of realistic faults serves every level.
+    /// Bad content and explicit rejection are distinct from transport loss.
     #[must_use]
     pub fn at(self, stress: crate::stress::Stress) -> Self {
+        use crate::stress::Stress;
+        if stress == Stress::Normal || self.is_empty() {
+            return Self::none();
+        }
+        let rejected = FaultRule::new(
+            Stage::Send,
+            Some("http"),
+            None,
+            5,
+            FaultKind::Addressing,
+            "destination rejected the Stream",
+        );
+        let rules = self
+            .rules
+            .into_iter()
+            .filter(|rule| stress != Stress::Brutal || rule.stage == Stage::Process)
+            .map(|rule| FaultRule {
+                rate: if stress == Stress::Brutal {
+                    rule.rate
+                } else {
+                    crate::stress::scaled_rate(rule.rate, stress)
+                },
+                ..rule
+            });
         Self {
-            rules: self
-                .rules
-                .into_iter()
-                .map(|rule| FaultRule {
-                    rate: crate::stress::scaled_rate(rule.rate, stress),
-                    ..rule
-                })
-                .collect(),
+            rules: std::iter::once(rejected).chain(rules).collect(),
         }
     }
 
@@ -296,6 +311,32 @@ pub(crate) fn fires_keyed(rate: u8, parts: &[&str], round: u64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_normal_spares_both_content_and_delivery() {
+        use crate::stress::Stress;
+        for level in [Stress::Normal, Stress::Brutal, Stress::Chaos, Stress::Panic] {
+            let plan = FaultPlan::realistic().at(level);
+            let hits = |stage, transport, contract, reason: &str| {
+                (0..1000).any(|round| {
+                    plan.fault_for(stage, transport, contract, round)
+                        .is_some_and(|fault| fault.reason.contains(reason))
+                })
+            };
+            assert_eq!(
+                hits(Stage::Process, "http", Contract::Json, "malformed"),
+                level != Stress::Normal
+            );
+            assert_eq!(
+                hits(Stage::Send, "http", Contract::Json, "destination rejected"),
+                level != Stress::Normal
+            );
+            assert_eq!(
+                hits(Stage::Receive, "udp", Contract::Bytes, ""),
+                matches!(level, Stress::Chaos | Stress::Panic)
+            );
+        }
+    }
 
     #[test]
     fn no_faults_never_fire() {

@@ -21,7 +21,7 @@ fn quick(starting: Duration) -> (Folder, Cluster) {
     let dir = scratch("cluster");
     let cluster = Cluster::quick(
         node_binary(),
-        &orders(Stress::Calm, 1, 0),
+        &orders(Stress::Normal, 1, 0),
         &dir.join("shared"),
         &dir.join("snapshots"),
         starting,

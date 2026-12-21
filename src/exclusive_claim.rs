@@ -146,8 +146,8 @@ impl ExclusiveClaim {
         self
     }
 
-    /// The breach rate scaled to a stress level: none at `Calm`, the realistic
-    /// rate at `Realistic`, more above.
+    /// The breach rate scaled to a stress level: none at `Normal`, the realistic
+    /// rate at the base rate, more above.
     #[must_use]
     pub fn at(mut self, stress: Stress) -> Self {
         self.rate = scaled_rate(BREACH_RATE, stress);
@@ -365,10 +365,10 @@ mod tests {
     }
 
     #[test]
-    fn calm_leaves_the_claim_intact_and_stress_scales_the_breach() {
+    fn normal_leaves_the_claim_intact_and_stress_scales_the_breach() {
         let claim = || ExclusiveClaim::new(scope("exclusive-claim"), "d");
-        assert_eq!(claim().at(Stress::Calm).rate, 0);
-        assert_eq!(claim().at(Stress::Realistic).rate, BREACH_RATE);
-        assert!(claim().at(Stress::Harsh).rate > BREACH_RATE);
+        assert_eq!(claim().at(Stress::Normal).rate, 0);
+        assert_eq!(claim().at(Stress::Brutal).rate, 0);
+        assert!(claim().at(Stress::Chaos).rate > BREACH_RATE);
     }
 }

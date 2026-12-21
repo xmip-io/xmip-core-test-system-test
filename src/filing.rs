@@ -32,7 +32,7 @@ use crate::stress::{self, Stress, scaled_rate};
 use crate::verdict::Contract;
 use observe::now_unix_nanos;
 
-/// How often, in percent of rounds at `Realistic`, a pressured filing skips
+/// How often, in percent of rounds at the base rate, a pressured filing skips
 /// one (technology, contract).
 const SKIP_RATE: u8 = 5;
 
@@ -91,10 +91,10 @@ impl Filing {
     }
 
     /// The same filing, occasionally skipping a cabinet so faults occur:
-    /// [`Filing::at`] `Realistic`.
+    /// [`Filing::at`] `Chaos`.
     #[must_use]
     pub fn under_pressure(self) -> Self {
-        self.at(Stress::Realistic)
+        self.at(Stress::Chaos)
     }
 
     /// The same filing at a level: skips at the level's rate, and the probe
@@ -329,16 +329,16 @@ mod tests {
     }
 
     #[test]
-    fn harsh_skips_surface_and_every_size_files_whole() {
+    fn chaos_skips_surface_and_every_size_files_whole() {
         let dir = scratch("filing-harsh");
         let mut filing = Filing::new(scope("filing"), &dir)
-            .at(Stress::Harsh)
+            .at(Stress::Chaos)
             .over(vec![
                 Box::new(FileCabinet::new(dir.join("file"))),
                 Box::new(ParquetCabinet::new(dir.join("parquet"))),
                 Box::new(SqliteCabinet::new(dir.join("sqlite"))),
             ]);
-        let faulted = stress_rounds(&mut filing, Stress::Harsh.rounds());
+        let faulted = stress_rounds(&mut filing, Stress::Chaos.rounds());
         assert!(
             faulted,
             "at three times the skip rate a skip surfaces within the rounds"

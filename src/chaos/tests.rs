@@ -1,9 +1,11 @@
+mod schedule;
 use super::*;
 
 #[derive(Debug)]
 struct Owned {
     running: Vec<bool>,
     capabilities: Vec<node::Capability>,
+    switches: usize,
     crashes: usize,
     disrupted: Vec<usize>,
 
@@ -17,6 +19,7 @@ impl Owned {
         Self {
             running: vec![true; count],
             capabilities: vec![node::Capability::of(&[node::NodeRole::Receiving]); count],
+            switches: 0,
             crashes: 0,
             disrupted: Vec::new(),
 
@@ -37,6 +40,7 @@ impl Targets for Owned {
         self.capabilities[index].clone()
     }
     fn handover(&mut self, index: usize) -> Result<(), Error> {
+        self.switches += 1;
         self.interrupt(index)
     }
     fn interrupt(&mut self, index: usize) -> Result<(), Error> {
@@ -266,12 +270,7 @@ fn a_startup_exit_is_retried_within_the_original_readiness_bound() {
 
 #[test]
 fn other_levels_do_not_disrupt_nodes_and_empty_rosters_do_not_panic() {
-    for stress in [
-        Stress::Calm,
-        Stress::Realistic,
-        Stress::Harsh,
-        Stress::Brutal,
-    ] {
+    for stress in [Stress::Normal, Stress::Brutal] {
         assert!(Chaos::new(stress).is_none());
     }
     let (_directory, audit) = audit();

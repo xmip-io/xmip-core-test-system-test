@@ -6,7 +6,9 @@ use crate::served::Served;
 use observe::Topology;
 use observe::topology::StorageStanding::{Finding, Primary, Standby};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
+use xcore::lock::Locked;
 
 /// A storage drill. Recovery uses the same lifecycle as random outages.
 #[derive(Debug)]
@@ -18,11 +20,13 @@ pub(super) struct Failover {
     restarted_at: Option<Duration>,
     ready_at: Option<Duration>,
     verified: u64,
+    periodic: bool,
+    due: Duration,
 }
 
 impl Default for Failover {
     fn default() -> Self {
-        let mut control = Chaos::new(Stress::Chaos).expect("Chaos has a lifecycle");
+        let mut control = Chaos::controller(Stress::Chaos, 1);
         control.next = Duration::MAX;
         Self {
             control,
@@ -32,11 +36,22 @@ impl Default for Failover {
             restarted_at: None,
             ready_at: None,
             verified: 0,
+            periodic: false,
+            due: Duration::from_secs(60),
         }
     }
 }
 
 impl Failover {
+    pub(super) fn scheduled(mut control: Chaos, managed: bool) -> Self {
+        control.managed_storage = managed;
+        Self {
+            control,
+            periodic: true,
+            ..Self::default()
+        }
+    }
+
     // A delayed report is not an election. Preserve the last confirmed interval,
     // but never start or verify a switch from stale roles. Recovery must keep ticking.
     pub(super) fn sample(
@@ -47,7 +62,10 @@ impl Failover {
         now: Duration,
         audit: &ProgramAudit,
     ) {
-        if age <= Duration::from_secs(30) {
+        if self.periodic {
+            let fresh = (age <= Duration::from_secs(30)).then_some(pair).flatten();
+            self.advance(targets, fresh, now, audit);
+        } else if age <= Duration::from_secs(30) {
             self.advance(targets, pair, now, audit);
         } else if self.interrupted.is_some() {
             self.advance(targets, None, now, audit);
@@ -64,10 +82,26 @@ impl Failover {
         if self.control.failed.is_some() {
             return;
         }
-        self.control.next = Duration::MAX;
+        let switching = self.interrupted.is_some();
+        let due =
+            self.periodic && self.control.managed_storage && now >= self.due && pair.is_some();
+        if !self.periodic {
+            self.control.next = Duration::MAX;
+        } else if (switching
+            || due
+            || (self.control.managed_storage
+                && now + Duration::from_secs(15) >= self.due
+                && now < self.due))
+            && self.control.next <= now
+        {
+            self.control.next = now + Duration::from_secs(1);
+        }
         let restarting = self
             .interrupted
             .filter(|i| matches!(self.control.states[*i], State::Offline { .. }));
+        if switching {
+            self.control.blackout.defer(now);
+        }
         self.control.advance(targets, now, audit);
         if let Some(index) = restarting
             && matches!(self.control.states[index], State::Starting { .. })
@@ -85,7 +119,10 @@ impl Failover {
                 targets.names()[index]
             );
         }
-        if self.pair != pair && self.interrupted.is_none() {
+        if self.periodic && (self.control.blackout.recovering || self.control.failed.is_some()) {
+            return;
+        }
+        if !self.periodic && self.pair != pair && self.interrupted.is_none() {
             self.pair = pair;
             self.stable = now;
         }
@@ -118,7 +155,16 @@ impl Failover {
             }
             return;
         }
-        if now < self.stable + Duration::from_secs(60)
+        let too_early = if self.periodic {
+            !due || self
+                .control
+                .states
+                .iter()
+                .any(|state| !matches!(state, State::Online))
+        } else {
+            now < self.stable + Duration::from_secs(60)
+        };
+        if too_early
             || ![active, passive]
                 .into_iter()
                 .all(|i| targets.running(i).unwrap_or(false) && targets.ready(i).unwrap_or(false))
@@ -129,6 +175,7 @@ impl Failover {
         match targets.handover(active) {
             Ok(()) => {
                 self.stable = now;
+                self.due = Duration::from_secs((now.as_secs() / 60 + 1) * 60);
                 self.interrupted = Some(active);
                 self.control.turn += 1;
 
@@ -160,7 +207,7 @@ impl Failover {
         audit: &ProgramAudit,
     ) -> Result<(), Error> {
         self.control.restore(targets, audit)?;
-        if self.verified == 0 {
+        if (!self.periodic && self.verified == 0) || self.interrupted.is_some() {
             return Err(Error::refused("storage failover was not verified"));
         }
         Ok(())
@@ -198,12 +245,14 @@ impl Report {
 pub struct Drill {
     stores: Option<[(usize, String); 2]>,
     reports: Sender<Report>,
+    latest: Arc<Mutex<Option<observe::HealthRecord>>>,
     worker: JoinHandle<(Served, Result<(), Error>)>,
 }
 
 impl Drill {
     /// Start a drill for exactly two dedicated stores in this run.
-    pub fn start(mut nodes: Served, audit: ProgramAudit) -> Self {
+    #[must_use]
+    pub fn start(mut nodes: Served, audit: ProgramAudit, lifecycle: Option<Chaos>) -> Self {
         let stores = nodes
             .names()
             .into_iter()
@@ -225,8 +274,13 @@ impl Drill {
             None
         };
         let (reports, receive) = mpsc::channel();
+        let latest = Arc::new(Mutex::new(None));
+        let published = Arc::clone(&latest);
+        let managed = stores.is_some();
         let worker = std::thread::spawn(move || {
-            let mut drill = Failover::default();
+            let mut drill = lifecycle.map_or_else(Failover::default, |control| {
+                Failover::scheduled(control, managed)
+            });
             let mut report = Report::default();
             let mut seen = None;
             let mut reported = std::time::Instant::now();
@@ -253,6 +307,9 @@ impl Drill {
                 }
                 let now = drill.control.since.elapsed();
                 drill.sample(&mut nodes, report.pair, reported.elapsed(), now, &audit);
+                if drill.periodic {
+                    *published.locked() = Some(drill.control.health("", observe::now_unix_nanos()));
+                }
             }
             let result = drill.restore(&mut nodes, &audit);
             (nodes, result)
@@ -260,7 +317,17 @@ impl Drill {
         Self {
             stores,
             reports,
+            latest,
             worker,
+        }
+    }
+
+    /// Publish the controller's last sample without waiting for node I/O.
+    pub fn record(&self, snapshot: &mut observe::Snapshot, root: &str) {
+        let sample = self.latest.locked().clone();
+        if let Some(mut health) = sample {
+            health.scope.insert_str(0, root);
+            snapshot.record_health(health);
         }
     }
 

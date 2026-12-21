@@ -131,17 +131,13 @@ pub fn struck(count: usize, unix_seconds: u64) -> Option<usize> {
     usize::try_from((unix_seconds / PERIOD) % count as u64).ok()
 }
 
-/// The faults a level injects, and whether the rotation strikes: nothing at
-/// `Calm`; at `Realistic` the rotation alone, so between its faults
-/// everything is green (the owner, 2026-10-06); above it the realistic
-/// table scaled to the level as well.
+/// Network interruptions are limited to Chaos and Panic.
 #[must_use]
 pub fn leveled(stress: Stress) -> (FaultPlan, bool) {
-    match stress {
-        Stress::Calm => (FaultPlan::none(), false),
-        Stress::Realistic => (FaultPlan::none(), true),
-        _ => (FaultPlan::realistic().at(stress), true),
-    }
+    (
+        FaultPlan::realistic().at(stress),
+        matches!(stress, Stress::Chaos | Stress::Panic),
+    )
 }
 
 /// The fault a turn strikes with, of clause 4a's kinds: a transport's

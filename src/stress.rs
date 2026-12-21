@@ -1,13 +1,8 @@
 //! Difficulty: how hard the System Tests lean on the estate.
 //!
-//! Loopback never fails, one payload never surprises, one round at a time
-//! never contends. A [`Stress`] level turns each of those up together — the
-//! fault rates, the payloads, how many pairs run at once and how many rounds
-//! a test drives — so a scenario at `Harsh` finds what the same scenario at
-//! `Calm` proves works. The owner, 2026-09-09: *incorporate higher
-//! difficulty, stress on all tests.* How many node processes a cluster
-//! spawns is no level's: they are the nodes `cluster.xmip`
-//! declares (ADR-0056, amendment 2026-10-03).
+//! Normal varies the offered traffic. Brutal, Chaos and Panic share the
+//! adaptive load and exercise invalid input and rejected delivery. Only
+//! Chaos and Panic disrupt connections and node processes.
 //!
 //! The level is one thing read once — `XMIP_SYSTEM_TEST_STRESS` for a roll,
 //! a constant in a test — so a scenario asks the level for its numbers and
@@ -20,18 +15,9 @@ use crate::verdict::Contract;
 /// How hard.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Stress {
-    /// No injected faults, small payloads, one pair at a time. What a test
-    /// that proves a mechanism runs at.
-    Calm,
-    /// The sizes the runner used before the axis existed, and one fault
-    /// every fifty seconds moving across the Parties (`rotation.rs`):
-    /// mostly green, trouble somewhere within any minute.
-    Realistic,
-    /// Fault rates tripled, payloads at the sizes protocols break on, four
-    /// pairs at once. The configured roster determines the nodes.
-    Harsh,
-    /// Every fault rate at its ceiling, every edge payload every round, as
-    /// many pairs at once as the machine's available headroom allows.
+    /// Everyday traffic without injected faults.
+    Normal,
+    /// Maximum sustainable load with bad input and rejected sends.
     Brutal,
     /// Brutal traffic; isolated five-second message-node outages separated by
     /// 20–40 healthy seconds. Storage outages alternate; Operations stays available.
@@ -43,41 +29,49 @@ pub enum Stress {
 impl Stress {
     /// Every level's name, in order. A surface that takes a level offers this
     /// set and names it when it refuses one (ADR-0055).
-    pub const NAMES: [&'static str; 6] = ["calm", "realistic", "harsh", "brutal", "chaos", "panic"];
+    pub const NAMES: [&'static str; 4] = ["normal", "brutal", "chaos", "panic"];
 
-    /// The level a roll runs at: `XMIP_SYSTEM_TEST_STRESS` as one of the six
-    /// names, `chaos` when unset or unrecognized.
-    #[must_use]
-    pub fn from_env() -> Self {
-        std::env::var("XMIP_SYSTEM_TEST_STRESS")
-            .ok()
-            .and_then(|raw| Self::parse(&raw))
-            .unwrap_or(Self::Chaos)
+    /// Only an omitted level defaults to Chaos.
+    ///
+    /// # Errors
+    /// An explicit invalid setting is refused before any nodes are started.
+    pub fn from_env() -> Result<Self, crate::Error> {
+        match std::env::var("XMIP_SYSTEM_TEST_STRESS") {
+            Ok(raw) => Self::level(&raw),
+            Err(std::env::VarError::NotPresent) => Ok(Self::Chaos),
+            Err(std::env::VarError::NotUnicode(_)) => Err(crate::Error::refused(
+                "REFUSED: XMIP_SYSTEM_TEST_STRESS must be text",
+            )),
+        }
+    }
+
+    /// The same level names apply to the roll, cluster and node commands.
+    ///
+    /// # Errors
+    /// An unknown name is refused with the available choices.
+    pub fn level(value: &str) -> Result<Self, crate::Error> {
+        Self::parse(value).ok_or_else(|| {
+            crate::Error::refused(format!(
+                "REFUSED: no stress level is called {value}; the levels are {}",
+                Self::NAMES.join(", ")
+            ))
+        })
     }
 
     /// The level a name means, case-insensitively.
     #[must_use]
     pub fn parse(name: &str) -> Option<Self> {
         let name = name.trim();
-        [
-            Self::Calm,
-            Self::Realistic,
-            Self::Harsh,
-            Self::Brutal,
-            Self::Chaos,
-            Self::Panic,
-        ]
-        .into_iter()
-        .find(|level| level.name().eq_ignore_ascii_case(name))
+        [Self::Normal, Self::Brutal, Self::Chaos, Self::Panic]
+            .into_iter()
+            .find(|level| level.name().eq_ignore_ascii_case(name))
     }
 
     /// The level's name, as the board and a scope show it.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
-            Self::Calm => "calm",
-            Self::Realistic => "realistic",
-            Self::Harsh => "harsh",
+            Self::Normal => "normal",
             Self::Brutal => "brutal",
             Self::Chaos => "chaos",
             Self::Panic => "panic",
@@ -88,18 +82,22 @@ impl Stress {
     #[must_use]
     pub const fn fault_multiplier(self) -> u8 {
         match self {
-            Self::Calm => 0,
-            Self::Realistic => 1,
-            Self::Harsh => 3,
-            Self::Brutal | Self::Chaos | Self::Panic => 10,
+            Self::Normal | Self::Brutal => 0,
+            Self::Chaos | Self::Panic => 10,
         }
+    }
+
+    /// Exercise bad input and send rejection independently of node failures.
+    #[must_use]
+    pub const fn rejects(self) -> bool {
+        !matches!(self, Self::Normal)
     }
 
     /// Real documents dropped per configured Receive Location in each served round.
     #[must_use]
     pub const fn documents_per_round(self) -> usize {
         match self {
-            Self::Calm | Self::Realistic | Self::Harsh => 1,
+            Self::Normal => 1,
             Self::Brutal | Self::Chaos | Self::Panic => 16,
         }
     }
@@ -108,18 +106,10 @@ impl Stress {
     /// until 2026-09-11 and drives the cores within the [`Headroom`] since:
     /// half of what was free when the tests started.
     ///
-    /// `harsh` drives four. It was lowered to two for part of 2026-09-21 on
-    /// the theory that concurrency spent the machine's ephemeral ports, and
-    /// the theory was wrong: measured test by test, the suite made 16,550
-    /// connections against a dynamic range of 16,384, and eleven tests that
-    /// ticked every transport to test reports and curves made about 13,000 of
-    /// them. Those tests now tick three transports (`support::three`), and the
-    /// workers are back where the level was designed to put them.
     #[must_use]
     pub fn workers(self) -> usize {
         match self {
-            Self::Calm | Self::Realistic => 1,
-            Self::Harsh => 4.min(Headroom::current().cores()),
+            Self::Normal => 1,
             Self::Brutal | Self::Chaos | Self::Panic => Headroom::current().cores(),
         }
     }
@@ -128,9 +118,7 @@ impl Stress {
     #[must_use]
     pub const fn rounds(self) -> u64 {
         match self {
-            Self::Calm => 1,
-            Self::Realistic => 3,
-            Self::Harsh => 12,
+            Self::Normal => 3,
             Self::Brutal | Self::Chaos | Self::Panic => 60,
         }
     }
@@ -142,9 +130,7 @@ impl Stress {
     #[must_use]
     pub const fn sizes(self) -> &'static [usize] {
         match self {
-            Self::Calm => &[64],
-            Self::Realistic => &[64, 1_000, 3_000],
-            Self::Harsh => &[0, 1, 1_471, 1_472, 1_473, 8_192, 65_507, 65_537],
+            Self::Normal => &[64, 1_000, 3_000],
             Self::Brutal | Self::Chaos | Self::Panic => &[
                 0,
                 1,
@@ -214,7 +200,7 @@ pub fn patterned(len: usize) -> Vec<u8> {
         .collect()
 }
 
-/// A payload of about `size` bytes that still holds `contract` — the `HeavyLoad`
+/// A payload of about `size` bytes that still holds `contract` — the `HeavyPayload`
 /// test's large payloads at the level's sizes — so a hard round proves
 /// the contract at size as well as the bytes.
 #[must_use]
@@ -222,7 +208,7 @@ pub fn payload(contract: Contract, size: usize) -> Vec<u8> {
     if size == 0 {
         return contract.payload();
     }
-    crate::heavy_load::large_payload(contract, size)
+    crate::heavy_payload::large_payload(contract, size)
 }
 
 #[cfg(test)]
@@ -231,17 +217,21 @@ mod tests {
 
     #[test]
     fn the_levels_order_and_name_themselves() {
-        assert!(Stress::Calm < Stress::Realistic && Stress::Harsh < Stress::Brutal);
+        assert!(Stress::Normal < Stress::Brutal);
         assert!(Stress::Brutal < Stress::Chaos);
         assert!(Stress::Chaos < Stress::Panic);
-        assert_eq!(Stress::parse("HARSH"), Some(Stress::Harsh));
+        assert_eq!(Stress::parse("NORMAL"), Some(Stress::Normal));
         assert_eq!(Stress::parse("nope"), None);
+        for unknown in ["", "typo", "realistic"] {
+            let error = Stress::level(unknown).expect_err("no fallback to Chaos");
+            assert!(error.to_string().contains(&Stress::NAMES.join(", ")));
+        }
         assert_eq!(Stress::Brutal.name(), "brutal");
         assert_eq!(Stress::parse("CHAOS"), Some(Stress::Chaos));
         assert_eq!(Stress::parse("PANIC"), Some(Stress::Panic));
         assert_eq!(
             Stress::Chaos.fault_multiplier(),
-            Stress::Brutal.fault_multiplier()
+            Stress::Panic.fault_multiplier()
         );
     }
 
@@ -250,22 +240,21 @@ mod tests {
         let _held = crate::headroom::held();
         let headroom = Headroom::current();
         assert_eq!(Stress::Brutal.workers(), headroom.cores());
-        assert!(Stress::Harsh.workers() <= 4);
+        assert_eq!(Stress::Normal.workers(), 1);
     }
 
     #[test]
     fn rates_scale_and_cap() {
-        assert_eq!(scaled_rate(5, Stress::Calm), 0);
-        assert_eq!(scaled_rate(5, Stress::Realistic), 5);
-        assert_eq!(scaled_rate(5, Stress::Harsh), 15);
-        assert_eq!(scaled_rate(50, Stress::Brutal), MAX_RATE);
+        assert_eq!(scaled_rate(5, Stress::Normal), 0);
+        assert_eq!(scaled_rate(5, Stress::Brutal), 0);
+        assert_eq!(scaled_rate(50, Stress::Chaos), MAX_RATE);
     }
 
     #[test]
     fn sizes_cycle_by_round_and_edges_respect_a_ceiling() {
-        assert_eq!(Stress::Harsh.size_for(0), 0);
-        assert_eq!(Stress::Harsh.size_for(8), 0);
-        assert_eq!(Stress::Harsh.size_for(3), 1_472);
+        assert_eq!(Stress::Brutal.size_for(0), 0);
+        assert_eq!(Stress::Brutal.size_for(10), 0);
+        assert_eq!(Stress::Brutal.size_for(4), 1_472);
         let all = edge_payloads(None);
         assert_eq!(all.len(), 12);
         let small = edge_payloads(Some(65_507));

@@ -346,7 +346,7 @@ pub fn image_directory() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-/// The `HeavyLoad` payload size: `XMIP_SYSTEM_TEST_LOAD_BYTES` if set — a
+/// The `HeavyPayload` payload size: `XMIP_SYSTEM_TEST_LOAD_BYTES` if set — a
 /// plain number or a human size like `512mb` or `2gb` — else a megabyte. Note
 /// the memory: peak is roughly twice this per pair, so a gigabyte wants a few
 /// free.

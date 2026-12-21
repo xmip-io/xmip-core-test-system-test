@@ -39,7 +39,7 @@ use observe::now_unix_nanos;
 /// Seconds in a day — the unit the simulated clock is quantized to for creation.
 const SECONDS_PER_DAY: u64 = 86_400;
 
-/// How often, in percent of rounds at `Realistic`, a pressured Retention test
+/// How often, in percent of rounds at the base rate, a pressured Retention test
 /// misses a sweep of one class.
 const MISS_RATE: u8 = 5;
 
@@ -162,10 +162,10 @@ impl Retention {
     }
 
     /// The same test, occasionally missing a sweep so leaks occur:
-    /// [`Retention::at`] `Realistic`.
+    /// [`Retention::at`] `Chaos`.
     #[must_use]
     pub fn under_pressure(self) -> Self {
-        self.at(Stress::Realistic)
+        self.at(Stress::Chaos)
     }
 
     /// The same test at a level: sweeps missed at the level's rate.
@@ -465,20 +465,20 @@ mod tests {
     }
 
     #[test]
-    fn harsh_missed_sweeps_leak_within_the_rounds_and_are_named() {
+    fn chaos_missed_sweeps_leak_within_the_rounds_and_are_named() {
         // Thirty days a tick: the first items cross the ninety-day window on
-        // the fourth round, leaving most of Harsh's rounds for sweeps to miss
+        // the fourth round, leaving most of Chaos's rounds for sweeps to miss
         // at three times the rate.
-        let mut retention = Retention::new(scope("retention")).at(Stress::Harsh);
-        let leaked = stress_rounds(&mut retention, 30, Stress::Harsh.rounds());
-        assert!(leaked, "at Harsh a leak surfaces within the level's rounds");
+        let mut retention = Retention::new(scope("retention")).at(Stress::Chaos);
+        let leaked = stress_rounds(&mut retention, 30, Stress::Chaos.rounds());
+        assert!(leaked, "at Chaos a leak surfaces within the level's rounds");
         assert!(!retention.archived.is_empty(), "and the rest was archived");
     }
 
     #[test]
     #[ignore = "brutal: the ceiling miss rate over the level's rounds, for the runner"]
-    fn brutal_missed_sweeps_over_the_rounds() {
+    fn brutal_keeps_up_with_sweeps_over_the_rounds() {
         let mut retention = Retention::new(scope("retention")).at(Stress::Brutal);
-        assert!(stress_rounds(&mut retention, 10, Stress::Brutal.rounds()));
+        assert!(!stress_rounds(&mut retention, 10, Stress::Brutal.rounds()));
     }
 }

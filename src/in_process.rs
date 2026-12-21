@@ -16,7 +16,7 @@ use observe::{Activity, Snapshot};
 use crate::environment::load_bytes;
 use crate::scenario::{DAILY_BACKLOG, EXCLUSIVE_CLAIM, ROUND_TRIP, drives};
 use crate::{
-    DailyBacklog, ExclusiveClaim, Filing, HeavyLoad, LowLatency, Retention, Schedule, Stress,
+    DailyBacklog, ExclusiveClaim, Filing, HeavyPayload, LowLatency, Retention, Schedule, Stress,
 };
 
 /// Every scenario a roll may run itself, and which of them it was told to.
@@ -25,7 +25,7 @@ pub struct InProcess {
     relayed: bool,
     round_trip: Schedule,
     low_latency: LowLatency,
-    heavy_load: HeavyLoad,
+    heavy_payload: HeavyPayload,
     retention: Retention,
     filing: Filing,
     exclusive_claim: ExclusiveClaim,
@@ -50,22 +50,22 @@ impl InProcess {
             chosen,
             relayed,
             round_trip: Schedule::new(scope(ROUND_TRIP), base.join(ROUND_TRIP))
-                .rotating()
+                .at(stress)
                 .pairs_per_round(slice),
             low_latency: LowLatency::new(scope("low-latency"), base.join("low-latency"))
-                .under_pressure()
+                .at(stress)
                 .pairs_per_round(slice),
-            heavy_load: HeavyLoad::new(scope("heavy-load"), base.join("heavy-load"))
-                .under_pressure()
+            heavy_payload: HeavyPayload::new(scope("heavy-payload"), base.join("heavy-payload"))
+                .at(stress)
                 .with_bytes(load_bytes())
                 .pairs_per_round(stress.workers() * 8),
-            retention: Retention::new(scope("retention")).under_pressure(),
-            filing: Filing::new(scope("filing"), base.join("filing")).under_pressure(),
+            retention: Retention::new(scope("retention")).at(stress),
+            filing: Filing::new(scope("filing"), base.join("filing")).at(stress),
             exclusive_claim: ExclusiveClaim::new(
                 scope(EXCLUSIVE_CLAIM),
                 base.join(EXCLUSIVE_CLAIM),
             )
-            .under_pressure(),
+            .at(stress),
             daily_backlog: DailyBacklog::new(scope(DAILY_BACKLOG), base.join(DAILY_BACKLOG)),
         }
     }
@@ -81,8 +81,8 @@ impl InProcess {
         if drives(chosen, "low-latency") {
             snapshot.merge(&self.low_latency.tick());
         }
-        if drives(chosen, "heavy-load") {
-            snapshot.merge(&self.heavy_load.tick());
+        if drives(chosen, "heavy-payload") {
+            snapshot.merge(&self.heavy_payload.tick());
         }
         if drives(chosen, "retention") {
             snapshot.merge(&self.retention.tick(simulated));

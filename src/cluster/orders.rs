@@ -134,7 +134,7 @@ mod tests {
         let declared = roster(&path_roster(&cluster))
             .declaring(&format!("{recased}=online"))
             .expect("a node of the roster, whatever the case");
-        let orders = Orders::of(Stress::Calm, declared, 0);
+        let orders = Orders::of(Stress::Normal, declared, 0);
         let online = node::Requirement::online();
         assert!(orders.capability(receiving).satisfies(&online));
         assert!(!orders.capability(processing).satisfies(&online));
@@ -146,7 +146,7 @@ mod tests {
     fn orders_of_nodes_declaring_nothing_refuse_nothing() {
         let cluster = test_cluster();
         let names: Vec<String> = cluster.nodes.iter().map(|node| node.name.clone()).collect();
-        let orders = Orders::of(Stress::Realistic, Roster::of(&names), 5);
+        let orders = Orders::of(Stress::Normal, Roster::of(&names), 5);
         assert_eq!(orders.names(), names);
         assert_eq!(orders.rounds, 5);
         assert_eq!(orders.scenarios, [] as [String; 0]);
@@ -160,7 +160,7 @@ mod tests {
 
     #[test]
     fn no_node_a_stranger_declaring_and_a_missing_capability_are_each_refused() {
-        let none = Orders::of(Stress::Calm, Roster::default(), 0)
+        let none = Orders::of(Stress::Normal, Roster::default(), 0)
             .refusal()
             .expect("no nodes");
         assert!(
@@ -182,7 +182,7 @@ mod tests {
         );
 
         let ends = roster_text(&[(receiving, "receiving"), (sending, "sending")]);
-        let missing = Orders::of(Stress::Calm, roster(&ends), 0)
+        let missing = Orders::of(Stress::Normal, roster(&ends), 0)
             .refusal()
             .expect("nobody processes");
         assert!(
@@ -192,7 +192,7 @@ mod tests {
 
         // Not RoundTrip: the roster is nobody's business.
         assert_eq!(
-            Orders::of(Stress::Calm, roster(&ends), 0)
+            Orders::of(Stress::Normal, roster(&ends), 0)
                 .driving(&names(&["filing"]))
                 .refusal(),
             None
@@ -208,7 +208,7 @@ mod tests {
         let cluster = test_cluster();
         let [receiving, _, sending] = path(&cluster);
         let unfit = roster_text(&[(receiving, "receiving"), ("9lives", "work-processing")]);
-        let wrong = Orders::of(Stress::Calm, roster(&unfit), 0)
+        let wrong = Orders::of(Stress::Normal, roster(&unfit), 0)
             .refusal()
             .expect("no file is called 9lives here");
         assert!(
@@ -223,7 +223,7 @@ mod tests {
             (sending, "sending"),
         ]);
         assert_eq!(
-            Orders::of(Stress::Calm, roster(&words), 0).refusal(),
+            Orders::of(Stress::Normal, roster(&words), 0).refusal(),
             None,
             "a node is a node, whatever it is called"
         );

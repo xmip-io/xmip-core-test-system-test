@@ -19,7 +19,7 @@ fn a_spawned_cluster_publishes_its_nodes_and_stops_them_with_itself() {
     let roster = Roster::parse(&path_roster(&test))
         .and_then(|roster| roster.declaring(&format!("{receiving}=online")))
         .expect("the roster should be well formed");
-    let orders = Orders::of(Stress::Calm, roster, 0).driving(&["round-trip".to_string()]);
+    let orders = Orders::of(Stress::Normal, roster, 0).driving(&["round-trip".to_string()]);
     let published_to = dir.join(format!("{}-cluster.xmip", test.name));
     let mut cluster = Spawned::start(
         cluster_binary(),

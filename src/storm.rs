@@ -81,15 +81,15 @@ impl fmt::Debug for Storm {
 
 impl Storm {
     /// A storm publishing under `node` over every wired transport, at
-    /// `Realistic` until [`Storm::at`] says otherwise. `file_dir` is where
+    /// `Normal` until [`Storm::at`] says otherwise. `file_dir` is where
     /// the file transport round-trips.
     #[must_use]
     pub fn new(node: impl Into<String>, file_dir: impl Into<std::path::PathBuf>) -> Self {
         Self {
             node: node.into(),
             transports: all_transports(file_dir),
-            stress: Stress::Realistic,
-            faults: FaultPlan::realistic().at(Stress::Realistic),
+            stress: Stress::Normal,
+            faults: FaultPlan::realistic().at(Stress::Normal),
             round: 0,
             standings: BTreeMap::new(),
             delivered: 0,
@@ -104,7 +104,7 @@ impl Storm {
     #[must_use]
     pub fn at(mut self, stress: Stress) -> Self {
         self.stress = stress;
-        self.faults = if stress == Stress::Calm {
+        self.faults = if stress == Stress::Normal {
             FaultPlan::none()
         } else {
             FaultPlan::realistic().at(stress)
@@ -384,10 +384,10 @@ mod tests {
     }
 
     #[test]
-    fn a_calm_storm_over_file_is_green_and_times_its_tick() {
+    fn a_normal_storm_over_file_is_green_and_times_its_tick() {
         let dir = scratch("storm-calm");
         let mut storm = Storm::new(scope("storm"), &dir)
-            .at(Stress::Calm)
+            .at(Stress::Normal)
             .over(vec![Box::new(FileRoundTrip::new(&dir))]);
         let snapshot = weather(&mut storm, 2);
         assert_eq!(snapshot.worst(&scope("storm")), Some(Health::Fine));
@@ -407,10 +407,10 @@ mod tests {
         let _held = crate::headroom::held();
         let dir = scratch("storm-budget");
         let storm = Storm::new(scope("storm"), &dir)
-            .at(Stress::Harsh)
+            .at(Stress::Chaos)
             .over(sample(&dir));
         let pairs = u32::try_from(3 * CONTRACTS.len()).expect("the pairs should be few");
-        let workers = u32::try_from(Stress::Harsh.workers()).expect("the workers should be few");
+        let workers = u32::try_from(Stress::Chaos.workers()).expect("the workers should be few");
         assert_eq!(storm.budget(), TIMEOUT * 3 * pairs / workers);
     }
 
@@ -431,7 +431,7 @@ mod tests {
     fn a_panicking_pair_is_caught_counted_and_published_red() {
         let dir = scratch("storm-panic");
         let mut storm = Storm::new(scope("storm"), &dir)
-            .at(Stress::Calm)
+            .at(Stress::Normal)
             .over(vec![Box::new(FileRoundTrip::new(&dir)), Box::new(Explodes)]);
         let snapshot = storm.tick();
         assert_eq!(storm.panics(), CONTRACTS.len() as u64);
@@ -451,13 +451,13 @@ mod tests {
     }
 
     #[test]
-    fn harsh_storm_over_three_transports_keeps_every_invariant() {
+    fn chaos_storm_over_three_transports_keeps_every_invariant() {
         let dir = scratch("storm-harsh");
         let mut storm = Storm::new(scope("storm"), &dir)
-            .at(Stress::Harsh)
+            .at(Stress::Chaos)
             .over(sample(&dir));
-        let snapshot = weather(&mut storm, Stress::Harsh.rounds());
-        // Harsh faults and a datagram refused above its ceiling both surface.
+        let snapshot = weather(&mut storm, Stress::Chaos.rounds());
+        // Chaos faults and a datagram refused above its ceiling both surface.
         assert_eq!(snapshot.worst(&scope("storm")), Some(Health::Holding));
         let udp = snapshot.health(&scope("storm/udp"));
         assert!(

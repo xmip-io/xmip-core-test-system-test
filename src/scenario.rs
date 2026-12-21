@@ -15,7 +15,7 @@ use crate::Error;
 pub const SCENARIOS: [&str; 7] = [
     "round-trip",
     "low-latency",
-    "heavy-load",
+    "heavy-payload",
     "retention",
     "filing",
     "exclusive-claim",
@@ -84,10 +84,10 @@ mod tests {
 
     #[test]
     fn a_list_drives_only_what_it_names() {
-        let picked = chosen(Some(" Round-Trip, heavy-load ")).expect("both should be scenarios");
-        assert_eq!(picked, ["round-trip", "heavy-load"]);
+        let picked = chosen(Some(" Round-Trip, heavy-payload ")).expect("both should be scenarios");
+        assert_eq!(picked, ["round-trip", "heavy-payload"]);
         assert!(drives(&picked, ROUND_TRIP));
-        assert!(drives(&picked, "heavy-load"));
+        assert!(drives(&picked, "heavy-payload"));
         assert!(!drives(&picked, "low-latency"));
     }
 

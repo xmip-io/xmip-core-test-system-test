@@ -1,6 +1,7 @@
 //! Disrupt only nodes owned by a test run, then prove they return.
 //! The schedule is shared by the service rig and the simulated cluster.
 
+mod blackout;
 mod eligibility;
 mod failover;
 pub use failover::Drill;
@@ -71,6 +72,8 @@ pub struct Chaos {
     failed: Option<String>,
     last: String,
     last_storage: Option<usize>,
+    managed_storage: bool,
+    blackout: blackout::Blackout,
 }
 
 impl Chaos {
@@ -86,30 +89,34 @@ impl Chaos {
     /// Replay a Chaos run's logged random seed, for a repeatable fault sequence.
     #[must_use]
     pub fn seeded(stress: Stress, seed: u64) -> Option<Self> {
-        matches!(stress, Stress::Chaos | Stress::Panic).then(|| {
-            let mut chaos = Self {
-                stress,
-                since: Instant::now(),
-                states: Vec::new(),
-                next: Duration::from_secs(12),
-                turn: 0,
-                random: seed.max(1),
-                seed,
-                ending: false,
-                failed: None,
-                last_storage: None,
-                last: format!(
-                    "{} seed {seed}; waiting for its first disruption",
-                    stress.name()
-                ),
-            };
-            chaos.next = if stress == Stress::Chaos {
-                chaos.healthy_interval()
-            } else {
-                Duration::from_secs(5 + chaos.draw() % 8)
-            };
-            chaos
-        })
+        matches!(stress, Stress::Chaos | Stress::Panic).then(|| Self::controller(stress, seed))
+    }
+
+    fn controller(stress: Stress, seed: u64) -> Self {
+        let mut chaos = Self {
+            stress,
+            since: Instant::now(),
+            states: Vec::new(),
+            next: Duration::from_secs(12),
+            turn: 0,
+            random: seed.max(1),
+            seed,
+            ending: false,
+            failed: None,
+            last_storage: None,
+            managed_storage: false,
+            blackout: blackout::Blackout::new(stress),
+            last: format!(
+                "{} seed {seed}; waiting for its first disruption",
+                stress.name()
+            ),
+        };
+        chaos.next = if stress == Stress::Chaos {
+            chaos.healthy_interval()
+        } else {
+            Duration::from_secs(5 + chaos.draw() % 8)
+        };
+        chaos
     }
 
     /// Advance lifecycle operations without waiting for a node to stop or start.
@@ -123,6 +130,10 @@ impl Chaos {
             process_audit::disruption(audit, self.stress.name(), &self.last, "", 0);
         }
         self.states.resize(names.len(), State::Online);
+        if self.blackout_due(now) && !names.is_empty() {
+            self.cut_power(targets, &names, now, audit);
+            return;
+        }
         for (index, name) in names.iter().enumerate() {
             let state = self.states[index];
             let next = self.transition(targets, index, state, now);
@@ -143,6 +154,19 @@ impl Chaos {
                     process_audit::fail(audit, self.stress.name(), said);
                 }
             }
+        }
+        if self.blackout.recovering {
+            if self
+                .states
+                .iter()
+                .any(|state| !matches!(state, State::Online))
+            {
+                return;
+            }
+            self.blackout.recovering = false;
+            self.event(audit, "cluster", "blackout recovery verified");
+            self.next = now + Duration::from_secs(5 + self.draw() % 8);
+            return;
         }
         if !self.ending && self.failed.is_none() && now >= self.next && !names.is_empty() {
             self.disrupt(targets, &names, now, audit);
@@ -217,7 +241,9 @@ impl Chaos {
         let maximum = names.len();
         let burst = 1 + usize::try_from(self.draw() % maximum as u64).unwrap_or(0);
         let mut available: Vec<usize> = (0..names.len())
-            .filter(|index| matches!(self.states[*index], State::Online))
+            .filter(|index| {
+                matches!(self.states[*index], State::Online) && !self.reserved(targets, *index)
+            })
             .collect();
         for _ in 0..burst.min(available.len()) {
             let chosen = usize::try_from(self.draw() % available.len() as u64).unwrap_or(0);
@@ -317,12 +343,16 @@ impl Chaos {
 
     /// Publish the actual controller state alongside the nodes' own health.
     pub fn record(&self, snapshot: &mut Snapshot, root: &str, now: i64) {
+        snapshot.record_health(self.health(root, now));
+    }
+
+    fn health(&self, root: &str, now: i64) -> HealthRecord {
         let pending = self
             .states
             .iter()
             .filter(|state| !matches!(state, State::Online))
             .count();
-        snapshot.record_health(HealthRecord {
+        HealthRecord {
             scope: format!("{root}/{}", self.stress.name()),
             health: if self.failed.is_some() {
                 Health::Done
@@ -332,7 +362,7 @@ impl Chaos {
             severity: if self.failed.is_some() { 90 } else { 20 },
             evidence: format!("{}; {pending} node(s) unavailable or recovering", self.last),
             observed_unix_nanos: now,
-        });
+        }
     }
 
     /// Restore interrupted nodes before delivery is settled. A missed recovery

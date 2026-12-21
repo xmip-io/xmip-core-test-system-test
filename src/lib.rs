@@ -37,7 +37,7 @@
 //!     present identity (ADR-0019).
 //!   - **`LowLatency`** — did it arrive in time: round-trip latency against a budget,
 //!     judged on p50/p99 over recent rounds.
-//!   - **`HeavyLoad`** — a megabyte per pair: did it arrive byte-for-byte and still
+//!   - **`HeavyPayload`** — a megabyte per pair: did it arrive byte-for-byte and still
 //!     validate at size, and how fast.
 //!   - **Retention** — retention and archiving: retain, then archive by age,
 //!     driving the real retention policy and archive store. Xmip does not delete
@@ -77,7 +77,7 @@ pub mod filing;
 pub mod handoff;
 pub mod headroom;
 pub mod heartbeat;
-pub mod heavy_load;
+pub mod heavy_payload;
 pub mod identity;
 pub mod image;
 pub mod in_process;
@@ -127,7 +127,7 @@ pub use fault::{Fault, FaultKind, FaultPlan};
 pub use filing::Filing;
 pub use headroom::Headroom;
 pub use heartbeat::Heartbeat;
-pub use heavy_load::HeavyLoad;
+pub use heavy_payload::HeavyPayload;
 pub use identity::{IdentityFaults, Step};
 pub use low_latency::LowLatency;
 pub use parties::{Parties, Spread};

@@ -28,7 +28,7 @@ use observe::now_unix_nanos;
 /// How many recent latencies each pair keeps for its percentiles.
 const RING: usize = 256;
 
-/// How often, in percent of rounds at `Realistic`, a pressured pair spikes.
+/// How often, in percent of rounds at the base rate, a pressured pair spikes.
 const SPIKE_RATE: u8 = 4;
 
 /// Rounds skipped before latencies are recorded. The first round pays cold-start
@@ -121,10 +121,10 @@ impl LowLatency {
     }
 
     /// The same exercise, injecting realistic latency spikes: [`LowLatency::at`]
-    /// `Realistic`. The runner uses it; the tests use the spike-free default.
+    /// `Chaos`. The runner uses the chosen level.
     #[must_use]
     pub fn under_pressure(self) -> Self {
-        self.at(Stress::Realistic)
+        self.at(Stress::Chaos)
     }
 
     /// The same exercise at a level: spikes at the level's rate. The payload
@@ -369,12 +369,12 @@ mod tests {
     }
 
     #[test]
-    fn harsh_spikes_are_reported_against_the_budget() {
+    fn chaos_spikes_are_reported_against_the_budget() {
         let dir = scratch("low-latency-harsh");
         let mut ff = LowLatency::new(scope("low-latency"), &dir)
-            .at(Stress::Harsh)
+            .at(Stress::Chaos)
             .over(spiking());
-        let snapshot = stress_rounds(&mut ff, Stress::Harsh.rounds());
+        let snapshot = stress_rounds(&mut ff, Stress::Chaos.rounds());
         assert_ne!(
             snapshot.worst(&scope("low-latency")),
             Some(Health::Fine),

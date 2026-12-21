@@ -38,11 +38,8 @@ pub struct Nodes {
 ///
 /// REFUSED, as [`real::sorted`], [`remote::on_machines`], [`served::stores`]
 /// and [`Served::start`] say.
-pub fn nodes(cluster: &str, base: &Path) -> Result<Nodes, Error> {
-    let lifecycle = matches!(
-        crate::Stress::from_env(),
-        crate::Stress::Chaos | crate::Stress::Panic
-    );
+pub fn nodes(cluster: &str, base: &Path, stress: crate::Stress) -> Result<Nodes, Error> {
+    let lifecycle = matches!(stress, crate::Stress::Chaos | crate::Stress::Panic);
     if lifecycle && (environment::machines()?.is_some()) {
         return Err(Error::refused(
             "REFUSED: Chaos and Panic need lifecycle control over this run's own child processes; \

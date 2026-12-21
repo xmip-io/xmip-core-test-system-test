@@ -79,7 +79,7 @@ pub fn select() -> Result<(), Error> {
     let (path, text) = crate::environment::cluster_file()?;
     SELECTED
         .set(Selected::read(&path, text)?)
-        .map_err(|_| Error::refused("A roll already has a cluster"))
+        .map_err(|_already_set| Error::refused("A roll already has a cluster"))
 }
 
 pub(crate) fn parties() -> Option<&'static crate::parties::Parties> {

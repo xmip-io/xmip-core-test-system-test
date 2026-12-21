@@ -4,7 +4,7 @@
 //! node publishes is the rollup at its own scope — the sum
 //! [`Snapshot::measure`] writes into the snapshot file. [`History`] keeps a
 //! series per scope exactly as it was recorded, and a scenario records
-//! beneath the node, never at it: `round-trip`, `heavy-load` and the rest
+//! beneath the node, never at it: `round-trip`, `heavy-payload` and the rest
 //! each publish under their own subtree.
 //!
 //! So a roll that recorded only its snapshot left `count_series(node, …)`
@@ -89,7 +89,7 @@ mod tests {
         // so recording the snapshot alone leaves the node's own curve empty.
         let root = cluster_root();
         let node = root.as_str();
-        let (_dir, mut schedule) = scenario(node, "heavy-load");
+        let (_dir, mut schedule) = scenario(node, "heavy-payload");
         let mut history = History::default();
 
         history.record(&schedule.tick());

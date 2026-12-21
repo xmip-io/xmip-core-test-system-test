@@ -91,7 +91,7 @@ const USAGE: &str = "usage: cluster --name <cluster> --shared <dir> \
      [--interval-ms <ms>]\n\
      example: cluster --name CL1 --shared shared \
      --nodes RX1=receiving,WP1=work-processing,TX1=sending \
-     --stress calm --rounds 0 --snapshot CL1-snapshot.xmip\n\
+     --stress normal --rounds 0 --snapshot CL1-snapshot.xmip\n\
      The names are the tester's and mean nothing to Xmip; each node's roles are \
      what follows its =.";
 
@@ -257,7 +257,7 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Arguments, Error> {
             "--shared" => shared = Some(PathBuf::from(value)),
             "--nodes" => nodes = Some(Roster::parse(&value)?),
             "--capabilities" => declared = Some(value),
-            "--stress" => stress = Some(level(&value)?),
+            "--stress" => stress = Some(Stress::level(&value)?),
             "--scenarios" => scenarios = scenario::chosen(Some(&value))?,
             "--rounds" => rounds = Some(number(&flag, &value)?),
             "--snapshot" => snapshot = Some(PathBuf::from(value)),
@@ -318,16 +318,6 @@ fn cluster_named(value: &str) -> Result<String, Error> {
     }
 }
 
-/// A stress level by name, or a refusal naming the four there are.
-fn level(value: &str) -> Result<Stress, Error> {
-    Stress::parse(value).ok_or_else(|| {
-        Error::refused(format!(
-            "REFUSED: no stress level is called {value}; the levels are {}",
-            Stress::NAMES.join(", ")
-        ))
-    })
-}
-
 #[expect(
     clippy::map_err_ignore,
     reason = "the flag and the value are the words the person reads; the parser's own \
@@ -365,7 +355,7 @@ mod tests {
             "--nodes",
             &nodes,
             "--stress",
-            "calm",
+            "normal",
             "--rounds",
             "0",
             "--snapshot",
@@ -387,7 +377,7 @@ mod tests {
             bare.nodes.capability(&processing).words(),
             "work-processing"
         );
-        assert_eq!(bare.stress, Stress::Calm);
+        assert_eq!(bare.stress, Stress::Normal);
         assert_eq!(bare.interval, Duration::from_millis(250));
         assert!(bare.nodes.capabilities_text().is_empty() && bare.scenarios.is_empty());
 
@@ -460,7 +450,14 @@ mod tests {
                 receives.as_str(),
             ]
             .into_iter()
-            .chain(["--stress", "calm", "--rounds", "0", "--snapshot", "z.xmip"])
+            .chain([
+                "--stress",
+                "normal",
+                "--rounds",
+                "0",
+                "--snapshot",
+                "z.xmip",
+            ])
             .map(ToString::to_string)
             .collect();
             let without = given

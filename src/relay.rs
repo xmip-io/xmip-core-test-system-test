@@ -68,7 +68,7 @@ pub struct Relay {
     identity_faults: IdentityFaults,
     /// Which Party sends over, and is delivered to over, each transport.
     spread: Spread,
-    /// The fault every fifty seconds, at a level above calm.
+    /// The fault every fifty seconds, in Chaos and Panic.
     rotation: Option<Rotation>,
     /// A receive stage's reading of the Parties' drop box (`drop_box.rs`).
     taker: Option<Taker>,

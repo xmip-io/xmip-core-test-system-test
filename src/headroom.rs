@@ -251,7 +251,7 @@ cfg_select! {
 
             /// Every System Tests process, including the real nodes and far ends.
             fn own_ticks() -> std::collections::BTreeMap<String, u64> {
-                let Ok(processes) = std::fs::read_dir("/proc") else { return Default::default() };
+                let Ok(processes) = std::fs::read_dir("/proc") else { return std::collections::BTreeMap::default() };
                 processes.flatten().filter_map(|process| {
                     let executable = std::fs::read_link(process.path().join("exe")).ok()?;
                     if !executable.file_name()?.to_str()?.starts_with("xmip-system-test-") {

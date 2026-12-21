@@ -37,7 +37,7 @@ fn two_processes_never_both_claim_the_same_item() {
         .map(|name| {
             Command::new(node_binary())
                 .env("XMIP_SYSTEM_TEST_CLUSTER", &cluster.name)
-                .args(["--name", name, "--stress", "calm", "--rounds", "4"])
+                .args(["--name", name, "--stress", "normal", "--rounds", "4"])
                 .args(["--interval-ms", "0"])
                 .arg("--shared")
                 .arg(&shared)

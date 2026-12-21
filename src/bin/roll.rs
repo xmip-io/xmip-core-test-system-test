@@ -7,7 +7,7 @@
 //!   - **`RoundTrip`** — every transport by every contract round-trips and holds
 //!     its contract; the message-path stages, with injected faults.
 //!   - **`LowLatency`** — the same pairs, timed against a latency budget (p50/p99).
-//!   - **`HeavyLoad`** — a megabyte per pair; does it arrive whole and validate.
+//!   - **`HeavyPayload`** — a megabyte per pair; does it arrive whole and validate.
 //!   - **Retention** — retention and archiving: retain, then archive by age
 //!     (Xmip does not delete, ADR-0040).
 //!   - **Filing** — every archive technology by every contract: file a probe
@@ -22,7 +22,7 @@
 //!
 //! Pass a number to run that many rounds and stop; omit it to roll until
 //! interrupted. `XMIP_SYSTEM_TEST_SCENARIOS` names the scenarios to drive, comma
-//! separated (`round-trip,heavy-load`); unset, every one rolls, so nothing changed
+//! separated (`round-trip,heavy-payload`); unset, every one rolls, so nothing changed
 //! quietly. Two time limits bound any roll (ADR-0028): a maximum wall-clock
 //! time, `XMIP_SYSTEM_TEST_MAX_SECONDS`, and a factor on time,
 //! `XMIP_SYSTEM_TEST_TIME_FACTOR`, which stretches a **simulated clock** — `1.0`
@@ -161,7 +161,7 @@ fn main() -> ExitCode {
     let (cluster, root, base) = or_refuse(&audit, this_cluster());
     let root = root.as_str();
     let _declared = declared(&audit, called, (&cluster, root));
-    let stress = Stress::from_env();
+    let stress = or_refuse(&audit, Stress::from_env());
     let chosen = or_refuse(&audit, environment::scenarios());
     let Nodes {
         real: real_nodes,
@@ -171,7 +171,7 @@ fn main() -> ExitCode {
         mut served,
         mut carried,
         runs_as,
-    } = or_refuse(&audit, nodes(&cluster, &base));
+    } = or_refuse(&audit, nodes(&cluster, &base, stress));
     let relayed = or_refuse(&audit, relayed(&chosen, &simulated));
     // Every node read, none simulated: the configured flows with real
     // documents, and nothing else (ADR-0028, amendment 2026-11-11).
@@ -234,20 +234,18 @@ fn main() -> ExitCode {
     let gatherer = or_refuse(&audit, real::gathered(&real_nodes, &roster, root));
     let mut reading = |snapshot: &mut Snapshot, now| gatherer.gathered().merged(snapshot, now);
     let drawing = Drawing::of(&roster, relayed, &spread, &real_names);
-    let mut chaos = served.as_ref().and_then(|_| Chaos::new(stress));
-    let failover = if environment::storage_failover(&cluster) && stress == Stress::Realistic {
-        served
-            .take()
-            .map(|nodes| xmip_core_test_system_test::chaos::Drill::start(nodes, audit.clone()))
+    let lifecycle = Chaos::new(stress);
+    let watch = lifecycle.is_some()
+        || (environment::storage_failover(&cluster) && stress == Stress::Normal);
+    let failover = if watch {
+        served.take().map(|nodes| {
+            xmip_core_test_system_test::chaos::Drill::start(nodes, audit.clone(), lifecycle)
+        })
     } else {
         None
     };
     loop {
         round += 1;
-        if let (Some(chaos), Some(served)) = (chaos.as_mut(), served.as_mut()) {
-            chaos.tick(served, &audit);
-        }
-
         // The CPU sample must never hold up a publication or an election.
         let headroom = sampling.update();
 
@@ -265,9 +263,7 @@ fn main() -> ExitCode {
         let (mut snapshot, topology) = assembled(root, at, rolling, &drawing, &mut window);
         if let Some(test) = &failover {
             test.observe(topology.as_ref());
-        }
-        if let Some(chaos) = &chaos {
-            chaos.record(&mut snapshot, root, at.0);
+            test.record(&mut snapshot, root);
         }
 
         // Every scope's series, and the rollup at the root that the history
@@ -298,14 +294,13 @@ fn main() -> ExitCode {
     }
 
     let carried = traffic.map(|traffic| or_refuse(&audit, traffic.finish()));
-    let restored = match (chaos.as_mut(), served.as_mut(), failover) {
-        (_, _, Some(test)) => {
+    let restored = match failover {
+        Some(test) => {
             let (nodes, result) = or_refuse(&audit, test.finish());
             served = Some(nodes);
             result
         }
-        (Some(chaos), Some(served), _) => chaos.restore(served, &audit),
-        _ => Ok(()),
+        None => Ok(()),
     };
     let mut ran = Ran {
         round,

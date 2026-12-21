@@ -12,7 +12,7 @@ use crate::{alone, node_binary, scratch};
 fn chaos_crashes_owned_processes_and_restores_fresh_heartbeats_before_cleanup() {
     let _alone = alone();
     let directory = scratch("chaos-processes");
-    let mut orders = crate::nodes::orders(Stress::Calm, 2, 0);
+    let mut orders = crate::nodes::orders(Stress::Normal, 2, 0);
     let declared = orders
         .names()
         .iter()

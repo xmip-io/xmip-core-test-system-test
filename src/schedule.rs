@@ -77,7 +77,7 @@ pub struct Schedule {
     identity_faults: IdentityFaults,
     /// Which Party sends over, and is delivered to over, each transport.
     spread: Spread,
-    /// The fault every fifty seconds, at a level above calm.
+    /// The fault every fifty seconds, in Chaos and Panic.
     rotation: Option<Rotation>,
     /// The level, when one was set: its payload sizes and its workers.
     /// `None` is the schedule as it ran before the axis existed.
@@ -149,8 +149,7 @@ impl Schedule {
     }
 
     /// The same schedule at a [`Stress`] level: the level's faults
-    /// ([`leveled`]: the rotation above `Calm`, the realistic table scaled
-    /// to the level above `Realistic`, identity faults with it), the level's
+    /// from [`leveled`], the level's
     /// payload for each round — validation still runs over what arrived — and
     /// its pairs driven from the level's workers at once.
     #[must_use]
@@ -387,24 +386,24 @@ mod tests {
     }
 
     #[test]
-    fn harsh_faults_sizes_and_workers_keep_the_invariants_and_leave_file_fine() {
+    fn chaos_faults_sizes_and_workers_keep_the_invariants_and_leave_file_fine() {
         let _held = crate::headroom::held();
-        let dir = scratch("harsh");
+        let dir = scratch("chaos");
         let mut schedule = Schedule::new(cluster_root(), &dir)
-            .at(Stress::Harsh)
+            .at(Stress::Chaos)
             .over(sample(&dir));
-        // Four workers at harsh, or fewer within the headroom (ADR-0028, 2026-09-11).
+        // Workers within the available headroom (ADR-0028, 2026-09-11).
         assert_eq!(
             schedule.shape(),
-            (3 * CONTRACTS.len(), Stress::Harsh.workers())
+            (3 * CONTRACTS.len(), Stress::Chaos.workers())
         );
 
-        let snapshot = stress_rounds(&mut schedule, Stress::Harsh.rounds());
+        let snapshot = stress_rounds(&mut schedule, Stress::Chaos.rounds());
 
         assert_eq!(
             snapshot.worst(&cluster_root()),
             Some(Health::Holding),
-            "harsh faults surface"
+            "Chaos faults surface"
         );
         let file: Vec<_> = snapshot
             .health(&scope("ReceiveLocation/file"))
@@ -429,7 +428,7 @@ mod tests {
     fn the_verdicts_come_back_in_pair_order_whatever_thread_reached_them() {
         let dir = scratch("order");
         let schedule = Schedule::new(cluster_root(), &dir)
-            .at(Stress::Harsh)
+            .at(Stress::Chaos)
             .over(sample(&dir));
         let verdicts = schedule.run_once(1);
         let expected: Vec<(String, Contract)> = ["file", "tcp", "udp"]

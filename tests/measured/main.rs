@@ -38,7 +38,7 @@ fn a_pass_over_idle_nodes_costs_each_under_a_millisecond() {
         .map(|place| cluster.node(place).name.clone())
         .collect();
     let dir = scratch("idle");
-    let orders = Orders::of(Stress::Calm, Roster::of(&names), 0).in_cluster(&cluster.name);
+    let orders = Orders::of(Stress::Normal, Roster::of(&names), 0).in_cluster(&cluster.name);
     let mut spawned = Cluster::spawn(
         Path::new(env!("CARGO_BIN_EXE_xmip-system-test-node")),
         &orders,

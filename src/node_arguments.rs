@@ -42,7 +42,7 @@ pub const USAGE: &str = "usage: node --name <name> --shared <dir> --stress <leve
      --snapshot <path> [--interval-ms <ms>] [--beat-ms <ms>] [--capabilities online+...] \
      [--role receiving,work-processing] [--nodes <name[=role+role],...>] \
      [--scenarios <scenarios>]\n\
-     example: node --name RX1 --shared shared --stress calm --rounds 0 \
+     example: node --name RX1 --shared shared --stress normal --rounds 0 \
      --snapshot RX1.xmip --role receiving\n\
      The name is the tester's and means nothing to Xmip; --role says what the node is for.";
 
@@ -74,11 +74,7 @@ pub fn parse(args: impl Iterator<Item = String>) -> Result<Arguments, Error> {
         match flag.as_str() {
             "--name" => name = Some(value),
             "--shared" => shared = Some(PathBuf::from(value)),
-            "--stress" => {
-                let level = Stress::parse(&value)
-                    .ok_or_else(|| Error::refused(format!("unknown stress {value}")))?;
-                stress = Some(level);
-            }
+            "--stress" => stress = Some(Stress::level(&value)?),
             "--rounds" => rounds = Some(number(&flag, &value)?),
             "--snapshot" => snapshot = Some(PathBuf::from(value)),
             "--interval-ms" => interval = Duration::from_millis(number(&flag, &value)?),
@@ -137,7 +133,7 @@ mod tests {
             "--shared",
             "s",
             "--stress",
-            "calm",
+            "normal",
             "--rounds",
             "1",
             "--snapshot",

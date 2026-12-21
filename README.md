@@ -49,7 +49,7 @@ $run = @{
     Suite = 'Xmip.ReferenceEnvironment'
     ClusterFile = $file
     Test = 'ConfiguredFlows'
-    Stress = 'Realistic'
+    Stress = 'Normal'
     Rounds = 3
     PassThru = $true
 }
@@ -59,7 +59,7 @@ Start-XmipTest -Process @run
 For containers use `Start-XmipTest -Container @run` on a prepared container host.
 For VMs deploy the selected file with `Deploy-XmipEnvironment -Path $file`
 before `Start-XmipTest -VirtualMachine @run`. The launcher verifies the deployed
-file hash. Use Realistic for a common baseline across all three placements.
+file hash. Use Normal for a common baseline across all three placements.
 Chaos and Panic require direct control over local child processes.
 
 The sender reads EDI samples from the folder named for each Receive Location
@@ -75,13 +75,13 @@ under its own subtree of `xmip:///<cluster>`, merged into one snapshot so the
 rollup covers them all and an operator drills scenario → detail → the failing
 leaf. A test is called by its name everywhere (the owner, 2026-09-19), and its
 scope segment is that name in kebab case (`round-trip`, `low-latency`,
-`heavy-load`, `retention`, `filing`, `exclusive-claim`, `daily-backlog`):
+`heavy-payload`, `retention`, `filing`, `exclusive-claim`, `daily-backlog`):
 
 - **RoundTrip** — did it arrive whole and hold its contract, across the stages.
 - **LowLatency** — did it arrive in time: round-trip latency against a per-transport
   budget, judged on the median and the 99th percentile (p50, p99) of recent
   rounds (cold-start rounds skipped).
-- **HeavyLoad** — a large payload per pair (a megabyte by default, **gigabytes** on
+- **HeavyPayload** — a large payload per pair (a megabyte by default, **gigabytes** on
   demand): did it arrive byte-for-byte and, below a parse ceiling, still validate
   at size; and at what throughput. Above the ceiling the structural contract is
   not parsed — a gigabyte parse allocates a second copy and proves nothing the
@@ -90,6 +90,9 @@ scope segment is that name in kebab case (`round-trip`, `low-latency`,
   cannot hold a megabyte, and that real ceiling shows as red with no injection.
   Peak memory is roughly twice the size per pair, pairs run one at a time; true
   multi-gigabyte without that doubling wants a streaming round trip, queued.
+  All four stress levels use 1,048,576 bytes by default. Use
+  `-Test HeavyPayload -LoadBytes 1000000000` for exactly 1 GB in a run
+  with simulated nodes. This checks the transport round trip only.
 - **Retention** — retention and archiving: retain, then archive by age, driving
   the estate's real `RetentionPolicy` and `ArchiveStore` over a logical clock; a
   missed sweep under pressure surfaces as a retention leak. There is no third
@@ -159,14 +162,12 @@ the run. Rate- and latency-based scenarios ignore it; they answer in real time.
 ### The stress level
 
 Loopback never fails, one payload never surprises, one round at a time never
-contends. A **stress level** — `calm`, `realistic`, `harsh`, `brutal`, `chaos`, `panic` — turns
-each of those up together, and every scenario takes the level rather than its
-own idea of hard: the faults (none; the fault every fifty seconds alone; that
-and the realistic table tripled; that and the table at the ceiling of nine
-rounds in ten — see *Parties* below), the payload sizes (a few bytes; then the sizes protocols
-break on — a datagram's maximum transmission unit (MTU) either side, the UDP maximum, sixty-four kibibytes
-plus one, a mebibyte), how many pairs run at once (one, one, four, every core),
-and how many rounds a test drives. Node counts always come from the cluster's
+contends. **Normal** varies clean traffic across quiet and busy periods.
+**Brutal**, **Chaos** and **Panic** raise the load within the available
+capacity. All three exercise malformed XML or JSON and destination rejection
+in scenario tests. They also exercise unroutable documents and temporary
+Send Location write refusal on local configured file routes. The two
+failure paths have separate evidence. Node counts always come from the cluster's
 configuration. Chaos adds occasional isolated five-second node outages to
 Brutal's workload. It waits for readiness after recovery, then leaves 20–40 healthy
 seconds before the next random failure. Receiving and sending roles are selected
@@ -200,26 +201,32 @@ stop and planned pause, restart until the old primary accepts work, and
 the wait for both healthy roles to appear. Only the complete pair verifies
 recovery. A missing report cannot confirm a switch.
 
-For a local Realistic process run with two dedicated storage nodes, set
-`XMIP_SYSTEM_TEST_STORAGE_FAILOVER` to the exact cluster name in the launching
-environment. Leave it unset for normal operation. After a full minute with a
-confirmed primary and a healthy standby, the drill checks readiness and asks
-the primary to hand over. A separate timer requests its restart after three
-seconds, once it has exited. Each minute starts at handover. The next switch waits for
-confirmation of the other primary and the recovered standby. Check the roll log
-for “Storage failover verified” and the A and P ribbons in Operations.
-Stopping the test ends the drill. Missed intervals never trigger a burst.
+Chaos and Panic schedule a handover every minute for a healthy pair of
+dedicated Storage processes. The previous primary restarts after three
+seconds and must return as standby before the next switch. An operator can
+still request the separate storage drill on Normal by explicitly setting
+`XMIP_SYSTEM_TEST_STORAGE_FAILOVER` to the exact cluster name.
+
+Panic interrupts all owned node processes at 150 seconds and every 120
+seconds thereafter. The controller stays up and starts recovery after five
+seconds. It skips a blackout during an unconfirmed handover and waits for
+readiness before resuming disruption. A successful restart alone does not
+prove that every acknowledged Journey survived.
 
 ### Stress levels
 
 New rolls default to Chaos, whether started through `Start-XmipTest` or directly
 with `XMIP_SYSTEM_TEST_STRESS` unset (the owner, 2026-12-16; ADR-0059).
-Naming any level still pins it, including `-Stress Brutal` without lifecycle faults.
+An unrecognized level is refused before startup. For old scripts, choose
+Normal for clean traffic, Brutal for rejection tests under load, Chaos for
+isolated outages or Panic for blackouts. Use `-Stress Normal` or
+`-Stress Brutal` for virtual machines and containers.
 Panic requires explicit selection and allows larger simultaneous outage bursts;
 Chaos remains the default by the owner's explicit exception in ADR-0059.
 Chaos controls only child processes owned by the run, including simulated nodes.
 Service and simulated nodes both exercise abrupt process crashes and recovery. No
-injected outage is orderly. Chaos chooses its next target and healthy interval
+random crash uses an orderly shutdown. The scheduled Storage handover is a separate drill.
+Chaos chooses its next target and healthy interval
 randomly, and restores the interrupted node after five seconds.
 Panic varies burst timing and outage lengths, allows overlapping widespread
 failures, and can interrupt monitoring access. Replaying a logged seed reproduces
@@ -228,7 +235,7 @@ The Reference Environment scenario places ERP invoices and order responses on RX
 purchase responses on RX3, exercising direct RX1-to-TX1 and RX3-to-TX3 routing.
 Approved orders go through WP1 to the ERP Send Port on TX1; WP2 keeps its other
 flows. These placements and their firewall openings are configuration data.
-Virtual-machine, container and externally managed nodes are
+Chaos and Panic on virtual-machine, container and externally managed nodes are
 refused until their explicit lifecycle-control mechanism is implemented. Before
 delivery is settled at shutdown, interrupted nodes are restored.
 
@@ -349,7 +356,7 @@ message type and recipient, promoted from the document (`content:edi:UNH/2/1`,
 Receive Location on its node, by kind and name as its node publishes it,
 `…/ReceivePort/<Port>/ReceiveLocation/<Location>/delivery` says how many
 arrived whole where their route sends them, how long each took, and Done
-for one lost, at another Send Port or with other bytes. At Realistic stress
+for one lost, at another Send Port or with other bytes. Above Normal
 every fifty seconds one Receive Location's Party also sends a document no
 Subscription takes (`documents/unrouted/`); the node keeps it in its Dead
 Message Queue, and that Location's verdict is Stressed for the strike. As
@@ -469,7 +476,7 @@ pass.
 
 ### Tests at every level
 
-Every scenario keeps its calm tests and gains a `harsh` test over three
+Scenarios include clean checks and a `chaos` test over three
 transports for the level's rounds, asserting the scenario's own invariant under
 faults, contention and the edge payloads, and an ignored `brutal` test over the
 whole matrix for the runner to fire. The default suite stays a suite — minutes,
@@ -496,9 +503,8 @@ the machine is doing — and that other work moves, so the measure is taken
 again before every round. `headroom.rs` reads processor time less what the
 roll and its nodes burn themselves — the Windows performance counters,
 `/proc/stat` on Linux, free assumed elsewhere — and every count that would
-take the whole machine is scaled to that budget, never below one: `brutal`
-drives pairs from the budgeted cores and spawns forty nodes' worth of budget,
-`harsh` four cores and ten nodes' worth. The nodes are counted when they are
+take the whole machine is scaled to that budget, never below one.
+Brutal, Chaos and Panic use the budgeted cores. Nodes are counted when
 spawned; the pairs follow the budget round by round, and the roll prints the
 budget beside each round.
 
@@ -520,7 +526,7 @@ once-guard), with `CARGO_BUILD_JOBS` where the run sets it and two jobs
 else, so no build runs beside a timing test. What a test holds to a time —
 `file` within its budget, a clean run green — is the timing program's
 (`tests/measured/low_latency.rs`), run alone after every other test. There
-LowLatency also runs with large traffic beside it — a HeavyLoad carrying
+LowLatency also runs with large traffic beside it — a HeavyPayload carrying
 16 MiB at a time over file and the Transmission Control Protocol (TCP) on a
 thread of its own the whole while —
 and holds every budget: there is no latency switch (ADR-0018, amendment
@@ -566,7 +572,7 @@ xmip-system-test-roll                   the test: chooses scenarios, sets stress
 ```
 
 The **roll** keeps what a test driver owns: the scenarios that stay in its own
-process (LowLatency, HeavyLoad, Retention, Filing, and RoundTrip when there
+process (LowLatency, HeavyPayload, Retention, Filing, and RoundTrip when there
 are no nodes declaring a stage), the board, the history, the activity, and
 `<cluster>-snapshot.xmip` — the one file the prompt, the command line and
 the web operations tool read, at the same path and in the same shape as before. It spawns exactly one
@@ -797,7 +803,7 @@ given to every node (`--scenarios`, with every node's name in `--nodes`), and a
 node runs its part of those and nothing else: ExclusiveClaim and DailyBacklog
 only when they were chosen, or when nothing was, which means all. A name that is
 no scenario is REFUSED, by the roll and by a node alike, with exit code 2 and
-the scenarios there are; it is never dropped. LowLatency, HeavyLoad, Retention
+the scenarios there are; it is never dropped. LowLatency, HeavyPayload, Retention
 and Filing stay in the roll's own process, at the cluster's level.
 
 **RoundTrip across nodes is the message path between processes**
@@ -903,13 +909,11 @@ and its `start` record name the Parties and how many transports each
 sends in and is delivered to over.
 
 **The fault every fifty seconds** (`src/rotation.rs`; ADR-0028, amendment
-2026-10-06): above `calm` each turn of fifty wall-clock seconds strikes one
+2026-10-06): in Chaos and Panic each turn of fifty wall-clock seconds strikes one
 target for its first ten — one Party's transport, every stream over it, on
 one turn, one stream of the next Party's on the next — going round the
 Parties in order and alternating the side they send into with the side
-delivered to, with a transport, addressing or contract fault. At
-`realistic` nothing else is injected, so between faults the board is green;
-`harsh` and `brutal` add the realistic table scaled to the level. The
+delivered to, with a transport, addressing or contract fault. The
 turn is the clock's, so every node agrees on it, and the target is the
 turn's alone, so a test asserts it. `file` carries no fault at any level.
 Where Carried drives nodes as local processes, the same turn also makes one
@@ -983,7 +987,7 @@ joins by a signed declaration in `test/suite`, never by an edit to Xmip.
 
 The roll's tests, by the name a person asks for and the scope segment the
 roll publishes under: RoundTrip is `round-trip`, LowLatency is `low-latency`,
-HeavyLoad is `heavy-load`, Retention is `retention`, Filing is `filing`,
+HeavyPayload is `heavy-payload`, Retention is `retention`, Filing is `filing`,
 ExclusiveClaim is `exclusive-claim`, DailyBacklog is `daily-backlog`; beside
 them, the checks over the roll, Coverage, Web, Desktop and Extension (*The
 checks over the roll*, below). `-Test` tab-completes them, and the estate's
@@ -995,7 +999,7 @@ starts.
 
 Every Start and Stop takes `-WhatIf`. A roll's switches reach it through its
 own environment, never yours: `-Stress` is `XMIP_SYSTEM_TEST_STRESS`
-(`calm`, `realistic`, `harsh`, `brutal`, `chaos`, `panic`), `-Test` is
+(`normal`, `brutal`, `chaos`, `panic`), `-Test` is
 `XMIP_SYSTEM_TEST_SCENARIOS` (the scope segments above; unset means all),
 `-Nodes` and `-NodeRole` are the run's cluster file, `<Path>/<cluster>.xmip`,
 which `XMIP_SYSTEM_TEST_CLUSTER_FILE` names (the nodes to simulate, one

@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use observe::{Health, Snapshot};
 use xmip_core_test_system_test::{
-    FileRoundTrip, HeavyLoad, LowLatency, RoundTrip, Stress, TcpRoundTrip, UdpRoundTrip,
+    FileRoundTrip, HeavyPayload, LowLatency, RoundTrip, Stress, TcpRoundTrip, UdpRoundTrip,
     cluster_root,
 };
 
@@ -55,7 +55,7 @@ fn a_clean_run_stays_within_budget_and_is_green() {
 
 /// No latency switch (open problem 256; the owner, 2026-12-02: *What if
 /// we would have a switch, like Allow Large Message. Such a switch would
-/// allow large messages*): with large traffic beside it — a `HeavyLoad`
+/// allow large messages*): with large traffic beside it — a `HeavyPayload`
 /// carrying sixteen MiB at a time over file and TCP, on a thread of its
 /// own, the whole while — `LowLatency` still holds every budget.
 #[test]
@@ -70,7 +70,7 @@ fn a_clean_run_holds_its_budget_with_large_traffic_beside_it() {
                 Box::new(FileRoundTrip::new(&beside)),
                 Box::new(TcpRoundTrip),
             ];
-            let mut load = HeavyLoad::new(scope("heavy-load"), &beside)
+            let mut load = HeavyPayload::new(scope("heavy-payload"), &beside)
                 .over(transports)
                 .with_bytes(LARGE)
                 .pairs_per_round(1);
@@ -104,8 +104,8 @@ fn a_clean_run_holds_its_budget_with_large_traffic_beside_it() {
 #[test]
 fn file_stays_within_its_budget_while_the_others_spike() {
     for (stress, rounds) in [
-        (Stress::Realistic, 81),
-        (Stress::Harsh, Stress::Harsh.rounds()),
+        (Stress::Normal, 81),
+        (Stress::Chaos, Stress::Chaos.rounds()),
     ] {
         let dir = scratch("low-latency-file");
         let mut exercise = LowLatency::new(scope("low-latency"), &dir)
