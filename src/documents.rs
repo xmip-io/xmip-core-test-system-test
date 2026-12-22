@@ -52,6 +52,7 @@ pub struct Document {
 pub struct Documents {
     by_folder: BTreeMap<String, Vec<Document>>,
     subscriptions: Vec<Subscription>,
+    groups: BTreeMap<String, Vec<String>>,
     /// Each Work Process the rig follows a document through, by name, with
     /// what it assigns before it publishes (`crate::order_approval`).
     processes: Vec<(String, Vec<Assignment>)>,
@@ -140,6 +141,11 @@ impl Documents {
             })
             .map(|process| (process.name.clone(), assigned.clone()))
             .collect();
+        let groups = applications
+            .iter()
+            .flat_map(|app| &app.send_port_groups)
+            .map(|group| (group.name.clone(), group.send_ports.clone()))
+            .collect();
         let subscriptions: Vec<Subscription> = applications
             .into_iter()
             .flat_map(|application| application.subscriptions)
@@ -155,6 +161,7 @@ impl Documents {
         Ok(Self {
             by_folder,
             subscriptions,
+            groups,
             processes,
             gathering,
         })
@@ -262,6 +269,17 @@ impl Documents {
         context
     }
 
+    fn destinations<'a>(&'a self, destination: &'a Subscriber) -> &'a [String] {
+        match destination {
+            Subscriber::WorkProcess(_) => &[],
+            Subscriber::SendPort(port) => std::slice::from_ref(port),
+            Subscriber::SendGroup(name) => self
+                .groups
+                .get(name)
+                .map_or_else(|| std::slice::from_ref(name), Vec::as_slice),
+        }
+    }
+
     /// The destinations the cluster's Subscriptions route `bytes` to, each
     /// a Send Port's name, in the Subscriptions' order: none for a document
     /// no Subscription takes. A document a Subscription hands to a Work
@@ -278,8 +296,8 @@ impl Documents {
             .evaluations
             .iter()
             .filter(|evaluation| evaluation.matched())
-            .filter(|evaluation| !matches!(evaluation.destination, Subscriber::WorkProcess(_)))
-            .map(|evaluation| evaluation.destination.name().to_string())
+            .flat_map(|evaluation| self.destinations(&evaluation.destination))
+            .cloned()
             .collect()
     }
 }
@@ -314,7 +332,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_receive_location_has_documents_and_each_is_routed_to_one_send_port() {
+    fn each_location_exercises_its_configured_destinations() {
         for entry in std::fs::read_dir(shipped_folder().with_file_name("configuration"))
             .expect("configurations")
         {
@@ -351,8 +369,10 @@ mod tests {
                     .expect("its documents");
                 for document in own {
                     let routed = documents.routed(&document.bytes);
-                    assert_eq!(routed.len(), 1, "{}: {routed:?}", document.stem);
-                    assert!(ports.contains(&routed[0].as_str()), "{routed:?}");
+                    assert!(!routed.is_empty(), "{}: no route", document.stem);
+                    for port in &routed {
+                        assert!(ports.contains(&port.as_str()), "{routed:?}");
+                    }
                     exercised.extend(routed);
                 }
                 locations += 1;
@@ -367,6 +387,16 @@ mod tests {
             missing.is_empty(),
             "configured Send Ports lack periodic input: {missing:?}"
         );
+    }
+
+    #[test]
+    fn a_group_requires_delivery_to_every_member() {
+        let mut documents = Documents::shipped().expect("read");
+        documents
+            .groups
+            .insert("Both".into(), vec!["Out".into(), "Archive".into()]);
+        let group = Subscriber::SendGroup("Both".into());
+        assert_eq!(documents.destinations(&group), ["Out", "Archive"]);
     }
 
     #[test]

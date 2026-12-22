@@ -64,12 +64,13 @@ pub fn leave(
     ran: &mut Ran,
     (spawned, served): (Option<Spawned>, Option<Served>),
     (base, path): (&Path, &Path),
+    latest: impl FnMut() -> Snapshot,
 ) {
     if let Some(mut spawned) = spawned {
         spawned.stop();
     }
     if let Some(carried) = ran.carried.as_mut() {
-        carried.settle();
+        carried.settle(cluster, latest);
     }
     let carried = ran.carried.as_ref().map_or_default(Carried::words);
     if let Some(Err(problem)) = ran.carried.as_mut().map(Carried::end) {

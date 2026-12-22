@@ -45,6 +45,7 @@
 //! each arrival is a recent item with where it came from and went to
 //! (ADR-0032), the activity a run of served nodes publishes.
 
+mod dead;
 mod dropping;
 mod judged;
 mod judging;
@@ -76,13 +77,13 @@ pub const GRACE: Duration = Duration::from_secs(5);
 pub const LOST: Duration = Duration::from_secs(60);
 
 /// One file dropped: what it was called, into which Location, when, its
-/// bytes, stamped, and the Send Port its route names — none for a document
+/// bytes, stamped, and the Send Ports still owed — none for a document
 /// no Subscription takes.
 struct Dropped {
     name: String,
     location: usize,
     at: Instant,
-    port: Option<String>,
+    ports: Vec<String>,
     bytes: Vec<u8>,
 }
 
@@ -109,10 +110,11 @@ pub struct Carried {
     documents: Documents,
     /// Each file dropped and not yet judged, by its stamp.
     dropped: BTreeMap<String, Dropped>,
+    dead: dead::Expected,
     /// What the spots told of, by file name, as they told it.
     arrived: Arrived,
     /// What arrived, by the stamp its bytes carry, not yet judged.
-    came: BTreeMap<String, Came>,
+    came: Vec<(String, Came)>,
     /// The run's tag, the head of every stamp it drops.
     run: String,
     judged: judged::Judged,
@@ -238,8 +240,9 @@ impl Carried {
             unrouted: documents.unrouted().to_vec(),
             documents,
             dropped: BTreeMap::new(),
+            dead: dead::Expected::default(),
             arrived,
-            came: BTreeMap::new(),
+            came: Vec::new(),
             run: stamp::run_tag(
                 u64::try_from(observe::now_unix_nanos() / 1_000_000_000).unwrap_or_default(),
             ),
@@ -376,12 +379,13 @@ impl Carried {
         let waiting = self
             .dropped
             .values()
-            .filter(|dropped| dropped.port.is_some())
-            .count();
+            .map(|dropped| dropped.ports.len())
+            .sum::<usize>();
         let carried = format!(
             "{delivered} of {} carried",
             routed + u64::try_from(waiting).unwrap_or(0)
         );
+        let carried = format!("{carried}, {}", self.dead.words());
         match &self.far {
             Some(far) => format!("{carried}; {}", far.words()),
             None => carried,

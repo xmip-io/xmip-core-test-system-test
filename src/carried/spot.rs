@@ -15,9 +15,9 @@ use configure::placed::Placement;
 use node::artifact::{self, ArtifactKind};
 use xcore::lock::Locked;
 
-/// Each file arrived, by name: the Send Port whose spot it reached and when
+/// Each file arrived, by name and Send Port, with the time when
 /// it was first seen whole there.
-pub type Arrived = Arc<Mutex<BTreeMap<String, (String, Instant)>>>;
+pub type Arrived = Arc<Mutex<BTreeMap<(String, String), Instant>>>;
 
 /// Where a placed Location takes its files from, or a Send Port puts them.
 #[derive(Clone, Debug)]
@@ -75,9 +75,7 @@ pub(super) fn seen(folder: &Path, port: &str, arrived: &Arrived, now: Instant) {
     let names = whole(folder);
     let mut arrived = arrived.locked();
     for name in names {
-        arrived
-            .entry(name)
-            .or_insert_with(|| (port.to_string(), now));
+        arrived.entry((name, port.to_string())).or_insert(now);
     }
 }
 

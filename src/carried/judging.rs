@@ -13,25 +13,58 @@ use super::spot::{placed_name, port_located, taken};
 use super::{Came, Carried, LOST, stamp};
 
 impl Carried {
-    /// Wait, as the run ends, for every file dropped that a Subscription
-    /// takes to arrive, for at most [`LOST`]: what is not carried by then
-    /// is lost. Asked each tenth of a second, the carrying being what it
-    /// waits out. A Send Port's folder struck is given back first, so what
-    /// the strike holds is sent.
-    pub fn settle(&mut self) {
+    /// Release any Send Port strike, then drain the run. A timeout ends
+    /// verification with outstanding evidence, never a successful delivery.
+    /// Read the selected cluster's DMQ publications only while needed.
+    pub fn settle(&mut self, root: &str, mut latest: impl FnMut() -> observe::Snapshot) {
         self.send_strike.lift();
         let deadline = Instant::now() + LOST;
-        while Instant::now() < deadline {
-            self.resolve();
-            let mut routed = self
-                .dropped
-                .iter()
-                .filter(|(_, dropped)| dropped.port.is_some());
-            if routed.all(|(stamp, _)| self.came.contains_key(stamp)) {
+        loop {
+            self.judge(root, observe::now_unix_nanos());
+            if self.dead.missing() {
+                self.dead.observe(&latest());
+            }
+            if !self.dead.missing() && self.dropped.values().all(|drop| drop.ports.is_empty()) {
                 return;
             }
-            std::thread::sleep(Duration::from_millis(100));
+            let Some(left) = deadline.checked_duration_since(Instant::now()) else {
+                return;
+            };
+            std::thread::sleep(left.min(Duration::from_millis(100)));
         }
+    }
+
+    /// Check the final destination and content of every routed test file.
+    ///
+    /// # Errors
+    /// A routed file is outstanding, damaged or delivered to another port,
+    /// or an unmatched file lacks its own DMQ record.
+    pub fn verify_delivery(&self) -> Result<(), crate::Error> {
+        let (whole, arrived) = self.judged.tally();
+        let pending = self
+            .dropped
+            .values()
+            .map(|drop| drop.ports.len())
+            .sum::<usize>();
+        if whole == arrived && pending == 0 && !self.dead.missing() {
+            return Ok(());
+        }
+        let wrong = arrived - whole;
+        let examples = self
+            .dropped
+            .values()
+            .flat_map(|drop| {
+                drop.ports
+                    .iter()
+                    .map(|port| format!("{} to {port}", drop.name))
+            })
+            .take(3)
+            .collect::<Vec<_>>()
+            .join(", ");
+        Err(crate::Error::refused(format!(
+            "{pending} pending [{examples}], {wrong} damaged or misdirected, {whole} delivered whole, {}",
+            self.dead.words()
+        )))
     }
 
     /// What the spots told of since this was last asked, each file taken
@@ -43,7 +76,7 @@ impl Carried {
     pub(super) fn resolve(&mut self) {
         // Taken whole, the record let go of at once: the spots go on telling.
         let told = std::mem::take(&mut *self.arrived.locked());
-        for (name, (port, seen)) in told {
+        for ((name, port), seen) in told {
             let Some(placed) = self.ports.get(&port) else {
                 continue;
             };
@@ -51,7 +84,7 @@ impl Carried {
                 continue;
             };
             if let Some(stamp) = stamp::read(&bytes).filter(|it| self.dropped.contains_key(it)) {
-                self.came.entry(stamp).or_insert(Came { port, seen, bytes });
+                self.came.push((stamp, Came { port, seen, bytes }));
             }
         }
     }
@@ -68,14 +101,23 @@ impl Carried {
         let came = std::mem::take(&mut self.came);
         let mut judged = Vec::new();
         for (stamp, Came { port, seen, bytes }) in came {
-            let (Some(dropped), Some(placed)) = (self.dropped.get(&stamp), self.ports.get(&port))
+            let (Some(dropped), Some(placed)) =
+                (self.dropped.get_mut(&stamp), self.ports.get(&port))
             else {
                 continue;
             };
             let name = &dropped.name;
             let whole = bytes == dropped.bytes;
             let took = seen.saturating_duration_since(dropped.at);
-            let routed = (dropped.port.as_deref(), port.as_str());
+            let expected = dropped.ports.iter().position(|target| target == &port);
+            let destination = expected.map(|index| dropped.ports.remove(index));
+            let routed = (
+                destination
+                    .as_ref()
+                    .or_else(|| dropped.ports.first())
+                    .map(String::as_str),
+                port.as_str(),
+            );
             self.judged
                 .arrived(name, dropped.location, routed, (whole, took));
             let said = format!(
@@ -95,28 +137,31 @@ impl Carried {
                 detail,
                 observed_unix_nanos: now,
             });
-            judged.push(stamp);
+            if dropped.ports.is_empty() {
+                judged.push(stamp);
+            }
         }
         for stamp in judged {
             self.dropped.remove(&stamp);
         }
         let at = Instant::now();
         self.dropped
-            .retain(|_, dropped| dropped.port.is_some() || at.duration_since(dropped.at) < LOST);
+            .retain(|_, dropped| !dropped.ports.is_empty() || at.duration_since(dropped.at) < LOST);
         // A file the Send Port strike holds waits from its backoff after the
         // strike, and is said held until then (`struck.rs`).
         let held = self.held.as_ref();
-        let waiting = self.dropped.values().filter_map(|dropped| {
-            let port = dropped.port.as_deref()?;
-            let holding = held.filter(|strike| strike.holds(port, dropped.at));
-            let from = holding.map_or(dropped.at, |strike| strike.until.max(dropped.at));
-            let kept = holding.filter(|strike| at < strike.until);
-            Some((
-                dropped.name.as_str(),
-                dropped.location,
-                at.saturating_duration_since(from),
-                kept.map(|strike| strike.port.as_str()),
-            ))
+        let waiting = self.dropped.values().flat_map(|dropped| {
+            dropped.ports.iter().map(move |port| {
+                let holding = held.filter(|strike| strike.holds(port, dropped.at));
+                let from = holding.map_or(dropped.at, |strike| strike.until.max(dropped.at));
+                let kept = holding.filter(|strike| at < strike.until);
+                (
+                    dropped.name.as_str(),
+                    dropped.location,
+                    at.saturating_duration_since(from),
+                    kept.map(|strike| strike.port.as_str()),
+                )
+            })
         });
         self.judged.waiting(waiting);
     }

@@ -121,10 +121,24 @@ fn each_far_end_is_a_process_behind_the_firewall_through_its_openings_alone() {
         document
     );
 
-    // Every other sender is refused there, in the firewall's words.
+    // The drill tries pairs with no opening between their machines.
+    let firewall = reference_environment::firewall().expect("firewall");
+    let ends = named(CLUSTER).expect("far ends");
+    let blocked = |from: &str, to: &str| {
+        !firewall
+            .openings()
+            .iter()
+            .any(|rule| rule.from == from && rule.to == to)
+    };
     let refused = far.refused_inbound(&[&bindings[0]]);
     let tried: Vec<&str> = refused.iter().map(|(by, _)| by.as_str()).collect();
-    assert_eq!(tried, ["EXTTX2", "EXTTX3"]);
+    let expected: Vec<_> = ends
+        .senders
+        .iter()
+        .map(String::as_str)
+        .filter(|by| blocked(by, receiving))
+        .collect();
+    assert_eq!(tried, expected);
     for (by, binding) in refused {
         let trial = far.tried(&by, binding);
         let words = trial.refused.unwrap_or_else(|problem| panic!("{problem}"));
@@ -144,8 +158,9 @@ fn each_far_end_is_a_process_behind_the_firewall_through_its_openings_alone() {
         let told = arrived
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .get("orders-0.edi")
-            .map(|(at, _)| at.clone());
+            .keys()
+            .find(|(name, _)| name == "orders-0.edi")
+            .map(|(_, at)| at.clone());
         if let Some(at_port) = told {
             assert_eq!(at_port, port);
             break;
@@ -163,13 +178,20 @@ fn each_far_end_is_a_process_behind_the_firewall_through_its_openings_alone() {
     );
     assert_eq!(far.receiver_of(port), Some("EXTRX3"), "the ERP's opening");
 
-    // Every other receiver was given the Send Port to try, and refused it.
+    // Check the corresponding blocked outbound pairs.
     let outbound = far.refused_outbound();
     let tried: Vec<(&str, &str)> = outbound
         .iter()
         .map(|trial| (trial.from.as_str(), trial.to.as_str()))
         .collect();
-    assert_eq!(tried, [(sending, "EXTRX1"), (sending, "EXTRX2")]);
+    let expected: Vec<_> = ends
+        .receivers
+        .iter()
+        .map(String::as_str)
+        .filter(|to| blocked(sending, to))
+        .map(|to| (sending, to))
+        .collect();
+    assert_eq!(tried, expected);
     for trial in &outbound {
         let words = trial
             .refused

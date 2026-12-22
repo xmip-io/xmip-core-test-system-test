@@ -313,8 +313,21 @@ fn main() -> ExitCode {
         &mut ran,
         (spawned, served),
         (&base, &cluster_path),
+        || {
+            let mut snapshot = Snapshot::new();
+            reading(&mut snapshot, now_unix_nanos());
+            snapshot
+        },
     );
     publication.ended(root);
+    if let Some(files) = &ran.carried
+        && let Err(problem) = files.verify_delivery()
+    {
+        process_audit::fail(&audit, "delivery", problem);
+        if restored.is_ok() {
+            return ExitCode::FAILURE;
+        }
+    }
     match restored {
         Ok(()) => ExitCode::SUCCESS,
         Err(problem) => {

@@ -392,7 +392,11 @@ mod tests {
             .place("", &claimant, "orders-0.edi", &order_bytes)
             .expect("put");
         let deadline = Instant::now() + REACH;
-        while !arrived.locked().contains_key("orders-0.edi") {
+        while !arrived
+            .locked()
+            .keys()
+            .any(|(file, _)| file == "orders-0.edi")
+        {
             assert!(Instant::now() < deadline, "the receiver never told of it");
             std::thread::yield_now();
         }

@@ -8,7 +8,6 @@
 //! and every crossing the proxy settings put through a proxy probed through
 //! it, each judged the same way (ADR-0079).
 
-use std::borrow::Cow;
 use std::time::Instant;
 
 use observe::{Health, HealthRecord, Item, ItemKind, Snapshot};
@@ -80,14 +79,15 @@ impl Carried {
             (Spot::Folder(folder), None) => spot::put(folder, &name, &bytes).map_err(Error::of),
         };
         written.map_err(into)?;
-        let port = self.documents.routed(&document.bytes).into_iter().next();
-        let to: Cow<'_, str> = match &port {
-            None => Cow::Borrowed("no Subscription"),
-            Some(port) => self
-                .at(port)
-                .map_or(Cow::Borrowed(port.as_str()), |placement| {
-                    Cow::Owned(placed_name(placement))
-                }),
+        let ports = self.documents.routed(&document.bytes);
+        let to = if ports.is_empty() {
+            "no Subscription".to_owned()
+        } else {
+            ports
+                .iter()
+                .map(|port| self.at(port).map_or_else(|| port.clone(), placed_name))
+                .collect::<Vec<_>>()
+                .join(", ")
         };
         let from = placed_name(&binding.placement);
         self.activity.record(Item {
@@ -101,13 +101,16 @@ impl Carried {
             ),
             observed_unix_nanos: now,
         });
+        if ports.is_empty() {
+            self.dead.expect(&name, &binding.placement.name);
+        }
         self.dropped.insert(
             stamp,
             Dropped {
                 name,
                 location,
                 at: by.map_or_else(Instant::now, |(_, at)| at),
-                port,
+                ports,
                 bytes,
             },
         );
