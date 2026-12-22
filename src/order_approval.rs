@@ -133,14 +133,35 @@ mod tests {
     /// Waiting for one approval to close must leave other Streams free to start.
     #[test]
     fn sales_orders_are_sequenced_by_origin_during_timed_approval() {
-        let source = crate::reference_environment::CLUSTER;
+        let folder = crate::documents::shipped_folder().with_file_name("configuration");
+        for file in std::fs::read_dir(folder).expect("configurations") {
+            let path = file.expect("entry").path();
+            if path.extension().is_some_and(|ext| ext == "xmip") {
+                independent(&std::fs::read_to_string(path).expect("configuration"));
+            }
+        }
+    }
+
+    fn independent(source: &str) {
+        let documents =
+            crate::documents::Documents::read(&crate::documents::shipped_folder(), source)
+                .expect("documents");
         let applications = configure::applications(source).expect("the cluster reads");
         let cluster: toml::Table = source.parse().expect("the cluster is TOML");
-        let sets = cluster["correlations"].as_array().expect("Correlation sets");
+        let sets = cluster["correlations"]
+            .as_array()
+            .expect("Correlation sets");
         let mut orders = applications
             .iter()
             .flat_map(|app| &app.receive_locations)
-            .filter(|location| location.receive_port.as_deref() == Some("Sales orders"))
+            .filter(|location| {
+                let folder = configure::placed::far_ends::folded(&location.name);
+                documents
+                    .of(&location.name, &folder)
+                    .expect("traffic")
+                    .iter()
+                    .any(|file| documents.processed(&file.bytes).get("Approval").is_some())
+            })
             .peekable();
         assert!(orders.peek().is_some());
         for location in orders {

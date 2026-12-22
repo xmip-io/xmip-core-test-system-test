@@ -5,6 +5,9 @@ the whole estate, over time. **Common Recommended Environment** is the primary t
 
 The [business scenarios](processes/README.md) exercise Work Process decisions
 and checkpoint recovery across the shipped environment configurations.
+ConfiguredFlows carries all nine designs through the running nodes and checks
+each delivery before the next event in that case. The separate `business_live`
+test runs two passes through each selected cluster and reports receipts.
 
 Its scenario is a round trip: send a payload, catch it, check it came back
 whole. It runs that over every transport by every content contract, on a

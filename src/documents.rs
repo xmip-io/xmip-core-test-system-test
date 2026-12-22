@@ -292,7 +292,37 @@ impl Documents {
         let Ok((_, promoted)) = self.published(bytes) else {
             return Vec::new();
         };
-        publish(&promoted, &self.subscriptions)
+        self.targets(&promoted)
+    }
+
+    pub(crate) fn business_ports(
+        &self,
+        bytes: &[u8],
+        process: &str,
+        expected: &str,
+    ) -> Result<Vec<String>, Error> {
+        let input = self.promoted(bytes)?;
+        let routes = publish(&input, &self.subscriptions);
+        let mut matched = routes.evaluations.iter().filter(|one| one.matched());
+        if matched.next().map(|one| &one.destination)
+            != Some(&Subscriber::WorkProcess(process.to_owned()))
+            || matched.next().is_some()
+        {
+            return Err(Error::refused(format!("Expected one route to {process}")));
+        }
+        let answer =
+            MessageContext::new().with_value("Decision", xcore::ScalarValue::Text(expected.into()));
+        let ports = self.targets(&self.promoted_in(bytes, answer)?);
+        if ports.is_empty() {
+            return Err(Error::refused(format!(
+                "{process} has no route for {expected}"
+            )));
+        }
+        Ok(ports)
+    }
+
+    fn targets(&self, promoted: &Promoted) -> Vec<String> {
+        publish(promoted, &self.subscriptions)
             .evaluations
             .iter()
             .filter(|evaluation| evaluation.matched())

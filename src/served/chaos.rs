@@ -20,7 +20,11 @@ impl Targets for Served {
         if !one.stores || one.child.try_wait().map_err(Error::of)?.is_some() {
             return Err(Error::refused("expected a running storage child"));
         }
-        let input = one.child.stdin.take().ok_or_else(|| Error::refused("already stopping"))?;
+        let input = one
+            .child
+            .stdin
+            .take()
+            .ok_or_else(|| Error::refused("already stopping"))?;
         drop(input);
         Ok(())
     }

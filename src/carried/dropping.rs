@@ -25,6 +25,7 @@ impl Carried {
         for dropped in self.dropped.values() {
             pending[dropped.location] += 1;
         }
+        self.business_round(root, now, &mut pending, &mut failed, false);
         for location in 0..self.drops.len() {
             let documents = std::mem::take(&mut self.drops[location].documents);
             let capacity = self.pending_limit.map_or(self.batch, |limit| {
@@ -34,6 +35,7 @@ impl Carried {
                 let place = &mut self.drops[location];
                 let at = place.next % documents.len();
                 place.next += 1;
+                place.ordinary_due = false;
                 if let Err(problem) = self.dropping(root, location, &documents[at], now) {
                     failed.push((location, problem.to_string()));
                 }
@@ -50,6 +52,18 @@ impl Carried {
         root: &str,
         location: usize,
         document: &Document,
+        now: i64,
+    ) -> Result<(), Error> {
+        let ports = self.documents.routed(&document.bytes);
+        self.offer(root, location, document, ports, now)
+    }
+
+    pub(super) fn offer(
+        &mut self,
+        root: &str,
+        location: usize,
+        document: &Document,
+        ports: Vec<String>,
         now: i64,
     ) -> Result<(), Error> {
         let name = format!("{}-{}.edi", document.stem, self.next);
@@ -79,7 +93,6 @@ impl Carried {
             (Spot::Folder(folder), None) => spot::put(folder, &name, &bytes).map_err(Error::of),
         };
         written.map_err(into)?;
-        let ports = self.documents.routed(&document.bytes);
         let to = if ports.is_empty() {
             "no Subscription".to_owned()
         } else {
@@ -103,6 +116,9 @@ impl Carried {
         });
         if ports.is_empty() {
             self.dead.expect(&name, &binding.placement.name);
+        }
+        for port in &ports {
+            *self.expected_ports.entry(port.clone()).or_default() += 1;
         }
         self.dropped.insert(
             stamp,

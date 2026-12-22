@@ -49,6 +49,51 @@ name = "order_approval"
 path = "examples/order_approval.rs"
 crate-type = ["cdylib"]
 
+[[example]]
+name = "customer_order"
+path = "examples/customer_order.rs"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "procurement"
+path = "examples/procurement.rs"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "production_order"
+path = "examples/production_order.rs"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "lot_release"
+path = "examples/lot_release.rs"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "product_recall"
+path = "examples/product_recall.rs"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "machine_reading"
+path = "examples/machine_reading.rs"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "customer_return"
+path = "examples/customer_return.rs"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "staff_onboarding"
+path = "examples/staff_onboarding.rs"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "staff_offboarding"
+path = "examples/staff_offboarding.rs"
+crate-type = ["cdylib"]
+
 [dependencies]
 # The transports it round-trips over, and the snapshot it publishes verdicts
 # into. observe carries Health; transport carries the Transport trait whose
@@ -359,6 +404,12 @@ test-support = ["configure/test-support"]
 # unit tests that built the binaries themselves, a second cargo whose
 # features differed from the test's, so each rebuilt the runtime beneath it
 # and a test waited minutes. The landing runs it with the declared features.
+# Explicit live run with the selected cluster and a built xmip-service.
+[[test]]
+name = "business_live"
+path = "tests/business_live.rs"
+test = false
+
 [[test]]
 name = "spawned"
 path = "tests/spawned/main.rs"
@@ -377,6 +428,8 @@ required-features = ["test-support"]
 # and the bytes of its resource file are xmip-core-node's `executable`, the
 # file written and linked by xmip-core-library-file's `linked`.
 [build-dependencies]
+process = { workspace = true }
+process_bpmn = { workspace = true }
 node = { workspace = true }
 file = { workspace = true }
 

@@ -26,9 +26,79 @@ environment. Those checks do not establish live network access or authenticate a
 | Staff Offboarding | Verify access revocation before following up missing equipment. |
 
 Prices, dates, readings and identity statuses are example inputs. No external
-account, payment or machine is changed. The live stress roll has its own traffic.
-These tests do not install the process files into a running cluster.
+account, payment or machine is changed.
 
 The second command kills a real sender after SQLite accepts the Stream. In one
 case a simulated supplier has already processed the row. Another sender must
 complete the Journey and leave exactly one order in that destination database.
+
+## Live business traffic
+
+ConfiguredFlows includes the nine designs on the shipped SRE, CRE and MRE clusters.
+The test build compiles each BPMN file into a loadable unit. Each node receives
+only its placed units. The test sender uses [inputs.toml](inputs.toml) to select
+Receive Locations in the selected application. Bindings, Subscriptions, Send Ports
+and network permissions come from the selected environment.
+
+Each pass offers 21 business Streams alongside the usual documents. The test
+interchange carries the scenario in UNB/3, a case reference in BGM/2, an event
+number in BGM/3 and positional inputs in FTX. The module maps those inputs to
+the business names. Its BPMN decisions select the outgoing Subscription.
+The test receiver checks the control reference, destination and unchanged bytes.
+Only a complete receipt releases the next event of that case. The sender starts
+a fresh reference for the next case. The expected decision stays in the test
+harness. A missing receipt fails delivery verification.
+
+The live paths cover making an order to meet a shortage, a matched invoice,
+production completion, quarantine release, a partial recall followed by full
+recovery, a high temperature reading, a successful inspection and complete
+staff onboarding and offboarding. The in-process tests above cover additional
+rejection, replay and exception branches.
+
+### Repeatable process test
+
+From the workspace root, build the test binaries and examples with Cargo and
+use a current Xmip service built for the personal-computer site. Set
+`XMIP_SYSTEM_TEST_SERVICE` to its absolute executable path. In a fresh shell
+run the following PowerShell commands. The test creates a private test authority
+in each fresh area. Keep those directories private and dispose of them after
+reviewing the service logs.
+
+```powershell
+cargo build --locked --offline -p xmip-core-test-system-test --bins --examples
+if ($LASTEXITCODE) { throw 'Test build failed' }
+Get-ChildItem test/core/system-test/configuration -Filter *.xmip | ForEach-Object {
+    $env:XMIP_SYSTEM_TEST_CLUSTER_FILE = $_.FullName
+    $env:XMIP_SYSTEM_TEST_AREA = [System.IO.Directory]::CreateTempSubdirectory().FullName
+    $env:XMIP_RUNTIME_DIRECTORY = $env:XMIP_SYSTEM_TEST_AREA
+    cargo test --locked --offline -p xmip-core-test-system-test --test business_live -- --nocapture
+    if ($LASTEXITCODE) { throw "Delivery failed for $($_.Name)" }
+}
+```
+
+The test starts real node and external processes, runs each case twice,
+prints receipt counts and stops the processes. A test run on one host
+checks the configured paths and the Ledger within that host. It cannot
+establish resilience to losing the host or an external network.
+
+### Recovery under load
+
+Set `$env:XMIP_SYSTEM_TEST_RECOVERY_SECONDS = '95'` before the loop above
+to run recovery instead of the two rounds. Use a fresh area for every run.
+Remove the variable with `Remove-Item Env:XMIP_SYSTEM_TEST_RECOVERY_SECONDS`
+to restore the two rounds. The loop stops on failure. Select a single
+configuration to investigate another environment independently.
+
+The test interrupts a worker, interrupts the primary where a standby is
+available, then stops all test cluster processes together. External senders
+and receivers stay up. Each restart uses the original data. The test
+checks the same nine Instance IDs before and after each disruption. Machine
+Reading can already be complete while the other processes await input.
+
+The configured seconds cover only the following sustained phase. Normal
+traffic runs with Chaos node disruptions, including scheduled Storage
+handover where eligible. This isolates recovery from malformed input and
+deliberate Send rejection. After draining, the test compares receipts with
+expected deliveries, checks completed Send Journey counts per port, looks
+for unfinished Journeys and reads business Instance states from the Ledger.
+A repeat fails the run even when every expected Stream arrived.

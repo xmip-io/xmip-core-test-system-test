@@ -294,6 +294,210 @@ keys = ["journey:origin"]
 [[xmip_applications]]
 name = "Order to cash"
 
+[[xmip_applications.work_processes]]
+name = "Staff Offboarding"
+module = "staff-offboarding"
+unit = "StaffOffboarding"
+requires = ["order-approval-module"]
+
+[[xmip_applications.subscriptions]]
+id = "Start or resume Staff Offboarding"
+destination = { work-process = "Staff Offboarding" }
+filter = "\"content:edi:UNB/3/1\" = 'staff-offboarding' and not exists Decision"
+
+[[xmip_applications.subscriptions]]
+id = "Staff Offboarding event 1"
+destination = { send-port = "Sales orders to ERP" }
+filter = "\"content:edi:UNB/3/1\" = 'staff-offboarding' and \"content:edi:BGM/3\" = '1' and Decision = 'Revoke access card and credentials'"
+
+[[xmip_applications.subscriptions]]
+id = "Staff Offboarding event 2"
+destination = { send-port = "Sales orders to ERP" }
+filter = "\"content:edi:UNB/3/1\" = 'staff-offboarding' and \"content:edi:BGM/3\" = '2' and Decision = 'Recover clothing and equipment'"
+
+[[xmip_applications.subscriptions]]
+id = "Staff Offboarding event 3"
+destination = { send-port = "Sales orders to ERP" }
+filter = "\"content:edi:UNB/3/1\" = 'staff-offboarding' and \"content:edi:BGM/3\" = '3' and Decision = 'Offboarding complete'"
+
+[[xmip_applications.work_processes]]
+name = "Staff Onboarding"
+module = "staff-onboarding"
+unit = "StaffOnboarding"
+requires = ["order-approval-module"]
+
+[[xmip_applications.subscriptions]]
+id = "Start or resume Staff Onboarding"
+destination = { work-process = "Staff Onboarding" }
+filter = "\"content:edi:UNB/3/1\" = 'staff-onboarding' and not exists Decision"
+
+[[xmip_applications.subscriptions]]
+id = "Staff Onboarding event 1"
+destination = { send-port = "Sales orders to ERP" }
+filter = "\"content:edi:UNB/3/1\" = 'staff-onboarding' and \"content:edi:BGM/3\" = '1' and Decision = 'Issue access card and enroll credentials'"
+
+[[xmip_applications.subscriptions]]
+id = "Staff Onboarding event 2"
+destination = { send-port = "Sales orders to ERP" }
+filter = "\"content:edi:UNB/3/1\" = 'staff-onboarding' and \"content:edi:BGM/3\" = '2' and Decision = 'Issue clothing and equipment'"
+
+[[xmip_applications.subscriptions]]
+id = "Staff Onboarding event 3"
+destination = { send-port = "Sales orders to ERP" }
+filter = "\"content:edi:UNB/3/1\" = 'staff-onboarding' and \"content:edi:BGM/3\" = '3' and Decision = 'Ready to start'"
+
+[[xmip_applications.work_processes]]
+name = "Customer Return"
+module = "customer-return"
+unit = "CustomerReturn"
+requires = ["order-approval-module"]
+
+[[xmip_applications.subscriptions]]
+id = "Start or resume Customer Return"
+destination = { work-process = "Customer Return" }
+filter = "\"content:edi:UNB/3/1\" = 'customer-return' and not exists Decision"
+
+[[xmip_applications.subscriptions]]
+id = "Customer Return event 1"
+destination = { send-port = "Sales orders to ERP" }
+filter = "\"content:edi:UNB/3/1\" = 'customer-return' and \"content:edi:BGM/3\" = '1' and Decision = 'Request inspection'"
+
+[[xmip_applications.subscriptions]]
+id = "Customer Return event 2"
+destination = { send-port = "Sales orders to ERP" }
+filter = "\"content:edi:UNB/3/1\" = 'customer-return' and \"content:edi:BGM/3\" = '2' and Decision = 'Issue refund'"
+
+[[xmip_applications.work_processes]]
+name = "Machine Reading"
+module = "machine-reading"
+unit = "MachineReading"
+requires = ["order-approval-module"]
+
+[[xmip_applications.subscriptions]]
+id = "Start or resume Machine Reading"
+destination = { work-process = "Machine Reading" }
+filter = "\"content:edi:UNB/3/1\" = 'machine-reading' and not exists Decision"
+
+[[xmip_applications.subscriptions]]
+id = "Machine Reading event 1"
+destination = { send-port = "Sales orders to ERP" }
+filter = "\"content:edi:UNB/3/1\" = 'machine-reading' and \"content:edi:BGM/3\" = '1' and Decision = 'Request maintenance review'"
+
+[[xmip_applications.work_processes]]
+name = "Product Recall"
+module = "product-recall"
+unit = "ProductRecall"
+requires = ["order-approval-module"]
+
+[[xmip_applications.subscriptions]]
+id = "Start or resume Product Recall"
+destination = { work-process = "Product Recall" }
+filter = "\"content:edi:UNB/3/1\" = 'product-recall' and not exists Decision"
+
+[[xmip_applications.subscriptions]]
+id = "Product Recall event 1"
+destination = { send-port = "Sales orders to ERP" }
+filter = "\"content:edi:UNB/3/1\" = 'product-recall' and \"content:edi:BGM/3\" = '1' and Decision = 'Block stock and notify affected customers'"
+
+[[xmip_applications.subscriptions]]
+id = "Product Recall event 2"
+destination = { send-port = "Sales orders to ERP" }
+filter = "\"content:edi:UNB/3/1\" = 'product-recall' and \"content:edi:BGM/3\" = '2' and Decision = 'Trace missing units'"
+
+[[xmip_applications.subscriptions]]
+id = "Product Recall event 3"
+destination = { send-port = "Sales orders to ERP" }
+filter = "\"content:edi:UNB/3/1\" = 'product-recall' and \"content:edi:BGM/3\" = '3' and Decision = 'Complete recall'"
+
+[[xmip_applications.work_processes]]
+name = "Lot Release"
+module = "lot-release"
+unit = "LotRelease"
+requires = ["order-approval-module"]
+
+[[xmip_applications.subscriptions]]
+id = "Start or resume Lot Release"
+destination = { work-process = "Lot Release" }
+filter = "\"content:edi:UNB/3/1\" = 'lot-release' and not exists Decision"
+
+[[xmip_applications.subscriptions]]
+id = "Lot Release event 1"
+destination = { send-port = "Sales orders to ERP" }
+filter = "\"content:edi:UNB/3/1\" = 'lot-release' and \"content:edi:BGM/3\" = '1' and Decision = 'Quarantine lot'"
+
+[[xmip_applications.subscriptions]]
+id = "Lot Release event 2"
+destination = { send-port = "Sales orders to ERP" }
+filter = "\"content:edi:UNB/3/1\" = 'lot-release' and \"content:edi:BGM/3\" = '2' and Decision = 'Release lot for shipment'"
+
+[[xmip_applications.work_processes]]
+name = "Production Order"
+module = "production-order"
+unit = "ProductionOrder"
+requires = ["order-approval-module"]
+
+[[xmip_applications.subscriptions]]
+id = "Start or resume Production Order"
+destination = { work-process = "Production Order" }
+filter = "\"content:edi:UNB/3/1\" = 'production-order' and not exists Decision"
+
+[[xmip_applications.subscriptions]]
+id = "Production Order event 1"
+destination = { send-port = "Sales orders to ERP" }
+filter = "\"content:edi:UNB/3/1\" = 'production-order' and \"content:edi:BGM/3\" = '1' and Decision = 'Start production once'"
+
+[[xmip_applications.subscriptions]]
+id = "Production Order event 2"
+destination = { send-port = "Sales orders to ERP" }
+filter = "\"content:edi:UNB/3/1\" = 'production-order' and \"content:edi:BGM/3\" = '2' and Decision = 'Report finished quantity'"
+
+[[xmip_applications.work_processes]]
+name = "Procurement"
+module = "procurement"
+unit = "Procurement"
+requires = ["order-approval-module"]
+
+[[xmip_applications.subscriptions]]
+id = "Start or resume Procurement"
+destination = { work-process = "Procurement" }
+filter = "\"content:edi:UNB/3/1\" = 'procurement' and not exists Decision"
+
+[[xmip_applications.subscriptions]]
+id = "Procurement event 1"
+destination = { send-port = "Sales orders to ERP" }
+filter = "\"content:edi:UNB/3/1\" = 'procurement' and \"content:edi:BGM/3\" = '1' and Decision = 'Request supplier confirmation'"
+
+[[xmip_applications.subscriptions]]
+id = "Procurement event 2"
+destination = { send-port = "Sales orders to ERP" }
+filter = "\"content:edi:UNB/3/1\" = 'procurement' and \"content:edi:BGM/3\" = '2' and Decision = 'Confirm purchase'"
+
+[[xmip_applications.subscriptions]]
+id = "Procurement event 3"
+destination = { send-port = "Sales orders to ERP" }
+filter = "\"content:edi:UNB/3/1\" = 'procurement' and \"content:edi:BGM/3\" = '3' and Decision = 'Release payment'"
+
+[[xmip_applications.work_processes]]
+name = "Customer Order"
+module = "customer-order"
+unit = "CustomerOrder"
+requires = ["order-approval-module"]
+
+[[xmip_applications.subscriptions]]
+id = "Start or resume Customer Order"
+destination = { work-process = "Customer Order" }
+filter = "\"content:edi:UNB/3/1\" = 'customer-order' and not exists Decision"
+
+[[xmip_applications.subscriptions]]
+id = "Customer Order event 1"
+destination = { send-port = "Sales orders to ERP" }
+filter = "\"content:edi:UNB/3/1\" = 'customer-order' and \"content:edi:BGM/3\" = '1' and Decision = 'Request production plan'"
+
+[[xmip_applications.subscriptions]]
+id = "Customer Order event 2"
+destination = { send-port = "Sales orders to ERP" }
+filter = "\"content:edi:UNB/3/1\" = 'customer-order' and \"content:edi:BGM/3\" = '2' and Decision = 'Make to order'"
+
 [[xmip_applications.receive_ports]]
 name = "Sales orders"
 
@@ -739,3 +943,224 @@ family = "Linux"
 environment = "workstation-product-environment"
 secureBootTemplate = "MicrosoftUEFICertificateAuthority"
 tpm = false
+
+[[modules]]
+name = "customer-order"
+start = true
+[modules.manifest]
+offline = true
+[modules.manifest.identity]
+name = "customer-order"
+version = "0.1.0"
+[[modules.manifest.capabilities]]
+capability = "work-process:customer-order"
+execution_host = "native-rust"
+trusted_required = false
+[modules.manifest.entrypoint]
+library_path = "customer_order"
+symbol = "xmip_create_module_v1"
+[[modules.manifest.units]]
+name = "CustomerOrder"
+capability = "work-process"
+stages = ["process"]
+offline = true
+
+[[modules]]
+name = "procurement"
+start = true
+[modules.manifest]
+offline = true
+[modules.manifest.identity]
+name = "procurement"
+version = "0.1.0"
+[[modules.manifest.capabilities]]
+capability = "work-process:procurement"
+execution_host = "native-rust"
+trusted_required = false
+[modules.manifest.entrypoint]
+library_path = "procurement"
+symbol = "xmip_create_module_v1"
+[[modules.manifest.units]]
+name = "Procurement"
+capability = "work-process"
+stages = ["process"]
+offline = true
+
+[[modules]]
+name = "production-order"
+start = true
+[modules.manifest]
+offline = true
+[modules.manifest.identity]
+name = "production-order"
+version = "0.1.0"
+[[modules.manifest.capabilities]]
+capability = "work-process:production-order"
+execution_host = "native-rust"
+trusted_required = false
+[modules.manifest.entrypoint]
+library_path = "production_order"
+symbol = "xmip_create_module_v1"
+[[modules.manifest.units]]
+name = "ProductionOrder"
+capability = "work-process"
+stages = ["process"]
+offline = true
+
+[[modules]]
+name = "lot-release"
+start = true
+[modules.manifest]
+offline = true
+[modules.manifest.identity]
+name = "lot-release"
+version = "0.1.0"
+[[modules.manifest.capabilities]]
+capability = "work-process:lot-release"
+execution_host = "native-rust"
+trusted_required = false
+[modules.manifest.entrypoint]
+library_path = "lot_release"
+symbol = "xmip_create_module_v1"
+[[modules.manifest.units]]
+name = "LotRelease"
+capability = "work-process"
+stages = ["process"]
+offline = true
+
+[[modules]]
+name = "product-recall"
+start = true
+[modules.manifest]
+offline = true
+[modules.manifest.identity]
+name = "product-recall"
+version = "0.1.0"
+[[modules.manifest.capabilities]]
+capability = "work-process:product-recall"
+execution_host = "native-rust"
+trusted_required = false
+[modules.manifest.entrypoint]
+library_path = "product_recall"
+symbol = "xmip_create_module_v1"
+[[modules.manifest.units]]
+name = "ProductRecall"
+capability = "work-process"
+stages = ["process"]
+offline = true
+
+[[modules]]
+name = "machine-reading"
+start = true
+[modules.manifest]
+offline = true
+[modules.manifest.identity]
+name = "machine-reading"
+version = "0.1.0"
+[[modules.manifest.capabilities]]
+capability = "work-process:machine-reading"
+execution_host = "native-rust"
+trusted_required = false
+[modules.manifest.entrypoint]
+library_path = "machine_reading"
+symbol = "xmip_create_module_v1"
+[[modules.manifest.units]]
+name = "MachineReading"
+capability = "work-process"
+stages = ["process"]
+offline = true
+
+[[modules]]
+name = "customer-return"
+start = true
+[modules.manifest]
+offline = true
+[modules.manifest.identity]
+name = "customer-return"
+version = "0.1.0"
+[[modules.manifest.capabilities]]
+capability = "work-process:customer-return"
+execution_host = "native-rust"
+trusted_required = false
+[modules.manifest.entrypoint]
+library_path = "customer_return"
+symbol = "xmip_create_module_v1"
+[[modules.manifest.units]]
+name = "CustomerReturn"
+capability = "work-process"
+stages = ["process"]
+offline = true
+
+[[modules]]
+name = "staff-onboarding"
+start = true
+[modules.manifest]
+offline = true
+[modules.manifest.identity]
+name = "staff-onboarding"
+version = "0.1.0"
+[[modules.manifest.capabilities]]
+capability = "work-process:staff-onboarding"
+execution_host = "native-rust"
+trusted_required = false
+[modules.manifest.entrypoint]
+library_path = "staff_onboarding"
+symbol = "xmip_create_module_v1"
+[[modules.manifest.units]]
+name = "StaffOnboarding"
+capability = "work-process"
+stages = ["process"]
+offline = true
+
+[[modules]]
+name = "staff-offboarding"
+start = true
+[modules.manifest]
+offline = true
+[modules.manifest.identity]
+name = "staff-offboarding"
+version = "0.1.0"
+[[modules.manifest.capabilities]]
+capability = "work-process:staff-offboarding"
+execution_host = "native-rust"
+trusted_required = false
+[modules.manifest.entrypoint]
+library_path = "staff_offboarding"
+symbol = "xmip_create_module_v1"
+[[modules.manifest.units]]
+name = "StaffOffboarding"
+capability = "work-process"
+stages = ["process"]
+offline = true
+
+[[correlations]]
+name = "Employment"
+keys = ["content:edi:BGM/2"]
+
+[[correlations]]
+name = "Job"
+keys = ["content:edi:BGM/2"]
+
+[[correlations]]
+name = "Lot"
+keys = ["content:edi:BGM/2"]
+
+[[correlations]]
+name = "Machine"
+keys = ["content:edi:BGM/2"]
+
+[[correlations]]
+name = "Order"
+keys = ["content:edi:BGM/2"]
+
+[[correlations]]
+name = "Purchase"
+keys = ["content:edi:BGM/2"]
+
+[[correlations]]
+name = "Recall"
+keys = ["content:edi:BGM/2"]
+
+[[correlations]]
+name = "Return"
+keys = ["content:edi:BGM/2"]

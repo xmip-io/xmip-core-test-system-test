@@ -279,22 +279,33 @@ pub(super) fn configured(
 ///
 /// Where the unit was not built, or it does not copy.
 fn unit_placed(path: &Path, folder: &Path) -> Result<(), Error> {
-    let module = crate::order_approval::ORIGIN.module;
-    let opens = runtime::start::read(&path.display().to_string())
-        .ok()
-        .and_then(|(document, applications, _)| {
-            let declared = configure::Declarations::new();
-            runtime::execution_tree::build_execution_tree(document, &applications, &declared).ok()
-        })
-        .is_some_and(|(tree, _)| tree.modules_to_start.iter().any(|one| one.name == module));
-    if !opens {
+    let declared = configure::Declarations::new();
+    let Ok((document, applications, _)) = runtime::start::read(&path.display().to_string()) else {
         return Ok(());
+    };
+    let Ok((tree, _)) =
+        runtime::execution_tree::build_execution_tree(document, &applications, &declared)
+    else {
+        return Ok(());
+    };
+    for module in &tree.modules_to_start {
+        if module.name == crate::order_approval::ORIGIN.module
+            || crate::carried::scenarios::SCENARIOS
+                .iter()
+                .any(|case| case.module == module.name)
+        {
+            copy_unit(folder, &module.name)?;
+        }
     }
-    let file = crate::order_approval::library_file();
+    Ok(())
+}
+
+fn copy_unit(folder: &Path, module: &str) -> Result<(), Error> {
+    let file = process::generate::library_file(module);
     let built = file::built::found(Path::new("examples").join(&file)).ok_or_else(|| {
         Error::refused(format!(
             "the Work Process unit {file} was not built: Start-XmipTest builds it, \
-             cargo build --example order_approval in test/core/system-test"
+             cargo build --examples in test/core/system-test"
         ))
     })?;
     std::fs::copy(&built, folder.join(&file))

@@ -1,0 +1,21 @@
+# The test sender offers each case only on a Location of its own application.
+# The selected cluster places the Locations and enforces their firewall boundaries.
+"Sales orders from Party-A" = [
+    "Customer Order", "Customer Return", "Procurement", "Production Order",
+]
+"Sales orders from Party-C" = [
+    "Machine Reading", "Product Recall", "Lot Release", "Staff Onboarding", "Staff Offboarding",
+]
+"From EXTTX1 processed" = [
+    "Customer Order", "Customer Return", "Procurement", "Production Order",
+    "Machine Reading", "Product Recall", "Lot Release", "Staff Onboarding", "Staff Offboarding",
+]
+"From EXTTX1" = ["Customer Order"]
+"From EXTTX2" = ["Procurement"]
+"From EXTTX4" = ["Production Order"]
+"From EXTTX5" = ["Lot Release"]
+"From EXTTX7" = ["Product Recall"]
+"From EXTTX8" = ["Machine Reading"]
+"From EXTTX10" = ["Customer Return"]
+"From EXTTX11" = ["Staff Onboarding"]
+"From EXTTX12" = ["Staff Offboarding"]

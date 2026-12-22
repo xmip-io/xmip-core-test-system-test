@@ -20,7 +20,14 @@ impl Carried {
         self.send_strike.lift();
         let deadline = Instant::now() + LOST;
         loop {
-            self.judge(root, observe::now_unix_nanos());
+            let now = observe::now_unix_nanos();
+            self.judge(root, now);
+            let mut failed = Vec::new();
+            self.business_round(root, now, &mut vec![0; self.drops.len()], &mut failed, true);
+            if !failed.is_empty() {
+                eprintln!("Business traffic failed {failed:?}");
+                return;
+            }
             if self.dead.missing() {
                 self.dead.observe(&latest());
             }
@@ -40,6 +47,10 @@ impl Carried {
     /// A routed file is outstanding, damaged or delivered to another port,
     /// or an unmatched file lacks its own DMQ record.
     pub fn verify_delivery(&self) -> Result<(), crate::Error> {
+        if let Some(duplicate) = &self.duplicate {
+            return Err(crate::Error::refused(duplicate.clone()));
+        }
+        self.verify_business()?;
         let (whole, arrived) = self.judged.tally();
         let pending = self
             .dropped
@@ -83,8 +94,18 @@ impl Carried {
             let Some(bytes) = taken(&placed.spot, &name) else {
                 continue;
             };
-            if let Some(stamp) = stamp::read(&bytes).filter(|it| self.dropped.contains_key(it)) {
+            let Some(stamp) = stamp::read(&bytes) else {
+                continue;
+            };
+            if self.dropped.contains_key(&stamp) {
                 self.came.push((stamp, Came { port, seen, bytes }));
+            } else if stamp.strip_prefix(&self.run).is_some_and(|suffix| {
+                suffix.len() == 10 && suffix.parse::<u64>().is_ok_and(|id| id < self.next)
+            }) && self.duplicate.is_none()
+            {
+                // A completed stamp from this run returning after its receipt
+                // was retired. Keep one example, never a growing set of IDs.
+                self.duplicate = Some(format!("Unexpected repeat of {stamp} at {port} as {name}"));
             }
         }
     }
@@ -137,6 +158,11 @@ impl Carried {
                 detail,
                 observed_unix_nanos: now,
             });
+            if dropped.ports.is_empty() && whole && destination.is_some() {
+                for case in &mut self.cases {
+                    case.received(&stamp);
+                }
+            }
             if dropped.ports.is_empty() {
                 judged.push(stamp);
             }
@@ -164,5 +190,38 @@ impl Carried {
             })
         });
         self.judged.waiting(waiting);
+    }
+}
+
+impl Carried {
+    /// Expected deliveries by configured Send Port, including idle ports.
+    pub fn expected_ports(&self) -> impl Iterator<Item = (&str, u64)> {
+        self.ports.keys().map(|name| {
+            (
+                name.as_str(),
+                self.expected_ports.get(name).copied().unwrap_or_default(),
+            )
+        })
+    }
+
+    /// The judgment so far, in words.
+    #[must_use]
+    pub fn words(&self) -> String {
+        let (delivered, routed) = self.judged.tally();
+        let waiting = self
+            .dropped
+            .values()
+            .map(|dropped| dropped.ports.len())
+            .sum::<usize>();
+        let carried = format!(
+            "{delivered} of {} carried",
+            routed + u64::try_from(waiting).unwrap_or(0)
+        );
+        let cases: u64 = self.business_receipts().map(|(_, count)| count).sum();
+        let carried = format!("{carried}, {cases} business cases, {}", self.dead.words());
+        match &self.far {
+            Some(far) => format!("{carried}; {}", far.words()),
+            None => carried,
+        }
     }
 }

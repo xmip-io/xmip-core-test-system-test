@@ -300,6 +300,13 @@ fn a_file_arriving_under_another_name_is_paired_with_its_drop_by_its_stamp() {
         !std::fs::exists(folder(&erp).join(renamed)).expect("the folder should read"),
         "taken off the Send Port's folder once paired"
     );
+    delivered(&first, (&drop, &erp), &arrived);
+    carried.judge(&root, now_unix_nanos());
+    let problem = carried.verify_delivery().expect_err("late duplicate");
+    assert!(
+        problem.to_string().contains("Unexpected repeat"),
+        "{problem}"
+    );
     std::mem::drop(carried);
 }
 

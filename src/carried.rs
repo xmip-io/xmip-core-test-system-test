@@ -45,10 +45,12 @@
 //! each arrival is a recent item with where it came from and went to
 //! (ADR-0032), the activity a run of served nodes publishes.
 
+mod cases;
 mod dead;
 mod dropping;
 mod judged;
 mod judging;
+pub(crate) mod scenarios;
 pub(crate) mod spot;
 mod stamp;
 mod struck;
@@ -100,10 +102,12 @@ struct Location {
     binding: Binding,
     documents: Vec<Document>,
     next: usize,
+    ordinary_due: bool,
 }
 
 /// The drops, the files dropped into them, and what arrived.
 pub struct Carried {
+    cases: Vec<cases::Case>,
     drops: Vec<Location>,
     ports: BTreeMap<String, Binding>,
     unrouted: Vec<Document>,
@@ -111,6 +115,8 @@ pub struct Carried {
     /// Each file dropped and not yet judged, by its stamp.
     dropped: BTreeMap<String, Dropped>,
     dead: dead::Expected,
+    duplicate: Option<String>,
+    expected_ports: BTreeMap<String, u64>,
     /// What the spots told of, by file name, as they told it.
     arrived: Arrived,
     /// What arrived, by the stamp its bytes carry, not yet judged.
@@ -230,17 +236,25 @@ impl Carried {
                         .of(&binding.placement.name, &binding.placement.folded())?
                         .to_vec(),
                     next: 0,
+                    ordinary_due: false,
                 }),
                 Placed::Process => {}
             }
         }
         Ok(Self {
+            cases: if far.is_some() {
+                cases::configured(&drops)?
+            } else {
+                Vec::new()
+            },
             drops,
             ports,
             unrouted: documents.unrouted().to_vec(),
             documents,
             dropped: BTreeMap::new(),
             dead: dead::Expected::default(),
+            duplicate: None,
+            expected_ports: BTreeMap::new(),
             arrived,
             came: Vec::new(),
             run: stamp::run_tag(
@@ -370,26 +384,6 @@ impl Carried {
     pub fn end(&mut self) -> Result<(), Error> {
         self.send_strike.lift();
         self.far.take().map_or(Ok(()), Externals::end)
-    }
-
-    /// The judgment so far, in words.
-    #[must_use]
-    pub fn words(&self) -> String {
-        let (delivered, routed) = self.judged.tally();
-        let waiting = self
-            .dropped
-            .values()
-            .map(|dropped| dropped.ports.len())
-            .sum::<usize>();
-        let carried = format!(
-            "{delivered} of {} carried",
-            routed + u64::try_from(waiting).unwrap_or(0)
-        );
-        let carried = format!("{carried}, {}", self.dead.words());
-        match &self.far {
-            Some(far) => format!("{carried}; {}", far.words()),
-            None => carried,
-        }
     }
 }
 
