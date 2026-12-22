@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+    xmlns:xmip="urn:xmip:process:1" targetNamespace="urn:xmip:business">
+  <bpmn:process id="StaffOnboarding" name="Staff Onboarding" isExecutable="true">
+    <bpmn:startEvent id="Start" name="Staff Onboarding">
+      <bpmn:extensionElements>
+        <xmip:correlate correlation="Employment"/>
+      </bpmn:extensionElements>
+      <bpmn:messageEventDefinition/>
+    </bpmn:startEvent>
+    <bpmn:receiveTask id="WaitAccess" name="Wait for identity and card">
+      <bpmn:extensionElements>
+        <xmip:correlate correlation="Employment"/>
+      </bpmn:extensionElements>
+    </bpmn:receiveTask>
+    <bpmn:exclusiveGateway id="Access"
+        name="Card issued and password enrolled?"
+        default="ElseAccess"/>
+    <bpmn:receiveTask id="WaitKit" name="Wait for clothing and equipment">
+      <bpmn:extensionElements>
+        <xmip:correlate correlation="Employment"/>
+      </bpmn:extensionElements>
+    </bpmn:receiveTask>
+    <bpmn:exclusiveGateway id="Kit" name="Workwear and equipment issued?" default="ElseKit"/>
+    <bpmn:task id="Enable" name="Issue access card and enroll credentials">
+      <bpmn:dataOutputAssociation id="EnableDecision">
+        <bpmn:assignment>
+          <bpmn:from>'Issue access card and enroll credentials'</bpmn:from>
+          <bpmn:to>Decision</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:sendTask id="TellEnable" name="Publish Issue access card and enroll credentials"/>
+    <bpmn:task id="Issue" name="Issue clothing and equipment">
+      <bpmn:dataOutputAssociation id="IssueDecision">
+        <bpmn:assignment>
+          <bpmn:from>'Issue clothing and equipment'</bpmn:from>
+          <bpmn:to>Decision</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:sendTask id="TellIssue" name="Publish Issue clothing and equipment"/>
+    <bpmn:task id="Ready" name="Ready to start">
+      <bpmn:dataOutputAssociation id="ReadyDecision">
+        <bpmn:assignment>
+          <bpmn:from>'Ready to start'</bpmn:from>
+          <bpmn:to>Decision</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:sendTask id="TellReady" name="Publish Ready to start"/>
+    <bpmn:task id="Block" name="Escalate incomplete access">
+      <bpmn:dataOutputAssociation id="BlockDecision">
+        <bpmn:assignment>
+          <bpmn:from>'Escalate incomplete access'</bpmn:from>
+          <bpmn:to>Decision</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:sendTask id="TellBlock" name="Publish Escalate incomplete access"/>
+    <bpmn:task id="Missing" name="Follow up missing kit">
+      <bpmn:dataOutputAssociation id="MissingDecision">
+        <bpmn:assignment>
+          <bpmn:from>'Follow up missing kit'</bpmn:from>
+          <bpmn:to>Decision</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:sendTask id="TellMissing" name="Publish Follow up missing kit"/>
+    <bpmn:endEvent id="Done"/>
+    <bpmn:sequenceFlow id="F0" sourceRef="Start" targetRef="Enable"/>
+    <bpmn:sequenceFlow id="F1" sourceRef="WaitAccess" targetRef="Access"/>
+    <bpmn:sequenceFlow id="F2" sourceRef="Access" targetRef="Issue">
+      <bpmn:conditionExpression language="urn:xmip:expression">
+        Card = 'issued' and Password = 'enrolled'
+      </bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="ElseAccess" sourceRef="Access" targetRef="Block"/>
+    <bpmn:sequenceFlow id="F4" sourceRef="WaitKit" targetRef="Kit"/>
+    <bpmn:sequenceFlow id="F5" sourceRef="Kit" targetRef="Ready">
+      <bpmn:conditionExpression language="urn:xmip:expression">
+        Clothing = 'issued' and Equipment = 'issued'
+      </bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="ElseKit" sourceRef="Kit" targetRef="Missing"/>
+    <bpmn:sequenceFlow id="F7" sourceRef="Enable" targetRef="TellEnable"/>
+    <bpmn:sequenceFlow id="F8" sourceRef="TellEnable" targetRef="WaitAccess"/>
+    <bpmn:sequenceFlow id="F9" sourceRef="Issue" targetRef="TellIssue"/>
+    <bpmn:sequenceFlow id="F10" sourceRef="TellIssue" targetRef="WaitKit"/>
+    <bpmn:sequenceFlow id="F11" sourceRef="Ready" targetRef="TellReady"/>
+    <bpmn:sequenceFlow id="F12" sourceRef="TellReady" targetRef="Done"/>
+    <bpmn:sequenceFlow id="F13" sourceRef="Block" targetRef="TellBlock"/>
+    <bpmn:sequenceFlow id="F14" sourceRef="TellBlock" targetRef="Done"/>
+    <bpmn:sequenceFlow id="F15" sourceRef="Missing" targetRef="TellMissing"/>
+    <bpmn:sequenceFlow id="F16" sourceRef="TellMissing" targetRef="Done"/>
+  </bpmn:process>
+</bpmn:definitions>

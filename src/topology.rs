@@ -71,6 +71,9 @@ pub fn cluster_topology(
     topology
         .links
         .extend(relate::relations(&root, &members, snapshot));
+    topology
+        .links
+        .extend(relate::witness_links(&members, roster.witness.as_deref()));
     let configured = relayed.then_some(roster);
     topology
         .links

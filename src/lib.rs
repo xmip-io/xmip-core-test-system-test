@@ -54,6 +54,8 @@
 
 pub mod board;
 pub mod budget;
+#[cfg(test)]
+mod business;
 pub mod cabinet;
 pub mod capability;
 pub mod carried;

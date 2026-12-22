@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+    xmlns:xmip="urn:xmip:process:1" targetNamespace="urn:xmip:business">
+  <bpmn:process id="MachineReading" name="Machine Reading" isExecutable="true">
+    <bpmn:startEvent id="Start" name="Machine Reading">
+      <bpmn:extensionElements>
+        <xmip:correlate correlation="Machine"/>
+      </bpmn:extensionElements>
+      <bpmn:messageEventDefinition/>
+    </bpmn:startEvent>
+    <bpmn:exclusiveGateway id="Fresh"
+        name="New sample within the permitted age?"
+        default="ElseFresh"/>
+    <bpmn:exclusiveGateway id="Hot" name="Above the permitted temperature?" default="ElseHot"/>
+    <bpmn:task id="Late" name="Reject stale or repeated sample">
+      <bpmn:dataOutputAssociation id="LateDecision">
+        <bpmn:assignment>
+          <bpmn:from>'Reject stale or repeated sample'</bpmn:from>
+          <bpmn:to>Decision</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:sendTask id="TellLate" name="Publish Reject stale or repeated sample"/>
+    <bpmn:task id="Alert" name="Request maintenance review">
+      <bpmn:dataOutputAssociation id="AlertDecision">
+        <bpmn:assignment>
+          <bpmn:from>'Request maintenance review'</bpmn:from>
+          <bpmn:to>Decision</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:sendTask id="TellAlert" name="Publish Request maintenance review"/>
+    <bpmn:task id="Record" name="Record normal reading">
+      <bpmn:dataOutputAssociation id="RecordDecision">
+        <bpmn:assignment>
+          <bpmn:from>'Record normal reading'</bpmn:from>
+          <bpmn:to>Decision</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:sendTask id="TellRecord" name="Publish Record normal reading"/>
+    <bpmn:endEvent id="Done"/>
+    <bpmn:sequenceFlow id="F0" sourceRef="Start" targetRef="Fresh"/>
+    <bpmn:sequenceFlow id="F1" sourceRef="Fresh" targetRef="Hot">
+      <bpmn:conditionExpression language="urn:xmip:expression">
+        Sequence &gt; Previous and Age &gt;= 0 and Age &lt;= MaximumAge
+      </bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="ElseFresh" sourceRef="Fresh" targetRef="Late"/>
+    <bpmn:sequenceFlow id="F3" sourceRef="Hot" targetRef="Alert">
+      <bpmn:conditionExpression language="urn:xmip:expression">
+        Temperature &gt; Limit
+      </bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="ElseHot" sourceRef="Hot" targetRef="Record"/>
+    <bpmn:sequenceFlow id="F5" sourceRef="Late" targetRef="TellLate"/>
+    <bpmn:sequenceFlow id="F6" sourceRef="TellLate" targetRef="Done"/>
+    <bpmn:sequenceFlow id="F7" sourceRef="Alert" targetRef="TellAlert"/>
+    <bpmn:sequenceFlow id="F8" sourceRef="TellAlert" targetRef="Done"/>
+    <bpmn:sequenceFlow id="F9" sourceRef="Record" targetRef="TellRecord"/>
+    <bpmn:sequenceFlow id="F10" sourceRef="TellRecord" targetRef="Done"/>
+  </bpmn:process>
+</bpmn:definitions>

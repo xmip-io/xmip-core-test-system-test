@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+    xmlns:xmip="urn:xmip:process:1" targetNamespace="urn:xmip:business">
+  <bpmn:process id="CustomerReturn" name="Customer Return" isExecutable="true">
+    <bpmn:startEvent id="Start" name="Customer Return">
+      <bpmn:extensionElements>
+        <xmip:correlate correlation="Return"/>
+      </bpmn:extensionElements>
+      <bpmn:messageEventDefinition/>
+    </bpmn:startEvent>
+    <bpmn:exclusiveGateway id="Eligible" name="Is a refund still due?" default="ElseEligible"/>
+    <bpmn:receiveTask id="WaitInspection" name="Wait for warehouse inspection">
+      <bpmn:extensionElements>
+        <xmip:correlate correlation="Return"/>
+      </bpmn:extensionElements>
+    </bpmn:receiveTask>
+    <bpmn:exclusiveGateway id="Accepted"
+        name="Did the warehouse accept the return?"
+        default="ElseAccepted"/>
+    <bpmn:task id="Inspect" name="Request inspection">
+      <bpmn:dataOutputAssociation id="InspectDecision">
+        <bpmn:assignment>
+          <bpmn:from>'Request inspection'</bpmn:from>
+          <bpmn:to>Decision</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:sendTask id="TellInspect" name="Publish Request inspection"/>
+    <bpmn:task id="Reject" name="Reject refund request">
+      <bpmn:dataOutputAssociation id="RejectDecision">
+        <bpmn:assignment>
+          <bpmn:from>'Reject refund request'</bpmn:from>
+          <bpmn:to>Decision</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:sendTask id="TellReject" name="Publish Reject refund request"/>
+    <bpmn:task id="Refund" name="Issue refund">
+      <bpmn:dataOutputAssociation id="RefundDecision">
+        <bpmn:assignment>
+          <bpmn:from>'Issue refund'</bpmn:from>
+          <bpmn:to>Decision</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:sendTask id="TellRefund" name="Publish Issue refund"/>
+    <bpmn:task id="Hold" name="Hold for inspection review">
+      <bpmn:dataOutputAssociation id="HoldDecision">
+        <bpmn:assignment>
+          <bpmn:from>'Hold for inspection review'</bpmn:from>
+          <bpmn:to>Decision</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:sendTask id="TellHold" name="Publish Hold for inspection review"/>
+    <bpmn:endEvent id="Done"/>
+    <bpmn:sequenceFlow id="F0" sourceRef="Start" targetRef="Eligible"/>
+    <bpmn:sequenceFlow id="F1" sourceRef="Eligible" targetRef="Inspect">
+      <bpmn:conditionExpression language="urn:xmip:expression">
+        Paid &gt; 0 and Credit &gt; 0 and Credit &lt;= Paid and Refunded = 0
+      </bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="ElseEligible" sourceRef="Eligible" targetRef="Reject"/>
+    <bpmn:sequenceFlow id="F3" sourceRef="WaitInspection" targetRef="Accepted"/>
+    <bpmn:sequenceFlow id="F4" sourceRef="Accepted" targetRef="Refund">
+      <bpmn:conditionExpression language="urn:xmip:expression">
+        Inspection = 'passed'
+      </bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="ElseAccepted" sourceRef="Accepted" targetRef="Hold"/>
+    <bpmn:sequenceFlow id="F6" sourceRef="Inspect" targetRef="TellInspect"/>
+    <bpmn:sequenceFlow id="F7" sourceRef="TellInspect" targetRef="WaitInspection"/>
+    <bpmn:sequenceFlow id="F8" sourceRef="Reject" targetRef="TellReject"/>
+    <bpmn:sequenceFlow id="F9" sourceRef="TellReject" targetRef="Done"/>
+    <bpmn:sequenceFlow id="F10" sourceRef="Refund" targetRef="TellRefund"/>
+    <bpmn:sequenceFlow id="F11" sourceRef="TellRefund" targetRef="Done"/>
+    <bpmn:sequenceFlow id="F12" sourceRef="Hold" targetRef="TellHold"/>
+    <bpmn:sequenceFlow id="F13" sourceRef="TellHold" targetRef="Done"/>
+  </bpmn:process>
+</bpmn:definitions>

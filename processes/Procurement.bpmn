@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+    xmlns:xmip="urn:xmip:process:1" targetNamespace="urn:xmip:business">
+  <bpmn:process id="Procurement" name="Procurement" isExecutable="true">
+    <bpmn:startEvent id="Start" name="Procurement">
+      <bpmn:extensionElements>
+        <xmip:correlate correlation="Purchase"/>
+      </bpmn:extensionElements>
+      <bpmn:messageEventDefinition/>
+    </bpmn:startEvent>
+    <bpmn:dataObject id="OrderedData" name="Ordered"/>
+    <bpmn:dataObject id="BudgetLimitData" name="BudgetLimit"/>
+    <bpmn:task id="Request" name="Retain the approved quantity and budget">
+      <bpmn:dataOutputAssociation id="KeepOrdered">
+        <bpmn:targetRef>OrderedData</bpmn:targetRef>
+        <bpmn:assignment>
+          <bpmn:from>Quantity</bpmn:from>
+          <bpmn:to>Ordered</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+      <bpmn:dataOutputAssociation id="KeepBudgetLimit">
+        <bpmn:targetRef>BudgetLimitData</bpmn:targetRef>
+        <bpmn:assignment>
+          <bpmn:from>Limit</bpmn:from>
+          <bpmn:to>BudgetLimit</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:dataObject id="AgreedData" name="Agreed"/>
+    <bpmn:task id="Terms" name="Retain the agreed cost">
+      <bpmn:dataOutputAssociation id="KeepAgreed">
+        <bpmn:targetRef>AgreedData</bpmn:targetRef>
+        <bpmn:assignment>
+          <bpmn:from>Cost</bpmn:from>
+          <bpmn:to>Agreed</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:exclusiveGateway id="Budget" name="Is spending approved?" default="ElseBudget"/>
+    <bpmn:receiveTask id="WaitOffer" name="Wait for supplier reply">
+      <bpmn:extensionElements>
+        <xmip:correlate correlation="Purchase"/>
+      </bpmn:extensionElements>
+    </bpmn:receiveTask>
+    <bpmn:exclusiveGateway id="Offer" name="Supplier confirmed within budget?" default="ElseOffer"/>
+    <bpmn:receiveTask id="WaitReceipt" name="Wait for goods and invoice">
+      <bpmn:extensionElements>
+        <xmip:correlate correlation="Purchase"/>
+      </bpmn:extensionElements>
+    </bpmn:receiveTask>
+    <bpmn:exclusiveGateway id="Match" name="Do quantity and invoice match?" default="ElseMatch"/>
+    <bpmn:task id="Buy" name="Request supplier confirmation">
+      <bpmn:dataOutputAssociation id="BuyDecision">
+        <bpmn:assignment>
+          <bpmn:from>'Request supplier confirmation'</bpmn:from>
+          <bpmn:to>Decision</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+      <bpmn:dataOutputAssociation id="BuyProduct">
+        <bpmn:assignment>
+          <bpmn:from>Item</bpmn:from>
+          <bpmn:to>Product</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:sendTask id="TellBuy" name="Publish Request supplier confirmation"/>
+    <bpmn:task id="Refuse" name="Purchase declined">
+      <bpmn:dataOutputAssociation id="RefuseDecision">
+        <bpmn:assignment>
+          <bpmn:from>'Purchase declined'</bpmn:from>
+          <bpmn:to>Decision</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:sendTask id="TellRefuse" name="Publish Purchase declined"/>
+    <bpmn:task id="Await" name="Confirm purchase">
+      <bpmn:dataOutputAssociation id="AwaitDecision">
+        <bpmn:assignment>
+          <bpmn:from>'Confirm purchase'</bpmn:from>
+          <bpmn:to>Decision</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+      <bpmn:dataOutputAssociation id="AwaitPrice">
+        <bpmn:assignment>
+          <bpmn:from>Cost</bpmn:from>
+          <bpmn:to>Price</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+      <bpmn:dataOutputAssociation id="AwaitDelivery">
+        <bpmn:assignment>
+          <bpmn:from>PromisedDate</bpmn:from>
+          <bpmn:to>Delivery</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:sendTask id="TellAwait" name="Publish Confirm purchase"/>
+    <bpmn:task id="Review" name="Review supplier response">
+      <bpmn:dataOutputAssociation id="ReviewDecision">
+        <bpmn:assignment>
+          <bpmn:from>'Review supplier response'</bpmn:from>
+          <bpmn:to>Decision</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:sendTask id="TellReview" name="Publish Review supplier response"/>
+    <bpmn:task id="Pay" name="Release payment">
+      <bpmn:dataOutputAssociation id="PayDecision">
+        <bpmn:assignment>
+          <bpmn:from>'Release payment'</bpmn:from>
+          <bpmn:to>Decision</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:sendTask id="TellPay" name="Publish Release payment"/>
+    <bpmn:task id="Hold" name="Hold invoice for review">
+      <bpmn:dataOutputAssociation id="HoldDecision">
+        <bpmn:assignment>
+          <bpmn:from>'Hold invoice for review'</bpmn:from>
+          <bpmn:to>Decision</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:sendTask id="TellHold" name="Publish Hold invoice for review"/>
+    <bpmn:endEvent id="Done"/>
+    <bpmn:sequenceFlow id="F0" sourceRef="Start" targetRef="Request"/>
+    <bpmn:sequenceFlow id="F1" sourceRef="Request" targetRef="Budget"/>
+    <bpmn:sequenceFlow id="F2" sourceRef="Budget" targetRef="Buy">
+      <bpmn:conditionExpression language="urn:xmip:expression">
+        Approval = 'approved'
+      </bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="ElseBudget" sourceRef="Budget" targetRef="Refuse"/>
+    <bpmn:sequenceFlow id="F4" sourceRef="WaitOffer" targetRef="Offer"/>
+    <bpmn:sequenceFlow id="F5" sourceRef="Terms" targetRef="Await"/>
+    <bpmn:sequenceFlow id="F6" sourceRef="Offer" targetRef="Terms">
+      <bpmn:conditionExpression language="urn:xmip:expression">
+        Supplier = 'confirmed' and Cost &lt;= BudgetLimit
+      </bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="ElseOffer" sourceRef="Offer" targetRef="Review"/>
+    <bpmn:sequenceFlow id="F8" sourceRef="WaitReceipt" targetRef="Match"/>
+    <bpmn:sequenceFlow id="F9" sourceRef="Match" targetRef="Pay">
+      <bpmn:conditionExpression language="urn:xmip:expression">
+        Received = Ordered and Invoiced = Agreed
+      </bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="ElseMatch" sourceRef="Match" targetRef="Hold"/>
+    <bpmn:sequenceFlow id="F11" sourceRef="Buy" targetRef="TellBuy"/>
+    <bpmn:sequenceFlow id="F12" sourceRef="TellBuy" targetRef="WaitOffer"/>
+    <bpmn:sequenceFlow id="F13" sourceRef="Refuse" targetRef="TellRefuse"/>
+    <bpmn:sequenceFlow id="F14" sourceRef="TellRefuse" targetRef="Done"/>
+    <bpmn:sequenceFlow id="F15" sourceRef="Await" targetRef="TellAwait"/>
+    <bpmn:sequenceFlow id="F16" sourceRef="TellAwait" targetRef="WaitReceipt"/>
+    <bpmn:sequenceFlow id="F17" sourceRef="Review" targetRef="TellReview"/>
+    <bpmn:sequenceFlow id="F18" sourceRef="TellReview" targetRef="Done"/>
+    <bpmn:sequenceFlow id="F19" sourceRef="Pay" targetRef="TellPay"/>
+    <bpmn:sequenceFlow id="F20" sourceRef="TellPay" targetRef="Done"/>
+    <bpmn:sequenceFlow id="F21" sourceRef="Hold" targetRef="TellHold"/>
+    <bpmn:sequenceFlow id="F22" sourceRef="TellHold" targetRef="Done"/>
+  </bpmn:process>
+</bpmn:definitions>

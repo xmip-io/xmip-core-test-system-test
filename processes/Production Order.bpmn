@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+    xmlns:xmip="urn:xmip:process:1" targetNamespace="urn:xmip:business">
+  <bpmn:process id="ProductionOrder" name="Production Order" isExecutable="true">
+    <bpmn:startEvent id="Start" name="Production Order">
+      <bpmn:extensionElements>
+        <xmip:correlate correlation="Job"/>
+      </bpmn:extensionElements>
+      <bpmn:messageEventDefinition/>
+    </bpmn:startEvent>
+    <bpmn:receiveTask id="WaitJob" name="Wait for production acknowledgement">
+      <bpmn:extensionElements>
+        <xmip:correlate correlation="Job"/>
+      </bpmn:extensionElements>
+    </bpmn:receiveTask>
+    <bpmn:exclusiveGateway id="Completed" name="Was the job completed?" default="ElseCompleted"/>
+    <bpmn:task id="Issue" name="Start production once">
+      <bpmn:dataOutputAssociation id="IssueDecision">
+        <bpmn:assignment>
+          <bpmn:from>'Start production once'</bpmn:from>
+          <bpmn:to>Decision</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+      <bpmn:dataOutputAssociation id="IssueProduct">
+        <bpmn:assignment>
+          <bpmn:from>Item</bpmn:from>
+          <bpmn:to>Product</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+      <bpmn:dataOutputAssociation id="IssueRequested">
+        <bpmn:assignment>
+          <bpmn:from>Quantity</bpmn:from>
+          <bpmn:to>Requested</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:sendTask id="TellIssue" name="Publish Start production once"/>
+    <bpmn:task id="Close" name="Report finished quantity">
+      <bpmn:dataOutputAssociation id="CloseDecision">
+        <bpmn:assignment>
+          <bpmn:from>'Report finished quantity'</bpmn:from>
+          <bpmn:to>Decision</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+      <bpmn:dataOutputAssociation id="CloseProduced">
+        <bpmn:assignment>
+          <bpmn:from>Actual</bpmn:from>
+          <bpmn:to>Produced</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:sendTask id="TellClose" name="Publish Report finished quantity"/>
+    <bpmn:endEvent id="Done"/>
+    <bpmn:sequenceFlow id="F0" sourceRef="Start" targetRef="Issue"/>
+    <bpmn:sequenceFlow id="F1" sourceRef="WaitJob" targetRef="Completed"/>
+    <bpmn:sequenceFlow id="F2" sourceRef="Completed" targetRef="Close">
+      <bpmn:conditionExpression language="urn:xmip:expression">
+        EventType = 'completed'
+      </bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="ElseCompleted" sourceRef="Completed" targetRef="WaitJob"/>
+    <bpmn:sequenceFlow id="F4" sourceRef="Issue" targetRef="TellIssue"/>
+    <bpmn:sequenceFlow id="F5" sourceRef="TellIssue" targetRef="WaitJob"/>
+    <bpmn:sequenceFlow id="F6" sourceRef="Close" targetRef="TellClose"/>
+    <bpmn:sequenceFlow id="F7" sourceRef="TellClose" targetRef="Done"/>
+  </bpmn:process>
+</bpmn:definitions>

@@ -40,6 +40,7 @@ pub struct Roster {
     /// (`configure::cluster::storage_places`): none for a roster `--nodes`
     /// gave.
     places: Vec<(String, u32)>,
+    pub(crate) witness: Option<String>,
 }
 
 impl Roster {
@@ -52,6 +53,7 @@ impl Roster {
                 .map(|name| (name.clone(), Capability::none()))
                 .collect(),
             places: Vec::new(),
+            witness: None,
         }
     }
 
@@ -74,6 +76,7 @@ impl Roster {
         Ok(Self {
             nodes,
             places: Vec::new(),
+            witness: None,
         })
     }
 
@@ -91,9 +94,11 @@ impl Roster {
     /// When the text is not a cluster's file, a word is no role, or a Node
     /// capability is none, as `configure::cluster::capabilities` refuses it.
     pub fn of_cluster(cluster: &str) -> Result<Self, Error> {
+        let storage = configure::redundancy::storage(cluster).map_err(Error::told)?;
         Ok(Self {
             nodes: configure::cluster::capabilities(cluster).map_err(Error::told)?,
-            places: configure::cluster::storage_places(cluster).map_err(Error::told)?,
+            witness: storage.witness_host().map(str::to_string),
+            places: storage.nodes,
         })
     }
 
@@ -192,6 +197,7 @@ impl Roster {
                 .cloned()
                 .collect(),
             places: self.places.clone(),
+            witness: self.witness.clone(),
         }
     }
 

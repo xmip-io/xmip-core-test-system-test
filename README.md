@@ -3,6 +3,9 @@
 **The Xmip System Tests.** One integration test — the **RoundTrip test** — over
 the whole estate, over time. **Common Recommended Environment** is the primary test fixture.
 
+The [business scenarios](processes/README.md) exercise Work Process decisions
+and checkpoint recovery across the shipped environment configurations.
+
 Its scenario is a round trip: send a payload, catch it, check it came back
 whole. It runs that over every transport by every content contract, on a
 Schedule, and never stops. Each round folds into a running tally per pair, so a
@@ -163,7 +166,12 @@ the run. Rate- and latency-based scenarios ignore it; they answer in real time.
 
 SRE uses one local owner. CRE and MRE each configure a witness independent
 of both embedded Storage peers. Only the two Storage peers count as data
-copies. A W ribbon identifies the witness in Operations. The Resilience
+copies. A W ribbon identifies the witness in Operations. CRE and MRE call
+it WT1. Each listed Storage node has a link to the configured witness.
+The witness counts answered ownership claims and renewals by authenticated
+caller. These control exchanges carry no application payload. Only a
+measured rate moves the dots. A denied claim is still an exchange.
+The Resilience
 report names the endpoint and set. An election alone cannot restore writes
 until both data copies can persist them. Database-managed clustering has
 its own ownership rules. See ADR-0056.

@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+    xmlns:xmip="urn:xmip:process:1" targetNamespace="urn:xmip:business">
+  <bpmn:process id="CustomerOrder" name="Customer Order" isExecutable="true">
+    <bpmn:startEvent id="Start" name="Customer Order">
+      <bpmn:extensionElements>
+        <xmip:correlate correlation="Order"/>
+      </bpmn:extensionElements>
+      <bpmn:messageEventDefinition/>
+    </bpmn:startEvent>
+    <bpmn:exclusiveGateway id="Stock"
+        name="Is the requested quantity available?"
+        default="ElseStock"/>
+    <bpmn:receiveTask id="WaitPlan" name="Wait for the production plan">
+      <bpmn:extensionElements>
+        <xmip:correlate correlation="Order"/>
+      </bpmn:extensionElements>
+    </bpmn:receiveTask>
+    <bpmn:exclusiveGateway id="Feasible"
+        name="Can we produce the shortage?"
+        default="ElseFeasible"/>
+    <bpmn:task id="InStock" name="Ship from stock">
+      <bpmn:dataOutputAssociation id="InStockDecision">
+        <bpmn:assignment>
+          <bpmn:from>'Ship from stock'</bpmn:from>
+          <bpmn:to>Decision</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+      <bpmn:dataOutputAssociation id="InStockProduct">
+        <bpmn:assignment>
+          <bpmn:from>Item</bpmn:from>
+          <bpmn:to>Product</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+      <bpmn:dataOutputAssociation id="InStockPrice">
+        <bpmn:assignment>
+          <bpmn:from>StockPrice</bpmn:from>
+          <bpmn:to>Price</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+      <bpmn:dataOutputAssociation id="InStockReady">
+        <bpmn:assignment>
+          <bpmn:from>StockReady</bpmn:from>
+          <bpmn:to>Ready</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+      <bpmn:dataOutputAssociation id="InStockDelivery">
+        <bpmn:assignment>
+          <bpmn:from>StockDelivery</bpmn:from>
+          <bpmn:to>Delivery</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:sendTask id="TellInStock" name="Publish Ship from stock"/>
+    <bpmn:task id="Plan" name="Request production plan">
+      <bpmn:dataOutputAssociation id="PlanDecision">
+        <bpmn:assignment>
+          <bpmn:from>'Request production plan'</bpmn:from>
+          <bpmn:to>Decision</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+      <bpmn:dataOutputAssociation id="PlanProduct">
+        <bpmn:assignment>
+          <bpmn:from>Item</bpmn:from>
+          <bpmn:to>Product</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+      <bpmn:dataOutputAssociation id="PlanRequested">
+        <bpmn:assignment>
+          <bpmn:from>Quantity</bpmn:from>
+          <bpmn:to>Requested</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:sendTask id="TellPlan" name="Publish Request production plan"/>
+    <bpmn:task id="Produce" name="Make to order">
+      <bpmn:dataOutputAssociation id="ProduceDecision">
+        <bpmn:assignment>
+          <bpmn:from>'Make to order'</bpmn:from>
+          <bpmn:to>Decision</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+      <bpmn:dataOutputAssociation id="ProduceProduct">
+        <bpmn:assignment>
+          <bpmn:from>Item</bpmn:from>
+          <bpmn:to>Product</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+      <bpmn:dataOutputAssociation id="ProducePrice">
+        <bpmn:assignment>
+          <bpmn:from>QuotedPrice</bpmn:from>
+          <bpmn:to>Price</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+      <bpmn:dataOutputAssociation id="ProduceReady">
+        <bpmn:assignment>
+          <bpmn:from>FinishDate</bpmn:from>
+          <bpmn:to>Ready</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+      <bpmn:dataOutputAssociation id="ProduceDelivery">
+        <bpmn:assignment>
+          <bpmn:from>PromisedDate</bpmn:from>
+          <bpmn:to>Delivery</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:sendTask id="TellProduce" name="Publish Make to order"/>
+    <bpmn:task id="Decline" name="Unable to fulfil">
+      <bpmn:dataOutputAssociation id="DeclineDecision">
+        <bpmn:assignment>
+          <bpmn:from>'Unable to fulfil'</bpmn:from>
+          <bpmn:to>Decision</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+      <bpmn:dataOutputAssociation id="DeclineProduct">
+        <bpmn:assignment>
+          <bpmn:from>Item</bpmn:from>
+          <bpmn:to>Product</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+      <bpmn:dataOutputAssociation id="DeclineReason">
+        <bpmn:assignment>
+          <bpmn:from>Explanation</bpmn:from>
+          <bpmn:to>Reason</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:sendTask id="TellDecline" name="Publish Unable to fulfil"/>
+    <bpmn:endEvent id="Done"/>
+    <bpmn:sequenceFlow id="F0" sourceRef="Start" targetRef="Stock"/>
+    <bpmn:sequenceFlow id="F1" sourceRef="Stock" targetRef="InStock">
+      <bpmn:conditionExpression language="urn:xmip:expression">
+        Available &gt;= Quantity
+      </bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="ElseStock" sourceRef="Stock" targetRef="Plan"/>
+    <bpmn:sequenceFlow id="F3" sourceRef="WaitPlan" targetRef="Feasible"/>
+    <bpmn:sequenceFlow id="F4" sourceRef="Feasible" targetRef="Produce">
+      <bpmn:conditionExpression language="urn:xmip:expression">
+        Capacity = 'confirmed'
+      </bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="ElseFeasible" sourceRef="Feasible" targetRef="Decline"/>
+    <bpmn:sequenceFlow id="F6" sourceRef="InStock" targetRef="TellInStock"/>
+    <bpmn:sequenceFlow id="F7" sourceRef="TellInStock" targetRef="Done"/>
+    <bpmn:sequenceFlow id="F8" sourceRef="Plan" targetRef="TellPlan"/>
+    <bpmn:sequenceFlow id="F9" sourceRef="TellPlan" targetRef="WaitPlan"/>
+    <bpmn:sequenceFlow id="F10" sourceRef="Produce" targetRef="TellProduce"/>
+    <bpmn:sequenceFlow id="F11" sourceRef="TellProduce" targetRef="Done"/>
+    <bpmn:sequenceFlow id="F12" sourceRef="Decline" targetRef="TellDecline"/>
+    <bpmn:sequenceFlow id="F13" sourceRef="TellDecline" targetRef="Done"/>
+  </bpmn:process>
+</bpmn:definitions>

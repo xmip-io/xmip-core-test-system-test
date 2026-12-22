@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+    xmlns:xmip="urn:xmip:process:1" targetNamespace="urn:xmip:business">
+  <bpmn:process id="LotRelease" name="Lot Release" isExecutable="true">
+    <bpmn:startEvent id="Start" name="Lot Release">
+      <bpmn:extensionElements>
+        <xmip:correlate correlation="Lot"/>
+      </bpmn:extensionElements>
+      <bpmn:messageEventDefinition/>
+    </bpmn:startEvent>
+    <bpmn:exclusiveGateway id="Quality"
+        name="Is the lot cleared for shipment?"
+        default="ElseQuality"/>
+    <bpmn:receiveTask id="WaitReview" name="Wait for the quality decision">
+      <bpmn:extensionElements>
+        <xmip:correlate correlation="Lot"/>
+      </bpmn:extensionElements>
+    </bpmn:receiveTask>
+    <bpmn:exclusiveGateway id="Cleared" name="Did quality release the lot?" default="ElseCleared"/>
+    <bpmn:task id="Ship" name="Release lot for shipment">
+      <bpmn:dataOutputAssociation id="ShipDecision">
+        <bpmn:assignment>
+          <bpmn:from>'Release lot for shipment'</bpmn:from>
+          <bpmn:to>Decision</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:sendTask id="TellShip" name="Publish Release lot for shipment"/>
+    <bpmn:task id="Stop" name="Quarantine lot">
+      <bpmn:dataOutputAssociation id="StopDecision">
+        <bpmn:assignment>
+          <bpmn:from>'Quarantine lot'</bpmn:from>
+          <bpmn:to>Decision</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:sendTask id="TellStop" name="Publish Quarantine lot"/>
+    <bpmn:task id="Reject" name="Block shipment and trace affected orders">
+      <bpmn:dataOutputAssociation id="RejectDecision">
+        <bpmn:assignment>
+          <bpmn:from>'Block shipment and trace affected orders'</bpmn:from>
+          <bpmn:to>Decision</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:sendTask id="TellReject" name="Publish Block shipment and trace affected orders"/>
+    <bpmn:endEvent id="Done"/>
+    <bpmn:sequenceFlow id="F0" sourceRef="Start" targetRef="Quality"/>
+    <bpmn:sequenceFlow id="F1" sourceRef="Quality" targetRef="Ship">
+      <bpmn:conditionExpression language="urn:xmip:expression">
+        QualityStatus = 'released'
+      </bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="ElseQuality" sourceRef="Quality" targetRef="Stop"/>
+    <bpmn:sequenceFlow id="F3" sourceRef="WaitReview" targetRef="Cleared"/>
+    <bpmn:sequenceFlow id="F4" sourceRef="Cleared" targetRef="Ship">
+      <bpmn:conditionExpression language="urn:xmip:expression">
+        DecisionCode = 'release'
+      </bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="ElseCleared" sourceRef="Cleared" targetRef="Reject"/>
+    <bpmn:sequenceFlow id="F6" sourceRef="Ship" targetRef="TellShip"/>
+    <bpmn:sequenceFlow id="F7" sourceRef="TellShip" targetRef="Done"/>
+    <bpmn:sequenceFlow id="F8" sourceRef="Stop" targetRef="TellStop"/>
+    <bpmn:sequenceFlow id="F9" sourceRef="TellStop" targetRef="WaitReview"/>
+    <bpmn:sequenceFlow id="F10" sourceRef="Reject" targetRef="TellReject"/>
+    <bpmn:sequenceFlow id="F11" sourceRef="TellReject" targetRef="Done"/>
+  </bpmn:process>
+</bpmn:definitions>

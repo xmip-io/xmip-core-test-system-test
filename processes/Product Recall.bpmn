@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+    xmlns:xmip="urn:xmip:process:1" targetNamespace="urn:xmip:business">
+  <bpmn:process id="ProductRecall" name="Product Recall" isExecutable="true">
+    <bpmn:startEvent id="Start" name="Product Recall">
+      <bpmn:extensionElements>
+        <xmip:correlate correlation="Recall"/>
+      </bpmn:extensionElements>
+      <bpmn:messageEventDefinition/>
+    </bpmn:startEvent>
+    <bpmn:dataObject id="SentData" name="Sent"/>
+    <bpmn:task id="Trace" name="Retain the dispatched quantity">
+      <bpmn:dataOutputAssociation id="KeepSent">
+        <bpmn:targetRef>SentData</bpmn:targetRef>
+        <bpmn:assignment>
+          <bpmn:from>Dispatched</bpmn:from>
+          <bpmn:to>Sent</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:exclusiveGateway id="Shipped" name="Has the affected lot shipped?" default="ElseShipped"/>
+    <bpmn:receiveTask id="WaitTrace" name="Wait for the distributor trace">
+      <bpmn:extensionElements>
+        <xmip:correlate correlation="Recall"/>
+      </bpmn:extensionElements>
+    </bpmn:receiveTask>
+    <bpmn:exclusiveGateway id="AllFound"
+        name="Are all units accounted for?"
+        default="ElseAllFound"/>
+    <bpmn:task id="Notify" name="Block stock and notify affected customers">
+      <bpmn:dataOutputAssociation id="NotifyDecision">
+        <bpmn:assignment>
+          <bpmn:from>'Block stock and notify affected customers'</bpmn:from>
+          <bpmn:to>Decision</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:sendTask id="TellNotify" name="Publish Block stock and notify affected customers"/>
+    <bpmn:task id="Block" name="Block all remaining stock">
+      <bpmn:dataOutputAssociation id="BlockDecision">
+        <bpmn:assignment>
+          <bpmn:from>'Block all remaining stock'</bpmn:from>
+          <bpmn:to>Decision</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:sendTask id="TellBlock" name="Publish Block all remaining stock"/>
+    <bpmn:task id="Again" name="Trace missing units">
+      <bpmn:dataOutputAssociation id="AgainDecision">
+        <bpmn:assignment>
+          <bpmn:from>'Trace missing units'</bpmn:from>
+          <bpmn:to>Decision</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:sendTask id="TellAgain" name="Publish Trace missing units"/>
+    <bpmn:task id="Close" name="Complete recall">
+      <bpmn:dataOutputAssociation id="CloseDecision">
+        <bpmn:assignment>
+          <bpmn:from>'Complete recall'</bpmn:from>
+          <bpmn:to>Decision</bpmn:to>
+        </bpmn:assignment>
+      </bpmn:dataOutputAssociation>
+    </bpmn:task>
+    <bpmn:sendTask id="TellClose" name="Publish Complete recall"/>
+    <bpmn:endEvent id="Done"/>
+    <bpmn:sequenceFlow id="F0" sourceRef="Start" targetRef="Shipped"/>
+    <bpmn:sequenceFlow id="F1" sourceRef="Shipped" targetRef="Trace">
+      <bpmn:conditionExpression language="urn:xmip:expression">
+        Dispatched &gt; 0
+      </bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="F2" sourceRef="Trace" targetRef="Notify"/>
+    <bpmn:sequenceFlow id="ElseShipped" sourceRef="Shipped" targetRef="Block"/>
+    <bpmn:sequenceFlow id="F4" sourceRef="WaitTrace" targetRef="AllFound"/>
+    <bpmn:sequenceFlow id="F5" sourceRef="AllFound" targetRef="Close">
+      <bpmn:conditionExpression language="urn:xmip:expression">
+        Recovered = Sent and Sent &gt; 0
+      </bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="ElseAllFound" sourceRef="AllFound" targetRef="Again"/>
+    <bpmn:sequenceFlow id="F7" sourceRef="Notify" targetRef="TellNotify"/>
+    <bpmn:sequenceFlow id="F8" sourceRef="TellNotify" targetRef="WaitTrace"/>
+    <bpmn:sequenceFlow id="F9" sourceRef="Block" targetRef="TellBlock"/>
+    <bpmn:sequenceFlow id="F10" sourceRef="TellBlock" targetRef="Done"/>
+    <bpmn:sequenceFlow id="F11" sourceRef="Again" targetRef="TellAgain"/>
+    <bpmn:sequenceFlow id="F12" sourceRef="TellAgain" targetRef="WaitTrace"/>
+    <bpmn:sequenceFlow id="F13" sourceRef="Close" targetRef="TellClose"/>
+    <bpmn:sequenceFlow id="F14" sourceRef="TellClose" targetRef="Done"/>
+  </bpmn:process>
+</bpmn:definitions>
