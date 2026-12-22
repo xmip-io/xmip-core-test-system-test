@@ -9,7 +9,7 @@
 //!
 //! **A node declares its roles** (ADR-0056, amendment 2026-10-01). `--role`
 //! says what this node is for — `receiving`, `work-processing`, `sending`,
-//! or all three in one process, among the seven roles — in
+//! or all three in one process, among the declared roles — in
 //! lowercase exactly (`Sending` is no role; the owner's rule of 2026-09-24),
 //! and its roles say which stages of the message path it serves; `--nodes`
 //! says the same for every node of the cluster, so this one finds the others

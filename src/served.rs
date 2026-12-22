@@ -351,5 +351,8 @@ fn accepting(said: &Receiver<String>, scope: &str) -> Result<(), Error> {
 
 /// Whether `node` declares the Storage role, and so keeps Xmip Storage.
 fn keeps_storage((_, declares): &(String, Capability)) -> bool {
-    declares.roles().contains(&NodeRole::Storage)
+    declares
+        .roles()
+        .iter()
+        .any(|role| matches!(role, NodeRole::Storage | NodeRole::Witness))
 }

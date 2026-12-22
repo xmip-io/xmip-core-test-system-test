@@ -113,7 +113,11 @@ pub(super) fn cluster_text(
     table(&mut file, &["tuning"]).insert("connect_retransmissions".to_string(), Value::Integer(0));
     let mut serving: Vec<(&str, String)> = Vec::new();
     for (name, declares) in declared {
-        if declares.roles().contains(&NodeRole::Storage) {
+        if declares
+            .roles()
+            .iter()
+            .any(|role| matches!(role, NodeRole::Storage | NodeRole::Witness))
+        {
             serving.push((name.as_str(), format!("127.0.0.1:{}", free()?)));
         }
     }
@@ -125,6 +129,13 @@ pub(super) fn cluster_text(
             .map(|(_, at)| at.clone())
     };
     let storage = table(&mut file, &["storage"]);
+    if let Some(Value::String(address)) = storage
+        .get_mut("witness")
+        .and_then(|witness| witness.get_mut("address"))
+        && let Some(at) = resolved(address)
+    {
+        *address = at;
+    }
     if let Some(Value::Array(nodes)) = storage.get_mut("nodes") {
         for listed in nodes.iter_mut() {
             if let Value::String(text) = listed

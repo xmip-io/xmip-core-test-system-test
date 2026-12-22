@@ -537,6 +537,9 @@ name = "OrderApproval"
 offline = true
 stages = ["process"]
 
+[nodes.WIT1]
+roles = "witness"
+
 [nodes.DS1]
 roles = "storage"
 
@@ -824,6 +827,7 @@ certificate = "tls/node.pem"
 key = "tls/node.key"
 listen = "0.0.0.0:7443"
 nodes = ["DS1:7443", "DS2:7443"]
+witness = { address = "WIT1:7443", set = 2 }
 
 [[xmip_applications]]
 name = "MRE flow 1"

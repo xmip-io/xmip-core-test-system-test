@@ -159,6 +159,15 @@ the run. Rate- and latency-based scenarios ignore it; they answer in real time.
 
 ## Difficulty
 
+### Storage ownership
+
+SRE uses one local owner. CRE and MRE each configure a witness independent
+of both embedded Storage peers. Only the two Storage peers count as data
+copies. A W ribbon identifies the witness in Operations. The Resilience
+report names the endpoint and set. An election alone cannot restore writes
+until both data copies can persist them. Database-managed clustering has
+its own ownership rules. See ADR-0056.
+
 ### The stress level
 
 Loopback never fails, one payload never surprises, one round at a time never

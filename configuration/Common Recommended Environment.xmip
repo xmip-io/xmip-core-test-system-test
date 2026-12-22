@@ -66,6 +66,7 @@ anchors = "tls/anchors.pem"
 # (ADR-0056, amendment 2026-10-22).
 [storage]
 nodes = ["DS1:7443", "DS2:7443"]
+witness = { address = "WIT1:7443", set = 1 }
 listen = "0.0.0.0:7443"
 certificate = "tls/node.pem"
 key = "tls/node.key"
@@ -154,6 +155,9 @@ roles = "operational, monitoring"
 # sign a tester's request by this slice (Initialize-XmipSystemTestAuthority).
 [nodes.OP1.provision.operator]
 authority = "authority"
+
+[nodes.WIT1]
+roles = "witness"
 
 [nodes.DS1]
 roles = "storage"
