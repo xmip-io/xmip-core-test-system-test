@@ -51,8 +51,9 @@ fn business_receipts() {
         let mut discrepancies = ledger::check(&area, &services, &carried, &watch);
         drop(watch);
         services.stop();
+        let verdict = carried.verify_receipts(&root);
         carried.end().expect("stop external machines");
-        if let Err(problem) = carried.verify_delivery() {
+        if let Err(problem) = verdict {
             discrepancies.push(problem.to_string());
         }
         assert!(discrepancies.is_empty(), "{}", discrepancies.join("\n"));
@@ -74,9 +75,9 @@ fn business_receipts() {
         .map(|(name, count)| (name.to_owned(), count))
         .collect();
     println!("{cluster} {} {receipts:?}", traffic.words());
-    let verdict = traffic.verify_delivery();
-    traffic.end().expect("stop external machines");
     served.stop();
+    let verdict = traffic.verify_receipts(&root);
+    traffic.end().expect("stop external machines");
     verdict.expect("all routed Streams delivered whole");
     assert_eq!(receipts.len(), 9);
     assert!(receipts.values().all(|count| *count == 2));

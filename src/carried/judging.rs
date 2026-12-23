@@ -204,6 +204,28 @@ impl Carried {
         })
     }
 
+    /// Check the receivers after the last sender stops. Two arrivals with
+    /// the same name can otherwise share one entry in the notification map.
+    ///
+    /// # Errors
+    /// No receivers attached, or their total differs from the routed count.
+    pub fn verify_receipts(&mut self, root: &str) -> Result<(), crate::Error> {
+        self.judge(root, observe::now_unix_nanos());
+        self.verify_delivery()?;
+        let far = self
+            .far
+            .as_ref()
+            .ok_or_else(|| crate::Error::refused("no receivers"))?;
+        let received = far.received();
+        let expected: u64 = self.expected_ports().map(|(_, count)| count).sum();
+        if received != expected {
+            return Err(crate::Error::refused(format!(
+                "expected {expected} external receipts, observed {received}"
+            )));
+        }
+        Ok(())
+    }
+
     /// The judgment so far, in words.
     #[must_use]
     pub fn words(&self) -> String {

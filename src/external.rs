@@ -330,6 +330,14 @@ impl Externals {
             .map(|(_, receiver)| receiver.as_str())
     }
 
+    /// Count every receipt, including repeated notifications for one filename.
+    pub(crate) fn received(&self) -> u64 {
+        self.receivers
+            .iter()
+            .map(|one| one.carried.load(Ordering::Relaxed))
+            .sum()
+    }
+
     /// What each far end carried so far, in words: `<sender> sent <n>`,
     /// then `<receiver> received <n>`.
     #[must_use]

@@ -36,7 +36,7 @@ pub(super) fn check(
     );
     let connection = plan.open(&linked, &Tuning::default()).expect("test Ledger");
     let ledger = connection.storage().as_ref();
-    drained(ledger, watch);
+    discrepancies.extend(drained(ledger, watch));
     let mut sends = 0;
     for (name, count) in traffic.expected_ports() {
         let ids = ledger
@@ -52,6 +52,9 @@ pub(super) fn check(
         let observed = ids.len() as u64;
         if observed != count {
             discrepancies.push(difference(name, "Send Journeys", count, observed));
+            if observed > count {
+                trace_surplus(connection.storage(), name, &ids);
+            }
         }
         sends += observed;
     }
@@ -88,13 +91,41 @@ pub(super) fn check(
     discrepancies
 }
 
+// Only inspect the affected port after a mismatch. A fixture gives each
+// input a unique name. The name is diagnostic evidence, never a delivery key.
+fn trace_surplus(ledger: &std::sync::Arc<dyn XmipStorage>, port: &str, ids: &[u128]) {
+    let mut seen = std::collections::BTreeMap::new();
+    for &id in ids {
+        let Ok(Some(record)) = ledger.read_journey(xcore::JourneyId::new(id)) else {
+            continue;
+        };
+        let Some(message) = record.facts.message.map(xcore::MessageId::new) else {
+            continue;
+        };
+        let Ok(Some(body)) = runtime::ledger::read_message(ledger, message) else {
+            continue;
+        };
+        let Some(xcore::ScalarValue::Text(file)) = body.context().get(context::property::FILE_NAME)
+        else {
+            continue;
+        };
+        let current = (record.journey, message);
+        if let Some((previous, first)) = seen.insert(file.clone(), current) {
+            eprintln!(
+                "{port} {file} has Journeys {previous} and {} on Messages {first} and {message}",
+                current.0
+            );
+        }
+    }
+}
+
 // Each bounded index query stops at the first surplus record.
 fn difference(name: &str, kind: &str, expected: u64, observed: u64) -> String {
     let qualifier = if observed > expected { "at least " } else { "" };
     format!("{name} expected {expected} {kind}, found {qualifier}{observed}")
 }
 
-fn drained(ledger: &dyn XmipStorage, watch: &Gatherer) {
+fn drained(ledger: &dyn XmipStorage, watch: &Gatherer) -> Option<String> {
     use JourneyState::{Active, Completed, Dismissed, Failed, Recovering, Suspended, Waiting};
     let deadline = Instant::now() + LOST;
     loop {
@@ -121,10 +152,22 @@ fn drained(ledger: &dyn XmipStorage, watch: &Gatherer) {
         }
         if unfinished.is_empty() {
             println!("No active, waiting, suspended, recovering, failed or dismissed Journeys");
-            return;
+            return None;
         }
         let left = deadline.saturating_duration_since(Instant::now());
-        assert!(!left.is_zero(), "unfinished Journeys {unfinished:?}");
+        if left.is_zero() {
+            for (state, id) in &unfinished {
+                let key = xcore::JourneyId::new(*id);
+                if let Ok(Some(record)) = ledger.read_journey(key) {
+                    let facts = record.facts;
+                    eprintln!(
+                        "{state:?} Journey {key} on Message {:?} for {:?} via {:?}",
+                        facts.message, facts.send_port, facts.subscription
+                    );
+                }
+            }
+            return Some(format!("unfinished Journeys {unfinished:?}"));
+        }
         drop(watch.wait(revision, left));
     }
 }

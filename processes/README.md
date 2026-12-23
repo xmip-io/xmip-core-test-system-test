@@ -101,4 +101,8 @@ handover where eligible. This isolates recovery from malformed input and
 deliberate Send rejection. After draining, the test compares receipts with
 expected deliveries, checks completed Send Journey counts per port, looks
 for unfinished Journeys and reads business Instance states from the Ledger.
-A repeat fails the run even when every expected Stream arrived.
+The final check counts raw external receipts after the senders stop, so
+repeated deliveries under the same filename cannot share a single result.
+A repeat fails the run even when every expected Stream arrived. Surplus
+Send Journeys trigger a diagnostic comparison of Message and Journey IDs
+for each repeated filename at the affected port.
