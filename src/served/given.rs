@@ -102,7 +102,11 @@ pub(super) fn cluster_text(
                 .iter()
                 .find(|(one, _)| one == placement)
                 .map(|(_, peer)| peer.clone()),
-            settings: Vec::new(),
+            settings: if placement.placed == Placed::Send {
+                vec![("receipts".into(), "journey".into())]
+            } else {
+                Vec::new()
+            },
             secret: None,
             accepting: placement.placed == Placed::Receive,
         }

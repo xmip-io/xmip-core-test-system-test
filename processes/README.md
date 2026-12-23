@@ -106,3 +106,9 @@ repeated deliveries under the same filename cannot share a single result.
 A repeat fails the run even when every expected Stream arrived. Surplus
 Send Journeys trigger a diagnostic comparison of Message and Journey IDs
 for each repeated filename at the affected port.
+
+The generated File Send bindings use `receipts = "journey"` in each
+run's destination directories. The receiver still moves every delivered
+file immediately and counts each arrival. It does not filter retries.
+Use a fresh area for a new run and keep the original area for restarts
+within that run, including `.xmip-receipts` under each output directory.
