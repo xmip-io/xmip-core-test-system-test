@@ -21,6 +21,10 @@ impl<L: Loopback> RoundTrip for Isolated<L> {
         self.profile.transport()
     }
 
+    fn unavailable(&self) -> Option<String> {
+        self.profile.unavailable()
+    }
+
     fn ceiling(&self) -> Option<usize> {
         self.profile.ceiling()
     }

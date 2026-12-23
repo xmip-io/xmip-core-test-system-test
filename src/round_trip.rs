@@ -96,7 +96,7 @@ mod tests {
 
     use super::*;
     use crate::exchange::{FileRoundTrip, TIMEOUT, TcpRoundTrip, UdpRoundTrip, all_transports};
-    use crate::schedule::drive_pairs;
+    use crate::schedule::{CONTRACTS, drive_each};
     use crate::stress::Stress;
     use crate::support::scratch;
 
@@ -189,11 +189,27 @@ mod tests {
         let mut content = 0;
         let mut delivered = 0;
         let mut unexplained = Vec::new();
+        // Spread short connections and large Streams across the same workers.
+        // Each pair still sees the entire size cycle once per pass.
+        let pairs: Vec<_> = CONTRACTS
+            .iter()
+            .enumerate()
+            .flat_map(|(phase, &contract)| {
+                let offset = u64::try_from(phase).expect("contract index fits");
+                transports
+                    .iter()
+                    .map(move |t| (t.as_ref(), contract, offset))
+            })
+            .collect();
         for round in 1..=stress.rounds() {
-            let size = stress.size_for(round);
-            let judged = drive_pairs(transports, stress.workers(), |transport, contract| {
-                probe(transport, contract, &crate::stress::payload(contract, size))
-            });
+            let judged = drive_each(
+                &pairs,
+                stress.workers(),
+                |&(transport, contract, offset)| {
+                    let size = stress.size_for(round.saturating_add(offset));
+                    probe(transport, contract, &crate::stress::payload(contract, size))
+                },
+            );
             for result in judged {
                 match result {
                     Probe::Delivered(name) => {
@@ -244,7 +260,9 @@ mod tests {
     #[ignore = "brutal: every transport at every edge size, for the runner"]
     fn brutal_sizes_over_every_transport() {
         let dir = scratch("round-trip-brutal");
-        let (_, unexplained) = drive(&all_transports(&dir), Stress::Brutal);
+        let mut transports = all_transports(&dir);
+        crate::exchange::require_available(&mut transports);
+        let (_, unexplained) = drive(&transports, Stress::Brutal);
         assert!(
             unexplained.is_empty(),
             "not carried:\n{}",

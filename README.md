@@ -494,9 +494,17 @@ a reason, and no round exceeds three times the timeout. A ceiling is a fact
 about the protocol, written where it comes from; it is never set to make a test
 pass.
 
-Parallel Round Trip probes use separate simulated field and serial connections.
+Parallel Round Trip probes use separate field, serial and DNS connections.
 Each probe owns its receive queue so another worker cannot take its reply.
-The driver counts declared size and content refusals separately. Every transport
+Brutal Round Trip and Low Latency ask each adapter whether it can run on
+the host before scheduling work. Use `--nocapture` to see the available
+count and each skipped adapter with its reason. A skipped adapter contributes
+no measurements. An empty matrix fails. A failed connection during a probe
+cannot remove its adapter from the matrix.
+
+Brutal Round Trip rotates the first size by contract and alternates
+transports across workers. Each pair sees all ten sizes six times.
+Round Trip counts declared size and content refusals separately. Every available transport
 must deliver at least one probe. A changed byte, a failed contract or an
 unexpected refusal fails the run.
 

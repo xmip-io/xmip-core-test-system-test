@@ -64,6 +64,11 @@ pub trait RoundTrip: Send + Sync {
     /// The transport token, as it appears in a scope and a repository name.
     fn transport(&self) -> &'static str;
 
+    /// Why this host cannot provide both endpoints, before any probe is sent.
+    fn unavailable(&self) -> Option<String> {
+        None
+    }
+
     /// The largest payload this transport carries whole in one round, or
     /// `None` when it carries any. A datagram protocol has one — 65 507
     /// bytes of UDP, less what its own header takes — and above it the
@@ -126,8 +131,12 @@ impl<L: Loopback> RoundTrip for Looped<L> {
         self.0.refuses(payload)
     }
 
+    fn unavailable(&self) -> Option<String> {
+        self.0.unavailable()
+    }
+
     fn exchange(&self, payload: &[u8]) -> Exchange {
-        if let Some(why) = self.0.unavailable() {
+        if let Some(why) = self.unavailable() {
             return Exchange::OneSided(why);
         }
         match self.0.round(payload) {
@@ -152,6 +161,28 @@ pub fn all_transports(file_dir: impl Into<std::path::PathBuf>) -> Vec<Box<dyn Ro
     all.extend(databases());
     all.extend(field());
     all
+}
+
+/// Select the stress matrix from the adapters supplied by the caller.
+/// Only a declared host limitation can exclude a transport. An exchange
+/// failure or an unexpected one-sided result cannot remove a probe.
+#[cfg(test)]
+pub(crate) fn require_available(transports: &mut Vec<Box<dyn RoundTrip>>) {
+    let total = transports.len();
+    transports.retain(|transport| {
+        let Some(reason) = transport.unavailable() else {
+            return true;
+        };
+        assert!(
+            !reason.trim().is_empty(),
+            "missing reason for {}",
+            transport.transport()
+        );
+        eprintln!("SKIPPED {} on this host: {reason}", transport.transport());
+        false
+    });
+    eprintln!("{} of {total} transports available", transports.len());
+    assert_ne!(transports.len(), 0, "no transports available on this host");
 }
 
 /// Where both ends are this machine's own objects: a directory, a database
@@ -185,7 +216,7 @@ fn internet() -> Vec<Box<dyn RoundTrip>> {
         Box::new(Looped(transport_imap::ImapTransport::loopback())),
         Box::new(Looped(transport_syslog::SyslogTransport::loopback())),
         Box::new(Looped(transport_coap::CoapTransport::loopback())),
-        Box::new(Looped(transport_dns::DnsTransport::loopback())),
+        isolated(transport_dns::DnsTransport::loopback),
         Box::new(Looped(transport_ssdp::SsdpTransport::loopback())),
         Box::new(Looped(transport_mdns::MdnsTransport::loopback())),
         Box::new(Looped(transport_dhcp::DhcpTransport::loopback())),

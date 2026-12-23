@@ -387,6 +387,7 @@ mod tests {
     fn brutal_spikes_over_every_transport() {
         let dir = scratch("low-latency-brutal");
         let mut ff = LowLatency::new(scope("low-latency"), &dir).at(Stress::Brutal);
+        crate::exchange::require_available(&mut ff.transports);
         stress_rounds(&mut ff, Stress::Brutal.rounds());
     }
 
