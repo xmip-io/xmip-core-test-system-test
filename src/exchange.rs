@@ -15,9 +15,12 @@
 //! is the one adapter over all of them. A new transport is a `loopback()`
 //! constructor in its crate and one line in [`all_transports`].
 
+mod isolated;
+
 use std::fmt;
 use std::time::Duration;
 
+use isolated::isolated;
 use net::ceiling;
 use transport::{LOOPBACK_TIMEOUT, Loopback};
 use transport_file::FileTransport;
@@ -163,7 +166,7 @@ fn local(file_dir: &std::path::Path) -> Vec<Box<dyn RoundTrip>> {
         Box::new(Looped(
             transport_unix_socket::UnixSocketTransport::loopback(),
         )),
-        Box::new(Looped(transport_serial::SerialTransport::loopback())),
+        isolated(transport_serial::SerialTransport::loopback),
     ]
 }
 
@@ -272,44 +275,36 @@ fn databases() -> Vec<Box<dyn RoundTrip>> {
 /// loopback buses, links and radios.
 fn field() -> Vec<Box<dyn RoundTrip>> {
     vec![
-        Box::new(Looped(transport_modbus::ModbusTransport::loopback())),
-        Box::new(Looped(transport_bacnet::BacnetTransport::loopback())),
-        Box::new(Looped(transport_can_bus::CanTransport::loopback())),
-        Box::new(Looped(
-            transport_iec_60870_5_104::Iec104Transport::loopback(),
-        )),
-        Box::new(Looped(transport_dnp3::Dnp3Transport::loopback())),
-        Box::new(Looped(transport_cotp::CotpTransport::loopback())),
-        Box::new(Looped(transport_s7comm::S7Transport::loopback())),
-        Box::new(Looped(transport_secs_gem::SecsGemTransport::loopback())),
-        Box::new(Looped(transport_opc_ua::OpcUaTransport::loopback())),
-        Box::new(Looped(transport_hart::HartTransport::loopback())),
-        Box::new(Looped(transport_iso_tp::IsoTpTransport::loopback())),
-        Box::new(Looped(transport_ethernet::EthernetTransport::loopback())),
-        Box::new(Looped(transport_canopen::CanOpenTransport::loopback())),
-        Box::new(Looped(transport_ethercat::EtherCatTransport::loopback())),
-        Box::new(Looped(
-            transport_ethernet_ip::EtherNetIpTransport::loopback(),
-        )),
-        Box::new(Looped(transport_profinet::ProfinetTransport::loopback())),
-        Box::new(Looped(transport_io_link::IoLinkTransport::loopback())),
-        Box::new(Looped(transport_iec_61850::Iec61850Transport::loopback())),
-        Box::new(Looped(transport_j1939::J1939Transport::loopback())),
-        Box::new(Looped(transport_obd_ii::ObdTransport::loopback())),
-        Box::new(Looped(transport_uds::UdsTransport::loopback())),
-        Box::new(Looped(transport_m_bus::MBusTransport::loopback())),
-        Box::new(Looped(
-            transport_wireless_m_bus::WirelessMBusTransport::loopback(),
-        )),
-        Box::new(Looped(transport_bluetooth::BluetoothTransport::loopback())),
-        Box::new(Looped(transport_lorawan::LorawanTransport::loopback())),
-        Box::new(Looped(transport_zigbee::ZigbeeTransport::loopback())),
-        Box::new(Looped(transport_thread::ThreadTransport::loopback())),
-        Box::new(Looped(transport_knx::KnxTransport::loopback())),
-        Box::new(Looped(
-            transport_wireless_hart::WirelessHartTransport::loopback(),
-        )),
-        Box::new(Looped(transport_dds::DdsTransport::loopback())),
+        isolated(transport_modbus::ModbusTransport::loopback),
+        isolated(transport_bacnet::BacnetTransport::loopback),
+        isolated(transport_can_bus::CanTransport::loopback),
+        isolated(transport_iec_60870_5_104::Iec104Transport::loopback),
+        isolated(transport_dnp3::Dnp3Transport::loopback),
+        isolated(transport_cotp::CotpTransport::loopback),
+        isolated(transport_s7comm::S7Transport::loopback),
+        isolated(transport_secs_gem::SecsGemTransport::loopback),
+        isolated(transport_opc_ua::OpcUaTransport::loopback),
+        isolated(transport_hart::HartTransport::loopback),
+        isolated(transport_iso_tp::IsoTpTransport::loopback),
+        isolated(transport_ethernet::EthernetTransport::loopback),
+        isolated(transport_canopen::CanOpenTransport::loopback),
+        isolated(transport_ethercat::EtherCatTransport::loopback),
+        isolated(transport_ethernet_ip::EtherNetIpTransport::loopback),
+        isolated(transport_profinet::ProfinetTransport::loopback),
+        isolated(transport_io_link::IoLinkTransport::loopback),
+        isolated(transport_iec_61850::Iec61850Transport::loopback),
+        isolated(transport_j1939::J1939Transport::loopback),
+        isolated(transport_obd_ii::ObdTransport::loopback),
+        isolated(transport_uds::UdsTransport::loopback),
+        isolated(transport_m_bus::MBusTransport::loopback),
+        isolated(transport_wireless_m_bus::WirelessMBusTransport::loopback),
+        isolated(transport_bluetooth::BluetoothTransport::loopback),
+        isolated(transport_lorawan::LorawanTransport::loopback),
+        isolated(transport_zigbee::ZigbeeTransport::loopback),
+        isolated(transport_thread::ThreadTransport::loopback),
+        isolated(transport_knx::KnxTransport::loopback),
+        isolated(transport_wireless_hart::WirelessHartTransport::loopback),
+        isolated(transport_dds::DdsTransport::loopback),
     ]
 }
 
@@ -362,6 +357,10 @@ impl RoundTrip for UdpRoundTrip {
 
     fn ceiling(&self) -> Option<usize> {
         UdpTransport::loopback().ceiling()
+    }
+
+    fn refuses(&self, payload: &[u8]) -> Option<String> {
+        Looped(UdpTransport::loopback()).refuses(payload)
     }
 
     fn exchange(&self, payload: &[u8]) -> Exchange {

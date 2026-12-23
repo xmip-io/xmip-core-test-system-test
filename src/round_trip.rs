@@ -91,6 +91,7 @@ pub fn held(contract: Contract, arrived: Vec<u8>) -> Outcome {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
     use std::time::Instant;
 
     use super::*;
@@ -117,54 +118,101 @@ mod tests {
         assert_eq!(outcome, Outcome::Delivered);
     }
 
-    /// Every round at `stress` over `transports`: the level's payload for the
-    /// round, every contract, judged rather than waited on, and a failure
-    /// always carrying its reason. Returns how many rounds a transport refused
-    /// above its declared ceiling, and the lines for every other failure — a
-    /// transport that did not carry what it declares no ceiling against.
+    #[test]
+    fn a_size_limit_cannot_excuse_changed_bytes() {
+        struct Corrupt;
+
+        impl RoundTrip for Corrupt {
+            fn transport(&self) -> &'static str {
+                "corrupt"
+            }
+
+            fn ceiling(&self) -> Option<usize> {
+                Some(1)
+            }
+
+            fn exchange(&self, _: &[u8]) -> Exchange {
+                Exchange::Returned(vec![1, 0])
+            }
+        }
+
+        assert!(matches!(
+            probe(&Corrupt, Contract::Bytes, &[0, 1]),
+            Probe::Failed(why) if why.contains("did not match")
+        ));
+    }
+
+    enum Probe {
+        Delivered(&'static str),
+        SizeRefusal,
+        ContentRefusal,
+        Failed(String),
+    }
+
+    /// Only a refusal declared for this payload before sending is expected.
+    /// A failed exchange always fails the test, even above a size limit.
+    fn probe(transport: &dyn RoundTrip, contract: Contract, payload: &[u8]) -> Probe {
+        let started = Instant::now();
+        let (outcome, bytes) = round_trip_with(transport, contract, payload);
+        let took = started.elapsed();
+        let name = transport.transport();
+        let sent = payload.len();
+        assert!(
+            took < TIMEOUT * 3,
+            "{name}/{} took {took:?} at {sent} bytes: judged, never waited on",
+            contract.name()
+        );
+        match outcome {
+            Outcome::Delivered => {
+                assert_eq!(bytes, sent as u64);
+                Probe::Delivered(name)
+            }
+            Outcome::OneSided(why)
+                if !why.is_empty() && transport.refuses(payload).as_ref() == Some(&why) =>
+            {
+                assert_eq!(bytes, 0);
+                if transport.ceiling().is_some_and(|limit| sent > limit) {
+                    Probe::SizeRefusal
+                } else {
+                    Probe::ContentRefusal
+                }
+            }
+            Outcome::Failed(why) | Outcome::OneSided(why) => {
+                Probe::Failed(format!("{name}/{} at {sent} bytes: {why}", contract.name()))
+            }
+        }
+    }
+
     fn drive(transports: &[Box<dyn RoundTrip>], stress: Stress) -> (u64, Vec<String>) {
+        let mut pending: BTreeSet<_> = transports.iter().map(|t| t.transport()).collect();
         let mut refused = 0;
+        let mut content = 0;
+        let mut delivered = 0;
         let mut unexplained = Vec::new();
         for round in 1..=stress.rounds() {
             let size = stress.size_for(round);
-            // The level's workers, as the schedule drives them, so a datagram
-            // refused after its timeout holds up one worker, not the test.
             let judged = drive_pairs(transports, stress.workers(), |transport, contract| {
-                let payload = crate::stress::payload(contract, size);
-                let started = Instant::now();
-                let (outcome, bytes) = round_trip_with(transport, contract, &payload);
-                let ceiling = transport
-                    .ceiling()
-                    .or_else(|| (transport.transport() == "udp").then_some(65_507));
-                (
-                    format!("{}/{}", transport.transport(), contract.name()),
-                    payload.len(),
-                    outcome,
-                    bytes,
-                    started.elapsed(),
-                    ceiling,
-                )
+                probe(transport, contract, &crate::stress::payload(contract, size))
             });
-            for (pair, sent, outcome, bytes, took, ceiling) in judged {
-                assert!(
-                    took < TIMEOUT * 3,
-                    "{pair} took {took:?} at {sent} bytes: judged, never waited on"
-                );
-                match outcome {
-                    Outcome::Delivered => assert_eq!(bytes, sent as u64),
-                    Outcome::Failed(why) | Outcome::OneSided(why) => {
-                        assert!(!why.is_empty(), "a failure carries its reason");
-                        // udp declares no ceiling yet and cannot carry past a
-                        // datagram; that is the refusal expected.
-                        if ceiling.is_some_and(|limit| sent > limit) {
-                            refused += 1;
-                        } else {
-                            unexplained.push(format!("{pair} at {sent} bytes: {why}"));
-                        }
+            for result in judged {
+                match result {
+                    Probe::Delivered(name) => {
+                        pending.remove(name);
+                        delivered += 1;
                     }
+                    Probe::SizeRefusal => refused += 1,
+                    Probe::ContentRefusal => content += 1,
+                    Probe::Failed(reason) => unexplained.push(reason),
                 }
             }
         }
+        for name in pending {
+            unexplained.push(format!("{name} delivered no probes"));
+        }
+        eprintln!(
+            "{delivered} delivered, {refused} size refusals, {content} content refusals, {} failures",
+            unexplained.len()
+        );
         (refused, unexplained)
     }
 

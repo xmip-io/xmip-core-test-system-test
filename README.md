@@ -494,6 +494,29 @@ a reason, and no round exceeds three times the timeout. A ceiling is a fact
 about the protocol, written where it comes from; it is never set to make a test
 pass.
 
+Parallel Round Trip probes use separate simulated field and serial connections.
+Each probe owns its receive queue so another worker cannot take its reply.
+The driver counts declared size and content refusals separately. Every transport
+must deliver at least one probe. A changed byte, a failed contract or an
+unexpected refusal fails the run.
+
+On Linux, fast runs can consume every ephemeral TCP port before closed sockets
+leave `TIME_WAIT`. If listener binds fail for that reason, a private network
+namespace can give the run its own loopback port range. From the estate root,
+with the dependencies cached and unprivileged user namespaces enabled, run
+
+```sh
+unshare -Urn sh -ec '
+    ip link set lo up
+    echo 1024 65535 > /proc/sys/net/ipv4/ip_local_port_range
+    cargo test --locked --offline -p xmip-core-test-system-test --lib \
+        round_trip::tests::brutal_sizes_over_every_transport -- --ignored --exact --nocapture
+'
+```
+
+The port range lasts only inside the private namespace. The test still runs
+all workers and rounds and reports any bind failure.
+
 ### Tests at every level
 
 Scenarios include clean checks and a `chaos` test over three
