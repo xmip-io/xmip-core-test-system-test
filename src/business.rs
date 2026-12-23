@@ -32,7 +32,12 @@ fn environments() -> &'static [Environment] {
             .filter(|file| file.extension().is_some_and(|ext| ext == "xmip"))
             .collect();
         files.sort();
-        assert!(!files.is_empty());
+        assert_ne!(
+            files.len(),
+            0,
+            "no .xmip environments in {}",
+            directory.display()
+        );
         files.iter().map(|file| environment(file)).collect()
     })
 }
@@ -161,7 +166,7 @@ impl Case<'_> {
                 .collect(),
         });
         let result = self.flows[self.index()].advance(&mut instance, &event, 0);
-        assert_eq!(result.unwrap_err(), reason);
+        assert_eq!(result.err(), Some(reason));
         assert_eq!(checkpoint, process::form::written(&instance));
     }
 
