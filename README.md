@@ -500,22 +500,18 @@ The driver counts declared size and content refusals separately. Every transport
 must deliver at least one probe. A changed byte, a failed contract or an
 unexpected refusal fails the run.
 
-On Linux, fast runs can consume every ephemeral TCP port before closed sockets
-leave `TIME_WAIT`. If listener binds fail for that reason, a private network
-namespace can give the run its own loopback port range. From the estate root,
-with the dependencies cached and unprivileged user namespaces enabled, run
+Run Brutal Round Trip twice in succession with the host's normal TCP port range.
+The second run exercises the allocator while connections from the first run
+can still be in `TIME_WAIT`. Each run must pass with the configured workers,
+all edge sizes and no listener bind failures.
 
 ```sh
-unshare -Urn sh -ec '
-    ip link set lo up
-    echo 1024 65535 > /proc/sys/net/ipv4/ip_local_port_range
-    cargo test --locked --offline -p xmip-core-test-system-test --lib \
-        round_trip::tests::brutal_sizes_over_every_transport -- --ignored --exact --nocapture
-'
+cargo test --locked --offline -p xmip-core-test-system-test --lib \
+    round_trip::tests::brutal_sizes_over_every_transport -- --ignored --exact --nocapture
 ```
 
-The port range lasts only inside the private namespace. The test still runs
-all workers and rounds and reports any bind failure.
+See [Transport](../../../module/core/capability/transport/README.md#loopback-listeners)
+for how each worker reuses a port without sharing its connections.
 
 ### Tests at every level
 
