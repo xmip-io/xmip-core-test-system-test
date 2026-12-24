@@ -51,6 +51,7 @@ fn delivered(name: &str, (drop, port): (&Binding, &Binding), arrived: &Arrived) 
     std::fs::copy(folder(drop).join(name), folder(port).join(name)).expect("delivered");
     let deadline = Instant::now() + Duration::from_secs(5);
     while !arrived
+        .files
         .locked()
         .contains_key(&(name.to_owned(), port.placement.name.clone()))
     {
@@ -95,6 +96,21 @@ fn a_stalled_location_bounds_its_real_pending_files() {
         2
     );
     assert_eq!(carried.dropped.len(), 2);
+    let mut list = Vec::new();
+    carried
+        .pending_evidence(&mut list)
+        .expect("pending manifest");
+    let text = String::from_utf8(list).expect("utf8");
+    let manifest: toml::Value = toml::from_str(&text).expect("valid TOML");
+    let entries = manifest["pending"].as_array().expect("destinations");
+    assert_eq!(entries.len(), 2);
+    for entry in entries {
+        assert_eq!(
+            entry["location"].as_str(),
+            Some("Sales orders from Party-A")
+        );
+        assert!(entry.get("bytes").is_none());
+    }
 }
 
 #[test]
@@ -229,7 +245,7 @@ fn a_file_delivered_where_its_route_sends_it_is_fine_and_one_at_another_port_is_
         "taken off the Send Port's folder once judged"
     );
     assert!(
-        arrived.locked().is_empty(),
+        arrived.files.locked().is_empty(),
         "an arrival is let go of once judged"
     );
 
@@ -283,7 +299,12 @@ fn a_file_arriving_under_another_name_is_paired_with_its_drop_by_its_stamp() {
     let renamed = "8f3a2c1e-0b7d-4e59-9a61-2d4c8b7e1f00.edi";
     std::fs::copy(folder(&drop).join(&first), folder(&erp).join(renamed)).expect("delivered");
     let deadline = Instant::now() + Duration::from_secs(5);
-    while !arrived.locked().keys().any(|(file, _)| file == renamed) {
+    while !arrived
+        .files
+        .locked()
+        .keys()
+        .any(|(file, _)| file == renamed)
+    {
         assert!(Instant::now() < deadline, "{renamed} was never told of");
         std::thread::sleep(Duration::from_millis(5));
     }

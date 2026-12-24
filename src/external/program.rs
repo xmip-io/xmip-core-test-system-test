@@ -215,7 +215,7 @@ impl Arrival {
     /// the instant it was taken.
     pub fn told(self, arrived: &Arrived) {
         let at = instant_of(self.at_unix_nanos);
-        arrived.locked().entry((self.name, self.port)).or_insert(at);
+        arrived.record(self.name, self.port, at);
     }
 }
 

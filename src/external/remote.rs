@@ -258,7 +258,6 @@ mod tests {
     use std::net::TcpListener;
     use std::time::Instant;
 
-    use xcore::lock::Locked;
 
     use super::super::program::{Answer, Order};
     use super::super::serving;
@@ -392,11 +391,7 @@ mod tests {
             .place("", &claimant, "orders-0.edi", &order_bytes)
             .expect("put");
         let deadline = Instant::now() + REACH;
-        while !arrived
-            .locked()
-            .keys()
-            .any(|(file, _)| file == "orders-0.edi")
-        {
+        while !arrived.contains_file("orders-0.edi") {
             assert!(Instant::now() < deadline, "the receiver never told of it");
             std::thread::yield_now();
         }

@@ -307,7 +307,7 @@ fn main() -> ExitCode {
         dropping,
         carried,
     };
-    leave(
+    let passed = leave(
         &audit,
         &cluster,
         &mut ran,
@@ -318,22 +318,13 @@ fn main() -> ExitCode {
             reading(&mut snapshot, now_unix_nanos());
             snapshot
         },
+        restored,
     );
     publication.ended(root);
-    if let Some(files) = &ran.carried
-        && let Err(problem) = files.verify_delivery()
-    {
-        process_audit::fail(&audit, "delivery", problem);
-        if restored.is_ok() {
-            return ExitCode::FAILURE;
-        }
-    }
-    match restored {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(problem) => {
-            process_audit::fail(&audit, "chaos-recovery", problem);
-            ExitCode::FAILURE
-        }
+    if passed {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
     }
 }
 

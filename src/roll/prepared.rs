@@ -15,6 +15,16 @@ pub fn this_cluster() -> Result<(String, String, PathBuf), Error> {
         ));
     };
     let base = super::base(&cluster);
+    if base
+        .join(super::evidence::KEEP)
+        .try_exists()
+        .map_err(|error| Error::refused(error.to_string()))?
+    {
+        return Err(Error::refused(format!(
+            "Preserve the failed run at {} before restarting",
+            base.display()
+        )));
+    }
     unwritable::lifted(&base.join(unwritable::RECORD))?;
     #[expect(
         clippy::let_underscore_must_use,

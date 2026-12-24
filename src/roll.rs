@@ -3,6 +3,7 @@
 //! `main` and says what a roll does; this is the rest of it, as `cluster.rs`
 //! is the cluster process's.
 
+mod evidence;
 mod nodes;
 mod prepared;
 pub mod round;
@@ -50,10 +51,8 @@ impl std::fmt::Debug for Ran {
 /// to leave first, so it stops its own nodes on the way out and nothing is
 /// orphaned; every file dropped into the nodes the run started given its
 /// time to arrive, what was carried said and the far ends outside the
-/// cluster ended, then those nodes drained before what they keep goes
-/// with the run's `base`, and the cluster's file at `path`; the images go
-/// with them, and the stop is audited. What of `base` and `path` cannot be
-/// removed is left for `Stop-XmipTest`, which removes what a run left.
+/// cluster ended. Wait for the stores to stop before retaining a failed
+/// run or cleaning up a successful one. Return whether verification passed.
 #[expect(
     clippy::let_underscore_must_use,
     reason = "a run's leftovers are removed at best; Stop-XmipTest removes what is left"
@@ -65,25 +64,49 @@ pub fn leave(
     (spawned, served): (Option<Spawned>, Option<Served>),
     (base, path): (&Path, &Path),
     latest: impl FnMut() -> Snapshot,
-) {
+    restored: Result<(), Error>,
+) -> bool {
+    let mut passed = true;
     if let Some(mut spawned) = spawned {
         spawned.stop();
     }
     if let Some(carried) = ran.carried.as_mut() {
+        let start = std::time::Instant::now();
         carried.settle(cluster, latest);
+        println!(
+            "Delivery drain ended after {:?}: {}",
+            start.elapsed(),
+            carried.words()
+        );
     }
     let carried = ran.carried.as_ref().map_or_default(Carried::words);
     if let Some(Err(problem)) = ran.carried.as_mut().map(Carried::end) {
+        passed = false;
         process_audit::fail(audit, "far-ends", problem);
     }
     let mut taken = ran.dropping.as_ref().map_or_default(Dropping::words);
     if let Some(Err(why)) = ran.dropping.as_mut().map(Dropping::end) {
+        passed = false;
         taken = format!("{taken}; its far ends did not all stop: {why}");
     }
     if let Some(served) = served {
         served.stop();
     }
-    let _ = std::fs::remove_dir_all(base);
+    if let Some(files) = &ran.carried
+        && let Err(problem) = files.verify_delivery()
+    {
+        process_audit::fail(audit, "delivery", problem);
+        passed = false;
+    }
+    if let Err(problem) = restored {
+        process_audit::fail(audit, "chaos-recovery", problem);
+        passed = false;
+    }
+    if passed {
+        let _ = std::fs::remove_dir_all(base);
+    } else {
+        evidence::retain(base, ran.carried.as_ref());
+    }
     let _ = std::fs::remove_file(path);
     // This process still holds its own image, so Stop-XmipTest takes the
     // rest, and the next roll on this cluster clears the directory first.
@@ -98,6 +121,7 @@ pub fn leave(
             ("carried", &carried),
         ],
     );
+    passed
 }
 
 /// The topology of this round's `snapshot`, where a cluster process ran

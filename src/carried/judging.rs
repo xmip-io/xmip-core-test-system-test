@@ -4,7 +4,7 @@
 //! 2026-11-22, when the far ends outside the cluster came to carry the
 //! files (ADR-0028, amendment 2026-11-22).
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use observe::{Item, ItemKind};
 use xcore::lock::Locked;
@@ -18,7 +18,14 @@ impl Carried {
     /// Read the selected cluster's DMQ publications only while needed.
     pub fn settle(&mut self, root: &str, mut latest: impl FnMut() -> observe::Snapshot) {
         self.send_strike.lift();
-        let deadline = Instant::now() + LOST;
+        let started = Instant::now();
+        let budget = super::drain::budget(self.judged.slowest());
+        let mut drain = super::drain::Drain::new(started, self.progress(), budget);
+        println!(
+            "Delivery drain started (idle budget {budget:?}): {}",
+            self.words()
+        );
+        let mut reported = false;
         loop {
             let now = observe::now_unix_nanos();
             self.judge(root, now);
@@ -34,11 +41,26 @@ impl Carried {
             if !self.dead.missing() && self.dropped.values().all(|drop| drop.ports.is_empty()) {
                 return;
             }
-            let Some(left) = deadline.checked_duration_since(Instant::now()) else {
+            if !reported && started.elapsed() >= LOST {
+                println!("Still draining after {LOST:?}: {}", self.words());
+                reported = true;
+            }
+            let Some(left) = drain.remaining(Instant::now(), self.progress()) else {
+                eprintln!("Delivery drain stalled for {budget:?}: {}", self.words());
                 return;
             };
-            std::thread::sleep(left.min(Duration::from_millis(100)));
+            // DMQ snapshots have no receiver notification.
+            let wait = if self.dead.missing() {
+                left.min(budget / 600)
+            } else {
+                left
+            };
+            self.arrived.wait(wait);
         }
+    }
+
+    fn progress(&self) -> (u64, usize) {
+        (self.judged.tally().0, self.dead.confirmed())
     }
 
     /// Check the final destination and content of every routed test file.
@@ -86,7 +108,7 @@ impl Carried {
     /// is let go of as it is seen.
     pub(super) fn resolve(&mut self) {
         // Taken whole, the record let go of at once: the spots go on telling.
-        let told = std::mem::take(&mut *self.arrived.locked());
+        let told = std::mem::take(&mut *self.arrived.files.locked());
         for ((name, port), seen) in told {
             let Some(placed) = self.ports.get(&port) else {
                 continue;

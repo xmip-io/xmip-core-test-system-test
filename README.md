@@ -213,6 +213,22 @@ a bounded real backlog while other flows continue. Health and activity snapshots
 never wait for the producer's network I/O. The producer stops before recovery and
 queue settlement at shutdown. Displayed counts and rates remain node measurements.
 
+After the producer stops, only existing business cases can finish. Each intact
+delivery to its expected Send Port or distinct expected DMQ confirmation renews
+the wait. Receiver notifications wake the verifier. For DMQ it also samples
+the cluster snapshot. The idle budget is twice the slowest recently verified
+delivery across Locations, with a floor of 60 seconds. Set
+`XMIP_SYSTEM_TEST_DRAIN_IDLE_MS` to a positive millisecond count to override
+that budget. A stalled run fails with its remaining destinations.
+
+On final verification, recovery or shutdown failure, read the roll error log
+for the private evidence directory. It contains `run/` with the stopped local
+stores and, for delivery runs, `pending.toml` with one row per outstanding
+destination. Protect it like the original cluster data. It can contain test
+credentials, Ledger keys and payloads. Remove it manually after review.
+If the move fails, the runner marks the original directory and refuses to
+reuse it until the failed run has been moved aside.
+
 ### Watch storage failover in Operations
 
 The drill logs when Topology first reports the successor as primary.

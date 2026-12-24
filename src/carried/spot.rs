@@ -8,16 +8,42 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::Instant;
 
 use configure::placed::Placement;
 use node::artifact::{self, ArtifactKind};
-use xcore::lock::Locked;
+use xcore::lock::{Locked, Waited};
 
 /// Each file arrived, by name and Send Port, with the time when
 /// it was first seen whole there.
-pub type Arrived = Arc<Mutex<BTreeMap<(String, String), Instant>>>;
+pub type Arrived = Arc<Arrivals>;
+
+/// Wake the final verifier on arrivals, including ones reported by remote receivers.
+#[derive(Default, Debug)]
+pub struct Arrivals {
+    pub(super) files: Mutex<BTreeMap<(String, String), Instant>>,
+    changed: Condvar,
+}
+
+impl Arrivals {
+    #[cfg(test)]
+    pub(crate) fn contains_file(&self, name: &str) -> bool {
+        self.files.locked().keys().any(|(file, _)| file == name)
+    }
+
+    pub(crate) fn record(&self, name: String, port: String, at: Instant) {
+        self.files.locked().entry((name, port)).or_insert(at);
+        self.changed.notify_one();
+    }
+
+    pub(super) fn wait(&self, limit: std::time::Duration) {
+        let files = self.files.locked();
+        if files.is_empty() {
+            drop(self.changed.waited_for(files, limit));
+        }
+    }
+}
 
 /// Where a placed Location takes its files from, or a Send Port puts them.
 #[derive(Clone, Debug)]
@@ -73,10 +99,15 @@ pub fn delivery(root: &str, placement: &Placement) -> String {
 pub(super) fn seen(folder: &Path, port: &str, arrived: &Arrived, now: Instant) {
     // The folder read first: the record is held for the entries alone.
     let names = whole(folder);
-    let mut arrived = arrived.locked();
-    for name in names {
-        arrived.entry((name, port.to_string())).or_insert(now);
+    if names.is_empty() {
+        return;
     }
+    let mut files = arrived.files.locked();
+    for name in names {
+        files.entry((name, port.to_string())).or_insert(now);
+    }
+    drop(files);
+    arrived.changed.notify_one();
 }
 
 /// The name of every file whole in `folder`: none a send is still writing,

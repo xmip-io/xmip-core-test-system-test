@@ -47,7 +47,9 @@
 
 mod cases;
 mod dead;
+mod drain;
 mod dropping;
+mod evidence;
 mod judged;
 mod judging;
 pub(crate) mod scenarios;

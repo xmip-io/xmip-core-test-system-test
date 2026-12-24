@@ -79,6 +79,14 @@ impl Judged {
             .collect();
     }
 
+    pub(super) fn slowest(&self) -> Option<Duration> {
+        self.locations
+            .values()
+            .flat_map(|location| &location.took)
+            .copied()
+            .max()
+    }
+
     /// How many files arrived whole where their route sends them, and how
     /// many routed files arrived at all.
     #[must_use]

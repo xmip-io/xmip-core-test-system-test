@@ -14,6 +14,10 @@ impl Expected {
         self.waiting.insert(file.to_owned(), location.to_owned());
     }
 
+    pub(super) fn confirmed(&self) -> usize {
+        self.messages.len()
+    }
+
     pub(super) fn missing(&self) -> bool {
         !self.waiting.is_empty()
     }
