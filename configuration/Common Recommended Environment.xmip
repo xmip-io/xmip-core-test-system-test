@@ -509,12 +509,14 @@ name = "Order to cash documents from ERP"
 
 [[xmip_applications.receive_locations]]
 name = "Remittance advices from Party-E"
+from_party = "Party-E"
 receive_port = "Remittance advices"
 depth = "light"
 requires = ["firewall-party-e"]
 
 [[xmip_applications.receive_locations]]
 name = "Sales orders from Party-A"
+from_party = "Party-A"
 receive_port = "Sales orders"
 correlation = "Sales order stream"
 depth = "light"
@@ -522,6 +524,7 @@ requires = ["firewall-party-a"]
 
 [[xmip_applications.receive_locations]]
 name = "Sales orders from Party-C"
+from_party = "Party-C"
 receive_port = "Sales orders"
 correlation = "Sales order stream"
 depth = "light"
@@ -628,18 +631,21 @@ name = "Procure to pay documents from ERP"
 
 [[xmip_applications.receive_locations]]
 name = "Inventory reports from Party-D"
+from_party = "Party-D"
 receive_port = "Inventory"
 depth = "light"
 requires = ["firewall-party-d"]
 
 [[xmip_applications.receive_locations]]
 name = "Purchase order responses from Party-B"
+from_party = "Party-B"
 receive_port = "Purchase order responses"
 depth = "light"
 requires = ["firewall-party-b"]
 
 [[xmip_applications.receive_locations]]
 name = "Goods receipts from Party-C"
+from_party = "Party-C"
 receive_port = "Goods receipts"
 depth = "light"
 requires = ["firewall-party-c"]
