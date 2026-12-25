@@ -1,6 +1,8 @@
 //! A finite run through real services and external senders and receivers.
 //! Run once per selected configuration in a fresh System Test area.
 
+#[path = "business/handovers.rs"]
+mod handovers;
 #[cfg(test)]
 #[path = "business/ledger.rs"]
 mod ledger;
@@ -70,6 +72,10 @@ fn business_receipts() {
             break;
         }
     }
+    let watch = xmip_core_test_system_test::real::gathered(&nodes, &roster, &root)
+        .expect("live Operations publications");
+    let measured = handovers::check(&watch);
+    drop(watch);
     let receipts: std::collections::BTreeMap<_, _> = traffic
         .business_receipts()
         .map(|(name, count)| (name.to_owned(), count))
@@ -79,6 +85,7 @@ fn business_receipts() {
     let verdict = traffic.verify_receipts(&root);
     traffic.end().expect("stop external machines");
     verdict.expect("all routed Streams delivered whole");
+    measured.expect("Topology handovers");
     assert_eq!(receipts.len(), 9);
     assert!(receipts.values().all(|count| *count == 2));
 }

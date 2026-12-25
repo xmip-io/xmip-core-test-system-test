@@ -60,6 +60,7 @@ pub fn cluster_topology(
     let members = roster.members();
     let root = cluster_root();
     let mut topology = Topology {
+        handovers: None,
         source: format!("System Tests — cluster {}", draw::label(&root)),
         observed_unix_nanos: now,
         nodes: draw::members(snapshot, &root, &members),

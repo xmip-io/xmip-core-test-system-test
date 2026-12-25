@@ -156,9 +156,11 @@ pub fn drawn(
         let handed = relayed && spawned.is_some();
         let now = now_unix_nanos();
         let mut drawn = cluster_topology(snapshot, roster, handed, hops, (spread, real), now);
-        for (name, drawing) in drawings {
-            drawn.merge(name, drawing);
-        }
+        drawn.merge_each(
+            drawings
+                .iter()
+                .map(|(name, drawing)| (name.as_str(), drawing)),
+        );
         observe::topology::relate::carried(&mut drawn);
         window.state(&mut drawn, snapshot);
         drawn

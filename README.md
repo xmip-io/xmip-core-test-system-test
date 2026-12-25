@@ -15,6 +15,12 @@ and checkpoint recovery across the shipped environment configurations.
 ConfiguredFlows carries all nine designs through the running nodes and checks
 each delivery before the next event in that case. The separate `business_live`
 test runs two passes through each selected cluster and reports receipts.
+It also compares per-publisher Journey and byte counters from the real
+consumers with the configured hand-overs in the live Operations drawing.
+Before accepting a reading it reconciles remote Journey totals with
+Subscription pickups at each publisher. Where the publisher can also
+consume the work, only the remote share belongs on the map. Local work
+creates no inter-node traffic.
 
 Its scenario is a round trip: send a payload, catch it, check it came back
 whole. It runs that over every transport by every content contract, on a
