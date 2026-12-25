@@ -287,6 +287,7 @@ fn spawned(
         .arg("--configuration")
         .arg(configuration)
         .args(["--console", "--purpose", "test"])
+        .env("XMIP_INSTALLATION_MODE", "Test")
         .env(runtime::declared::DIRECTORY_VARIABLE, area.join("process"))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
