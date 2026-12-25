@@ -201,7 +201,12 @@ pub(super) fn sustain(
 ) -> (Served, Carried) {
     let baseline: InstancesCount = counts(&traffic);
     let audit = process_audit::program("business-recovery");
-    let drill = Drill::start(services, audit, Chaos::new(Stress::Chaos));
+    let drill = Drill::start(
+        services,
+        audit,
+        Chaos::new(Stress::Chaos),
+        xmip_core_test_system_test::Budget::new(Some(duration), 1.0),
+    );
     let producer = Traffic::start(traffic, root, Stress::Normal);
     let deadline = Instant::now() + duration;
     let mut view = watch.gathered();

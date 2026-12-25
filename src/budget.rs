@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 /// The two limits of a roll: an optional maximum wall-clock time, and a factor
 /// on time (`1.0` is real time; smaller runs simulated time faster).
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Budget {
     max: Option<Duration>,
     factor: f64,
@@ -55,7 +55,11 @@ impl Budget {
     /// the roll.
     #[must_use]
     pub fn expired(&self) -> bool {
-        self.max.is_some_and(|max| self.started.elapsed() >= max)
+        self.expired_after(self.started.elapsed())
+    }
+
+    fn expired_after(&self, elapsed: Duration) -> bool {
+        self.max.is_some_and(|max| elapsed >= max)
     }
 }
 
@@ -108,5 +112,16 @@ mod tests {
     #[test]
     fn a_zero_maximum_is_already_expired() {
         assert!(Budget::new(Some(Duration::ZERO), 1.0).expired());
+    }
+
+    #[test]
+    fn the_drill_shares_the_rolls_deadline_even_when_simulation_is_accelerated() {
+        let end = Duration::from_mins(15);
+        let roll = Budget::new(Some(end), 0.001);
+        let drill = roll.clone();
+        assert_eq!(drill.started, roll.started);
+        assert!(!drill.expired_after(end.saturating_sub(Duration::from_millis(1))));
+        assert!(drill.expired_after(end));
+        assert!(drill.expired_after(end.saturating_add(Duration::from_millis(65))));
     }
 }

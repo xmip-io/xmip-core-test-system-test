@@ -239,7 +239,12 @@ fn main() -> ExitCode {
         || (environment::storage_failover(&cluster) && stress == Stress::Normal);
     let failover = if watch {
         served.take().map(|nodes| {
-            xmip_core_test_system_test::chaos::Drill::start(nodes, audit.clone(), lifecycle)
+            xmip_core_test_system_test::chaos::Drill::start(
+                nodes,
+                audit.clone(),
+                lifecycle,
+                budget.clone(),
+            )
         })
     } else {
         None

@@ -11,7 +11,6 @@
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::sync::PoisonError;
 use std::time::{Duration, Instant};
 
 use configure::placed::{Placed, Placement};
@@ -154,20 +153,10 @@ fn each_far_end_is_a_process_behind_the_firewall_through_its_openings_alone() {
     std::fs::copy(dropping.join("orders-0.edi"), out.join("orders-0.edi"))
         .expect("the document should be delivered");
     let deadline = Instant::now() + Duration::from_secs(5);
-    loop {
-        let told = arrived
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .keys()
-            .find(|(name, _)| name == "orders-0.edi")
-            .map(|(_, at)| at.clone());
-        if let Some(at_port) = told {
-            assert_eq!(at_port, port);
-            break;
-        }
-        assert!(Instant::now() < deadline, "the receiver never told of it");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    let at_port = arrived
+        .port_by("orders-0.edi", deadline)
+        .expect("the receiver never told of it");
+    assert_eq!(at_port, port);
     assert!(
         taken_into.join("orders-0.edi").is_file(),
         "into the receiver's folder"

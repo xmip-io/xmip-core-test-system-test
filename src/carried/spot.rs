@@ -27,6 +27,19 @@ pub struct Arrivals {
 }
 
 impl Arrivals {
+    /// Wait for a named delivery and report the Send Port that received it.
+    #[must_use]
+    pub fn port_by(&self, name: &str, deadline: Instant) -> Option<String> {
+        let mut files = self.files.locked();
+        loop {
+            if let Some((_, port)) = files.keys().find(|(file, _)| file == name) {
+                return Some(port.clone());
+            }
+            let left = deadline.checked_duration_since(Instant::now())?;
+            (files, _) = self.changed.waited_for(files, left);
+        }
+    }
+
     #[cfg(test)]
     pub(crate) fn contains_file(&self, name: &str) -> bool {
         self.files.locked().keys().any(|(file, _)| file == name)
@@ -34,7 +47,7 @@ impl Arrivals {
 
     pub(crate) fn record(&self, name: String, port: String, at: Instant) {
         self.files.locked().entry((name, port)).or_insert(at);
-        self.changed.notify_one();
+        self.changed.notify_all();
     }
 
     pub(super) fn wait(&self, limit: std::time::Duration) {

@@ -252,7 +252,12 @@ pub struct Drill {
 impl Drill {
     /// Start a drill for exactly two dedicated stores in this run.
     #[must_use]
-    pub fn start(mut nodes: Served, audit: ProgramAudit, lifecycle: Option<Chaos>) -> Self {
+    pub fn start(
+        mut nodes: Served,
+        audit: ProgramAudit,
+        lifecycle: Option<Chaos>,
+        budget: crate::Budget,
+    ) -> Self {
         let stores = nodes
             .names()
             .into_iter()
@@ -304,6 +309,12 @@ impl Drill {
                     }
                     Err(RecvTimeoutError::Disconnected) => break,
                     Err(RecvTimeoutError::Timeout) => {}
+                }
+                // The publisher can still be finishing a round or draining
+                // deliveries. Never inject a fault after its wall-clock limit.
+                // Stay connected until finish, which still checks recovery.
+                if budget.expired() {
+                    continue;
                 }
                 let now = drill.control.since.elapsed();
                 drill.sample(&mut nodes, report.pair, reported.elapsed(), now, &audit);
