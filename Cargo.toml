@@ -332,7 +332,7 @@ authorize-party = { workspace = true }
 context = { workspace = true }
 
 # The retention and archiving axis: the Retention test drives the
-# real retention policy (keep, archive, delete by age) and the real archive store
+# retention rules (keep or archive by age) and the archive store
 # over a logical clock, so an item's lifecycle is exercised, not mocked.
 retain = { workspace = true }
 archive = { workspace = true }

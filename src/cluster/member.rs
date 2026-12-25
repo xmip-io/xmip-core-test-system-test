@@ -3,7 +3,9 @@
 
 use std::path::PathBuf;
 use std::process::{Child, ExitStatus};
-use std::time::Instant;
+use std::time::{Duration, Instant};
+
+use super::liveness::Progress;
 
 use observe::topology::draw::{ALIVE, system_process};
 use observe::{Health, HealthRecord, Snapshot};
@@ -33,6 +35,7 @@ pub(super) struct Member {
     beat: Option<Instant>,
     beat_text: String,
     rounds: u64,
+    progress: Progress,
     /// The round count the published snapshot was last read at: the file is
     /// read and parsed again only when the beat says another round is done
     /// (the owner, 2026-09-26: more than a millisecond is wrong).
@@ -57,6 +60,7 @@ impl Member {
             beat: None,
             beat_text: String::new(),
             rounds: 0,
+            progress: Progress::default(),
             read_at: None,
             parses: 0,
         }
@@ -73,6 +77,7 @@ impl Member {
         self.since = Instant::now();
         self.beat = None;
         self.rounds = 0;
+        self.progress = Progress::default();
         self.read_at = None;
         self.beat_text.clear();
         self.published = Snapshot::new();
@@ -120,7 +125,10 @@ impl Member {
         if let Ok(text) = std::fs::read_to_string(heartbeat::beside(&self.path))
             && text != self.beat_text
         {
-            if let Some(beat) = Beat::read(&text) {
+            if let Some(beat) = Beat::read(&text)
+                && beat.rounds > self.rounds
+            {
+                self.progress.advanced(Instant::now());
                 self.rounds = beat.rounds;
             }
             self.beat = Some(Instant::now());
@@ -166,7 +174,12 @@ impl Member {
     /// Published at `<node>/system-process` (the System Process the node is,
     /// ADR-0053) — until 2026-09-19 at `<node>/process`, which is a `P` node's
     /// stage of the message path and must not be shared with it.
-    pub(super) fn process_record(&self, now: i64) -> HealthRecord {
+    pub(super) fn process_record(
+        &self,
+        now: i64,
+        silence: Duration,
+        configured: Option<Duration>,
+    ) -> HealthRecord {
         let restarted = format!(
             "restarted {} time(s) after it stopped beating (hung)",
             self.restarts
@@ -184,6 +197,14 @@ impl Member {
                 Health::Working,
                 20,
                 "starting: beating, its first round under way".to_string(),
+            ),
+            (None, _) if self.progress.stalled(Instant::now(), silence, configured) => (
+                Health::Stressed,
+                60,
+                format!(
+                    "heartbeat continues but no progress since round {}",
+                    self.rounds
+                ),
             ),
             (None, 0) => (Health::Fine, 0, ALIVE.to_string()),
             (None, _) => (Health::Stressed, 60, format!("{ALIVE}; {restarted}")),

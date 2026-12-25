@@ -172,6 +172,7 @@ fn main() -> ExitCode {
         mut carried,
         runs_as,
     } = or_refuse(&audit, nodes(&cluster, &base, stress));
+    let gatherer = or_refuse(&audit, real::gathered(&real_nodes, &roster, root));
     let relayed = or_refuse(&audit, relayed(&chosen, &simulated));
     // Every node read, none simulated: the configured flows with real
     // documents, and nothing else (ADR-0028, amendment 2026-11-11).
@@ -231,7 +232,6 @@ fn main() -> ExitCode {
     let idle = Activity::with_capacity(1);
     // What the real nodes and those started as xmip-service published, and
     // what each drew of itself, followed by the runtime's one gatherer.
-    let gatherer = or_refuse(&audit, real::gathered(&real_nodes, &roster, root));
     let mut reading = |snapshot: &mut Snapshot, now| gatherer.gathered().merged(snapshot, now);
     let drawing = Drawing::of(&roster, relayed, &spread, &real_names);
     let lifecycle = Chaos::new(stress);
@@ -292,22 +292,34 @@ fn main() -> ExitCode {
         );
         println!("  headroom: {}", headroom.describe());
 
-        if limit.is_some_and(|limit| round >= limit) || budget.expired() {
+        if spawned.as_ref().is_some_and(|child| !child.alive())
+            || limit.is_some_and(|limit| round >= limit)
+            || budget.expired()
+        {
             break;
         }
         std::thread::sleep(real);
     }
 
-    let carried = traffic.map(|traffic| or_refuse(&audit, traffic.finish()));
-    let restored = match failover {
-        Some(test) => {
-            let (nodes, result) = or_refuse(&audit, test.finish());
-            served = Some(nodes);
-            result
+    let (carried, traffic_failed) = match traffic.map(Traffic::finish).transpose() {
+        Ok(carried) => (carried, false),
+        Err(problem) => {
+            process_audit::fail(&audit, "traffic-finish", problem);
+            (None, true)
         }
+    };
+    let restored = match failover {
+        Some(test) => match test.finish() {
+            Ok((nodes, result)) => {
+                served = Some(nodes);
+                result
+            }
+            Err(problem) => Err(problem),
+        },
         None => Ok(()),
     };
     let mut ran = Ran {
+        traffic_failed,
         round,
         dropping,
         carried,

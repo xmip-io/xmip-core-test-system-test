@@ -24,10 +24,11 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use archive::{ArchiveError, ArchiveItem, ArchiveReceipt, ArchiveStore};
+use archive::{ArchiveItem, ArchiveStore};
+use archive_file::FileArchive;
+use file::temporary::Folder;
 use observe::{HealthRecord, Snapshot};
-use retain::{RetentionAction, RetentionPolicy};
-use xcore::lock::Locked;
+use retain::{RetentionAction, RetentionPolicy, RetentionRule, Rules};
 
 use crate::fault::fires_keyed;
 use crate::schedule::CONTRACTS;
@@ -51,50 +52,18 @@ const KEEP_DAYS: u64 = 90;
 /// jump in simulated time cannot burst the working set in a single round.
 const MAX_DAYS_PER_TICK: u64 = 60;
 
-/// The retention window as a real [`RetentionPolicy`]: keep while young, then
-/// archive. Never delete (ADR-0040). The one the test consults and the
-/// verdict checks.
-#[derive(Debug)]
-struct Windows;
-
-impl RetentionPolicy for Windows {
-    fn action_for(&self, _data_type: &str, age: Duration) -> RetentionAction {
-        if age.as_secs() / SECONDS_PER_DAY < KEEP_DAYS {
-            RetentionAction::Keep
-        } else {
-            RetentionAction::Archive
-        }
-    }
-}
-
-/// An in-memory archive store: it keeps what it is given, and refuses an item
-/// whose identifier is marked poisoned — how the scenario exercises the store's
-/// error path without a real backend failing.
-#[derive(Debug, Default)]
-struct MemoryArchive {
-    held: std::sync::Mutex<Vec<ArchiveItem>>,
-}
-
-impl ArchiveStore for MemoryArchive {
-    fn archive(&self, item: ArchiveItem) -> Result<ArchiveReceipt, ArchiveError> {
-        if item.identifier.starts_with("poison-") {
-            return Err(ArchiveError {
-                message: format!("the archive store rejected {}", item.identifier),
-            });
-        }
-        let location = format!("mem://{}/{}", item.data_type, item.identifier);
-        self.held.locked().push(item);
-        Ok(ArchiveReceipt {
-            location,
-            checksum: None,
-        })
-    }
-
-    fn restore(&self, receipt: &ArchiveReceipt) -> Result<ArchiveItem, ArchiveError> {
-        Err(ArchiveError {
-            message: format!("restore is not exercised: {}", receipt.location),
-        })
-    }
+/// Configure the production rule evaluator for the scenario's content classes.
+fn policy() -> Rules {
+    Rules(
+        CONTRACTS
+            .iter()
+            .map(|contract| RetentionRule {
+                data_type: contract.name().to_string(),
+                age: Duration::from_secs(KEEP_DAYS * SECONDS_PER_DAY),
+                action: RetentionAction::Archive,
+            })
+            .collect(),
+    )
 }
 
 /// One item the test is looking after, stamped with the simulated second it
@@ -131,8 +100,8 @@ impl Sweep {
 #[derive(Debug)]
 pub struct Retention {
     node: String,
-    policy: Windows,
-    store: MemoryArchive,
+    policy: Rules,
+    folder: Folder,
     live: Vec<Item>,
     archived: Vec<Item>,
     round: u64,
@@ -149,8 +118,8 @@ impl Retention {
     pub fn new(node: impl Into<String>) -> Self {
         Self {
             node: node.into(),
-            policy: Windows,
-            store: MemoryArchive::default(),
+            policy: policy(),
+            folder: Folder::new("retention"),
             live: Vec::new(),
             archived: Vec::new(),
             round: 0,
@@ -224,46 +193,56 @@ impl Retention {
 
     /// Sweep live items: retain the young, archive the aged. Nothing is deleted.
     fn sweep_live(&mut self, now_secs: u64, leaks: &mut Leaks) {
-        let mut kept = Vec::new();
+        let mut due = Vec::new();
         for item in std::mem::take(&mut self.live) {
             let age = Self::age_of(now_secs, &item);
-            match self.policy.action_for(item.contract.name(), age) {
-                RetentionAction::Keep => kept.push(item),
-                RetentionAction::Archive => self.try_archive(item, leaks, &mut kept),
+            let name = item.contract.name();
+            let expired = age.as_secs() / SECONDS_PER_DAY >= KEEP_DAYS;
+            let archive = self.policy.action_for(name, age) == RetentionAction::Archive;
+            if archive != expired || (expired && self.miss("archive-skip", item.contract)) {
+                leaks.retain.insert(name);
+            } else if archive && self.miss("archive-fault", item.contract) {
+                leaks.archive.insert(name);
+            } else if archive {
+                due.push(item);
+                continue;
             }
+            self.live.push(item);
         }
-        self.live = kept;
-    }
 
-    /// Archive one aged item, or record the leak: a missed sweep leaves it live
-    /// (retain leak); a store refusal leaves it live (archive fault).
-    fn try_archive(&mut self, item: Item, leaks: &mut Leaks, kept: &mut Vec<Item>) {
-        let name = item.contract.name();
-        if self.miss("archive-skip", item.contract) {
-            leaks.retain.insert(name);
-            kept.push(item);
+        if due.is_empty() {
             return;
         }
-
-        let poisoned = self.miss("archive-fault", item.contract);
-        let identifier = if poisoned {
-            format!("poison-{name}#{}", item.id)
+        if self.restored(&due) {
+            self.archived.extend(due);
         } else {
-            format!("{name}#{}", item.id)
-        };
-        let archive_item = ArchiveItem {
-            data_type: name.to_string(),
-            identifier,
-            bytes: Vec::new(),
-            metadata: Vec::new(),
-        };
-
-        if self.store.archive(archive_item).is_err() {
-            leaks.archive.insert(name);
-            kept.push(item);
-        } else {
-            self.archived.push(item);
+            for item in due {
+                leaks.archive.insert(item.contract.name());
+                self.live.push(item);
+            }
         }
+    }
+
+    /// One durable file per sweep, with every record in arrival order.
+    /// Reopen the store and check its receipt before releasing any live item.
+    fn restored(&self, due: &[Item]) -> bool {
+        let mut bytes = Vec::new();
+        for item in due {
+            bytes.extend_from_slice(&item.id.to_le_bytes());
+            bytes.extend_from_slice(&item.created_secs.to_le_bytes());
+            bytes.extend_from_slice(item.contract.name().as_bytes());
+            bytes.push(0);
+        }
+        let batch = ArchiveItem {
+            data_type: "retention".to_string(),
+            identifier: self.round.to_string(),
+            bytes,
+            metadata: vec![("records".to_string(), due.len().to_string())],
+        };
+        FileArchive::new(&self.folder)
+            .archive(batch.clone())
+            .and_then(|receipt| FileArchive::new(&self.folder).restore(&receipt))
+            .is_ok_and(|restored| restored == batch)
     }
 
     /// Whether a sweep of the given kind is missed for this class this round.
@@ -315,7 +294,7 @@ impl Retention {
 
     fn retain_line(&self, contract: Contract, leaks: &Leaks) -> String {
         if leaks.retain.contains(contract.name()) {
-            "retention leak: an item past its window is still live".to_string()
+            "retention leak: a decision missed its retention window".to_string()
         } else {
             format!("{} retained within the window", self.count_live(contract))
         }
@@ -323,7 +302,7 @@ impl Retention {
 
     fn archive_line(&self, contract: Contract, leaks: &Leaks) -> String {
         if leaks.archive.contains(contract.name()) {
-            "the archive store refused an item".to_string()
+            "archive leak: an item could not be archived and restored".to_string()
         } else {
             format!("{} archived", self.count_archived(contract))
         }
@@ -371,8 +350,24 @@ mod tests {
     }
 
     #[test]
+    fn a_bad_policy_and_a_broken_archive_cannot_report_success() {
+        let mut test = Retention::new(scope("retention"));
+        test.create_through(SECONDS_PER_DAY);
+        let expired = (KEEP_DAYS + 1) * SECONDS_PER_DAY;
+        test.policy = Rules(Vec::new());
+        let mut leaks = Leaks::default();
+        test.sweep_live(expired, &mut leaks);
+        assert_eq!(leaks.retain.len(), CONTRACTS.len());
+        test.policy = policy();
+        std::fs::write(test.folder.join("retention"), b"blocked").expect("occupy directory");
+        test.sweep_live(expired, &mut leaks);
+        assert_eq!(leaks.archive.len(), CONTRACTS.len());
+        assert_eq!(test.live.len(), CONTRACTS.len());
+    }
+
+    #[test]
     fn the_windows_policy_keeps_then_archives_and_never_deletes() {
-        let policy = Windows;
+        let policy = policy();
         let at_days = |days: u64| Duration::from_secs(days * SECONDS_PER_DAY);
         assert_eq!(
             policy.action_for("json", Duration::ZERO),

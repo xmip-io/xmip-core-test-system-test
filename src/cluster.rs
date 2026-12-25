@@ -80,6 +80,7 @@ pub struct Cluster {
     orders: Orders,
     /// How a node shows it is alive, and when its silence is a hang.
     liveness: Liveness,
+    progress_limit: Option<Duration>,
     nodes: Vec<Member>,
     /// The cluster's view as last assembled, rebuilt only when something in
     /// it changed: a node's round read, or what the cluster says of a
@@ -145,6 +146,11 @@ impl Cluster {
             shared: shared.to_path_buf(),
             orders: orders.clone(),
             liveness,
+            progress_limit: std::env::var("XMIP_SYSTEM_TEST_PROGRESS_MS")
+                .ok()
+                .and_then(|raw| raw.trim().parse::<u64>().ok())
+                .filter(|ms| *ms > 0)
+                .map(Duration::from_millis),
             nodes: Vec::new(),
             view: Snapshot::new(),
             said: Vec::new(),
@@ -234,7 +240,7 @@ impl Cluster {
         let records: Vec<_> = self
             .nodes
             .iter()
-            .map(|node| node.process_record(now))
+            .map(|node| node.process_record(now, self.liveness.silence(), self.progress_limit))
             .collect();
         let same = records
             .iter()

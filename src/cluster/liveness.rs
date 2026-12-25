@@ -14,7 +14,34 @@
 //! hang. How long a round takes decides nothing about whether a node is
 //! alive.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+/// Progress is evidence for the board only. A long round is never a reason
+/// to kill a node whose independent heartbeat still arrives.
+#[derive(Default)]
+pub(super) struct Progress {
+    last: Option<Instant>,
+    previous: Duration,
+}
+
+impl Progress {
+    pub(super) fn advanced(&mut self, now: Instant) {
+        if let Some(last) = self.last.replace(now) {
+            self.previous = now.saturating_duration_since(last);
+        }
+    }
+
+    pub(super) fn stalled(
+        &self,
+        now: Instant,
+        silence: Duration,
+        configured: Option<Duration>,
+    ) -> bool {
+        let allowance = configured.unwrap_or_else(|| silence.max(self.previous.saturating_mul(2)));
+        self.last
+            .is_some_and(|last| now.saturating_duration_since(last) > allowance)
+    }
+}
 
 /// How the cluster judges a node's liveness, and the beat interval it tells
 /// every node it starts, so the node and its judge agree.
@@ -59,6 +86,21 @@ mod tests {
 
     const fn secs(seconds: u64) -> Duration {
         Duration::from_secs(seconds)
+    }
+
+    #[test]
+    fn only_a_completed_round_starts_the_progress_watch() {
+        let mut progress = Progress::default();
+        let now = Instant::now();
+        assert!(!progress.stalled(now + secs(90), secs(10), None));
+        progress.advanced(now);
+        assert!(progress.stalled(now + secs(11), secs(10), None));
+        progress.advanced(now + secs(12));
+        assert!(!progress.stalled(now + secs(35), secs(10), None));
+        assert!(progress.stalled(now + secs(37), secs(10), None));
+        assert!(progress.stalled(now + secs(18), secs(10), Some(secs(5))));
+        progress.advanced(now + secs(38));
+        assert!(!progress.stalled(now + secs(38), secs(10), None));
     }
 
     /// The owner's ten seconds, 2026-09-26: silent from the start is starting

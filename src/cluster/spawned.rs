@@ -17,7 +17,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use observe::Snapshot;
+use observe::topology::draw::system_process;
+use observe::{Health, HealthRecord, Snapshot, now_unix_nanos};
 
 use super::Orders;
 use crate::handoff::Hop;
@@ -34,6 +35,7 @@ const STOP_WAIT: Duration = Duration::from_secs(10);
 #[derive(Debug)]
 pub struct Spawned {
     child: Option<Child>,
+    exit: Option<std::process::ExitStatus>,
     /// The directory the cluster shares with its nodes; `stop` in it is how
     /// the whole tree is asked to leave.
     shared: PathBuf,
@@ -95,6 +97,7 @@ impl Spawned {
             .spawn()?;
         Ok(Self {
             child: Some(child),
+            exit: None,
             shared: shared.to_path_buf(),
             path: path.to_path_buf(),
             text: String::new(),
@@ -109,7 +112,7 @@ impl Spawned {
         let started = Instant::now();
         loop {
             self.reap();
-            if self.read() || !self.alive() || started.elapsed() > GRACE {
+            if !self.alive() || self.read() || started.elapsed() > GRACE {
                 break;
             }
             std::thread::sleep(Duration::from_millis(25));
@@ -122,6 +125,12 @@ impl Spawned {
     #[must_use]
     pub fn hops(&self) -> &[Hop] {
         &self.hops
+    }
+
+    /// The status of a cluster that left before the roll asked it to.
+    pub(crate) fn unexpected_exit(&mut self) -> Option<std::process::ExitStatus> {
+        self.reap();
+        self.exit
     }
 
     /// Whether the cluster process is still running.
@@ -185,9 +194,21 @@ impl Spawned {
 
     fn reap(&mut self) {
         if let Some(child) = self.child.as_mut()
-            && let Ok(Some(_)) = child.try_wait()
+            && let Ok(Some(status)) = child.try_wait()
         {
             self.child = None;
+            self.exit = Some(status);
+            self.hops.clear();
+            self.text.clear();
+            self.published = Snapshot::new();
+            self.published.record_health(HealthRecord {
+                scope: system_process(&crate::support::cluster_root()),
+                health: Health::Done,
+                severity: 90,
+                evidence: format!("cluster process exited with {status}"),
+                observed_unix_nanos: now_unix_nanos(),
+            });
+            self.ask_to_leave();
         }
     }
 }

@@ -1,5 +1,12 @@
 # xmip-core-test-system-test
 
+A node that keeps beating but stops completing rounds reports **Stressed**.
+The first round has no progress deadline. After that the warning uses the
+longer of the heartbeat silence allowance and twice the previous observed
+round interval. Set `XMIP_SYSTEM_TEST_PROGRESS_MS` to a positive number of
+milliseconds to override it. The next completed round clears the warning.
+Only heartbeat loss triggers a restart.
+
 **The Xmip System Tests.** One integration test — the **RoundTrip test** — over
 the whole estate, over time. **Common Recommended Environment** is the primary test fixture.
 

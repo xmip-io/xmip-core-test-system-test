@@ -36,6 +36,7 @@ pub struct Ran {
     pub round: u64,
     pub dropping: Option<Dropping>,
     pub carried: Option<Carried>,
+    pub traffic_failed: bool,
 }
 
 impl std::fmt::Debug for Ran {
@@ -66,8 +67,12 @@ pub fn leave(
     latest: impl FnMut() -> Snapshot,
     restored: Result<(), Error>,
 ) -> bool {
-    let mut passed = true;
+    let mut passed = !ran.traffic_failed;
     if let Some(mut spawned) = spawned {
+        if let Some(status) = spawned.unexpected_exit() {
+            process_audit::fail(audit, "cluster-process", status);
+            passed = false;
+        }
         spawned.stop();
     }
     if let Some(carried) = ran.carried.as_mut() {

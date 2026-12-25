@@ -150,8 +150,11 @@ pub(super) fn cluster_text(
         }
     }
     let tester = runtime::plane::local::running_as().map_err(Error::told)?;
-    let mut operators = vec![Value::String(tester.clone())];
-    operators.extend(testers()?.into_iter().map(Value::String));
+    let certificates = testers()?;
+    let cluster_tester = file
+        .get_mut("operate")
+        .and_then(Value::as_table_mut)
+        .is_some_and(|operate| resolve_tester(operate, &tester));
     for (name, declares) in declared {
         let node = table(&mut file, &["nodes", name]);
         node.insert("roles".to_string(), Value::String(declares.words()));
@@ -173,7 +176,23 @@ pub(super) fn cluster_text(
             "relay".to_string(),
             Value::Array(vec![Value::String(tester.clone())]),
         );
-        operate.insert("operators".to_string(), Value::Array(operators.clone()));
+        let assigned = resolve_tester(operate, &tester) || cluster_tester;
+        let operators = operate
+            .entry("operators")
+            .or_insert_with(|| Value::Array(Vec::new()))
+            .as_array_mut()
+            .ok_or_else(|| Error::told("[operate] operators must be a list".to_string()))?;
+        if !assigned {
+            operators.push(Value::String(tester.clone()));
+        }
+        for certificate in &certificates {
+            if !operators
+                .iter()
+                .any(|entry| entry.as_str() == Some(certificate))
+            {
+                operators.push(Value::String(certificate.clone()));
+            }
+        }
         if let Some((_, at)) = serving
             .iter()
             .find(|(serving, _)| *serving == name.as_str())
@@ -183,6 +202,23 @@ pub(super) fn cluster_text(
         }
     }
     toml::to_string(&file).map_err(|error| Error::failed("the cluster's file", error))
+}
+
+/// Only the local development and test harness expands a role marker.
+fn resolve_tester(operate: &mut Table, tester: &str) -> bool {
+    let mut assigned = false;
+    for list in ["observers", "operators", "developers"] {
+        if let Some(Value::Array(names)) = operate.get_mut(list) {
+            for entry in names {
+                let Value::String(name) = entry else { continue };
+                if name.trim() == "*" {
+                    *name = tester.to_string();
+                }
+                assigned |= name.trim() == tester;
+            }
+        }
+    }
+    assigned
 }
 
 /// The testers: every person whose operator certificate the System Tests'
@@ -373,6 +409,20 @@ mod tests {
         }
         crate::reference_environment::firewall().expect("every placement has its opening");
         crate::reference_environment::proxies().expect("proxy settings agree");
+    }
+
+    #[test]
+    fn only_the_requested_test_role_gets_the_current_account() {
+        for role in ["observers", "operators", "developers"] {
+            let mut roles = Table::new();
+            roles.insert(
+                role.to_string(),
+                Value::Array(vec![Value::String("*".into())]),
+            );
+            assert!(resolve_tester(&mut roles, "tester"));
+            assert_eq!(roles.len(), 1);
+            assert_eq!(roles[role][0].as_str(), Some("tester"));
+        }
     }
 
     #[test]

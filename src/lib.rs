@@ -40,7 +40,7 @@
 //!   - **`HeavyPayload`** — a megabyte per pair: did it arrive byte-for-byte and still
 //!     validate at size, and how fast.
 //!   - **Retention** — retention and archiving: retain, then archive by age,
-//!     driving the real retention policy and archive store. Xmip does not delete
+//!     using configured age rules and restoring each File archive sweep. Xmip does not delete
 //!     (ADR-0040).
 //!   - **Filing** — the archive axis: every archive technology, by every
 //!     contract, files a probe item through the real store and restores it
