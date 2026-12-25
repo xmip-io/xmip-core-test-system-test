@@ -818,20 +818,20 @@ disk_gb = 64
 
 [environment.machines.DEV01]
 purpose = "developer machine"
-os = "Windows11"
+os = "WindowsServer2025"
 memory_gb = 4
 dynamic_memory = { minimum_gb = 2, maximum_gb = 4 }
 disk_gb = 128
 
 [environment.machines.DEV02]
 purpose = "developer machine"
-os = "AlmaLinux10Desktop"
+os = "AlmaLinux10"
 dynamic_memory = { minimum_gb = 1, maximum_gb = 4 }
 disk_gb = 64
 
 # The operator's machine runs OP1 (the coordinator, 2026-11-25).
 [environment.machines.OP1]
-os = "Windows11"
+os = "WindowsServer2025"
 memory_gb = 4
 dynamic_memory = { minimum_gb = 2, maximum_gb = 4 }
 disk_gb = 128
@@ -940,7 +940,7 @@ family = "Linux"
 secureBootTemplate = "MicrosoftUEFICertificateAuthority"
 tpm = false
 
-# The same DVD with a desktop, for the people's machines alone: the kickstart
+# Optional workstation image. All machines in this environment are headless. Kickstart
 # installs the environment group named here and starts the graphical target.
 [environment.images.AlmaLinux10Desktop]
 name = "AlmaLinux 10 with a desktop"
