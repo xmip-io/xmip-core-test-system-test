@@ -380,7 +380,9 @@ mod tests {
         let mut client = transport_sftp::Client::connect(
             &sftp,
             &user.account,
-            Some(transport_sftp::Credential::Password(user.password.clone())),
+            Some(transport_sftp::Credential::Password(
+                transport::Zeroizing::new(user.password.clone()),
+            )),
             (Some(REACH), &transport::Pinned::in_memory()),
         )
         .expect("a Send Location logs in");

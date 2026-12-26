@@ -62,8 +62,13 @@ fn drawn(out: &mut impl Write, node: &str, round: u64, snapshot: &Snapshot) -> i
     out.flush()
 }
 
-/// One line per round, for a piped run: the rollup, and the worst leaf when it
-/// is not green.
+/// The leaves that are Done a round names, each on its line.
+const NAMED: usize = 10;
+
+/// One line per round, for a piped run: the rollup, and the first leaf that
+/// is not fine. What is Done has a line of its own beneath, for a failed
+/// delivery stays until someone acts on it, and a leaf that only holds must
+/// not hide it (open problem 716).
 fn summarize(node: &str, round: u64, snapshot: &Snapshot) {
     #[expect(
         clippy::let_underscore_must_use,
@@ -83,6 +88,14 @@ fn summarized(out: &mut impl Write, node: &str, round: u64, snapshot: &Snapshot)
         write!(out, "  — worst {}: {}", record.scope, record.evidence)?;
     }
     writeln!(out)?;
+    let mut done = shown.iter().filter(|one| one.health == Health::Done);
+    for record in done.by_ref().take(NAMED) {
+        writeln!(out, "  DONE {}: {}", record.scope, record.evidence)?;
+    }
+    let more = done.count();
+    if more > 0 {
+        writeln!(out, "  DONE and {more} more")?;
+    }
     out.flush()
 }
 
@@ -165,6 +178,29 @@ mod tests {
             !scopes.contains(&node_leaf.as_str()),
             "a fine node's leaves stay off the board: {scopes:?}"
         );
+    }
+
+    /// Problem 716: eight failed deliveries stood behind a chaos leaf that
+    /// only held.
+    #[test]
+    fn a_round_names_every_leaf_that_is_done_whatever_stands_before_it() {
+        let cluster = test_cluster();
+        let mut snapshot = Snapshot::new();
+        let chaos = format!("{}/chaos", cluster.scope());
+        snapshot.record_health(recorded(&chaos, Health::Holding));
+        for at in 0..=NAMED {
+            let delivery = format!("{}/{at:02}/delivery", cluster.node_scope(0));
+            snapshot.record_health(recorded(&delivery, Health::Done));
+        }
+
+        let mut said = Vec::new();
+        summarized(&mut said, &cluster.scope(), 1, &snapshot).expect("written");
+        let said = String::from_utf8(said).expect("text");
+
+        let first = format!("  DONE {}/00/delivery: recorded", cluster.node_scope(0));
+        assert!(said.lines().any(|line| line == first), "{said}");
+        assert_eq!(said.matches("/delivery: recorded").count(), NAMED);
+        assert!(said.ends_with("  DONE and 1 more\n"), "{said}");
     }
 
     #[test]
