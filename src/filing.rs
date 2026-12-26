@@ -328,21 +328,34 @@ mod tests {
         ever_red
     }
 
-    #[test]
-    fn chaos_skips_surface_and_every_size_files_whole() {
-        let dir = scratch("filing-harsh");
+    /// The chaos rounds through one cabinet: every size filed whole, and a skip
+    /// surfacing. Each cabinet is a test of its own, so they run side by side:
+    /// one after the other they took over the minute a test may run.
+    fn chaos_through(technology: &str, cabinet: impl FnOnce(PathBuf) -> Box<dyn Cabinet>) {
+        let dir = scratch(&format!("filing-harsh-{technology}"));
         let mut filing = Filing::new(scope("filing"), &dir)
             .at(Stress::Chaos)
-            .over(vec![
-                Box::new(FileCabinet::new(dir.join("file"))),
-                Box::new(ParquetCabinet::new(dir.join("parquet"))),
-                Box::new(SqliteCabinet::new(dir.join("sqlite"))),
-            ]);
+            .over(vec![cabinet(dir.join(technology))]);
         let faulted = stress_rounds(&mut filing, Stress::Chaos.rounds());
         assert!(
             faulted,
             "at three times the skip rate a skip surfaces within the rounds"
         );
+    }
+
+    #[test]
+    fn chaos_skips_surface_and_every_size_files_whole_as_a_file() {
+        chaos_through("file", |dir| Box::new(FileCabinet::new(dir)));
+    }
+
+    #[test]
+    fn chaos_skips_surface_and_every_size_files_whole_in_parquet() {
+        chaos_through("parquet", |dir| Box::new(ParquetCabinet::new(dir)));
+    }
+
+    #[test]
+    fn chaos_skips_surface_and_every_size_files_whole_in_sqlite() {
+        chaos_through("sqlite", |dir| Box::new(SqliteCabinet::new(dir)));
     }
 
     #[test]

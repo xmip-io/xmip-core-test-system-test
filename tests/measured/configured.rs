@@ -15,7 +15,7 @@ fn configured_environments_keep_their_layout_within_a_millisecond() {
         .filter(|path| path.extension().is_some_and(|ext| ext == "xmip"))
         .collect();
     files.sort();
-    assert!(!files.is_empty());
+    assert_ne!(files, Vec::<std::path::PathBuf>::new());
     for path in files {
         let source = std::fs::read_to_string(&path).expect("configured cluster");
         let start = Instant::now();

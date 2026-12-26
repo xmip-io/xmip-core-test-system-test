@@ -34,7 +34,8 @@ complete the Journey and leave exactly one order in that destination database.
 
 ## Live business traffic
 
-ConfiguredFlows includes the nine designs on the shipped SRE, CRE and MRE clusters.
+ConfiguredFlows includes the nine designs on the shipped SRE, Common Recommended
+Environment and MRE clusters.
 The test build compiles each BPMN file into a loadable unit. Each node receives
 only its placed units. The test sender uses [inputs.toml](inputs.toml) to select
 Receive Locations in the selected application. Bindings, Subscriptions, Send Ports

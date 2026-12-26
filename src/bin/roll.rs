@@ -136,10 +136,8 @@ use xmip_core_test_system_test::roll::{
     Nodes, Ran, activity, announce, declared, leave, nodes, reading, relayed, say_started, shared,
     spawn_cluster, the_publication, the_writable, this_cluster,
 };
-use xmip_core_test_system_test::run::{announced, found};
-use xmip_core_test_system_test::{
-    Budget, Error, Parties, Stress, record_round, redraw, started, summarize,
-};
+use xmip_core_test_system_test::run::announced;
+use xmip_core_test_system_test::{Budget, Error, Parties, Stress, record_round, said, started};
 use xmip_core_test_system_test::{image, process_audit};
 
 fn main() -> ExitCode {
@@ -342,26 +340,6 @@ fn main() -> ExitCode {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
-    }
-}
-
-/// What a round says on the console: drawn whole where a person watches it
-/// live — the board, which real nodes answered and where it publishes — and
-/// summed in a line otherwise.
-fn said(
-    (live, round): (bool, u64),
-    (root, snapshot): (&str, &Snapshot),
-    real: &[real::RealNode],
-    published: &std::path::Path,
-) {
-    if live {
-        redraw(root, round, snapshot);
-        if let Some(line) = found(real) {
-            println!("{line}");
-        }
-        println!("  publishing to {}", published.display());
-    } else {
-        summarize(root, round, snapshot);
     }
 }
 

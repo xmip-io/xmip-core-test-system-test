@@ -180,10 +180,11 @@ the run. Rate- and latency-based scenarios ignore it; they answer in real time.
 
 ### Storage ownership
 
-SRE uses one local owner. CRE and MRE each configure a witness independent
-of both embedded Storage peers. Only the two Storage peers count as data
-copies. A W ribbon identifies the witness in Operations. CRE and MRE call
-it WT1. Each listed Storage node has a link to the configured witness.
+SRE uses one local owner. The Common Recommended Environment and MRE each
+configure a witness independent of both embedded Storage peers. Only the two
+Storage peers count as data copies. A W ribbon identifies the witness in
+Operations. Both call it WT1. Each listed Storage node has a link to the
+configured witness.
 The witness counts answered ownership claims and renewals by authenticated
 caller. These control exchanges carry no application payload. Only a
 measured rate moves the dots. A denied claim is still an exchange.
@@ -570,9 +571,9 @@ cargo test --features test-support --test spawned
 
 ### The tests use half of what is free when they start, 2026-09-11
 
-The stress level sized `brutal` to every core and to forty node processes,
-`harsh` to ten. The owner ruled on 2026-09-11, watching a brutal roll: the
-tests may use half of the resources left when they start. A machine a quarter
+The stress level sized its heaviest roll to every core and to forty node
+processes, the one below it to ten. The owner ruled on 2026-09-11, watching
+one: the tests may use half of the resources left when they start. A machine a quarter
 busy has three quarters free; the System Tests take half of that, three eighths
 of the machine, and the other half of what was free stays with whatever else
 the machine is doing — and that other work moves, so the measure is taken

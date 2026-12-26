@@ -258,7 +258,6 @@ mod tests {
     use std::net::TcpListener;
     use std::time::Instant;
 
-
     use super::super::program::{Answer, Order};
     use super::super::serving;
     use super::*;

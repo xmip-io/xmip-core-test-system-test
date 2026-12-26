@@ -115,7 +115,7 @@ pub mod topology;
 pub mod unwritable;
 pub mod verdict;
 
-pub use board::{redraw, summarize};
+pub use board::said;
 pub use budget::Budget;
 pub use cabinet::{Cabinet, Filed, all_cabinets};
 pub use cluster::Cluster;

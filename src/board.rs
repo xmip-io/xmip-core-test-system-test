@@ -13,11 +13,15 @@
 //! moment its leaves are worth the room.
 
 use std::io::{self, Write};
+use std::path::Path;
 
 use observe::{Health, HealthRecord, Snapshot};
 
+use crate::real::RealNode;
+use crate::run::found;
+
 /// The full board, cleared and reprinted in place — a live terminal view.
-pub fn redraw(node: &str, round: u64, snapshot: &Snapshot) {
+fn redraw(node: &str, round: u64, snapshot: &Snapshot) {
     #[expect(
         clippy::let_underscore_must_use,
         reason = "a board no terminal takes is lost with the terminal; the roll's work does not \
@@ -60,7 +64,7 @@ fn drawn(out: &mut impl Write, node: &str, round: u64, snapshot: &Snapshot) -> i
 
 /// One line per round, for a piped run: the rollup, and the worst leaf when it
 /// is not green.
-pub fn summarize(node: &str, round: u64, snapshot: &Snapshot) {
+fn summarize(node: &str, round: u64, snapshot: &Snapshot) {
     #[expect(
         clippy::let_underscore_must_use,
         reason = "a line no log takes is lost with the log; the roll's work does not change for it"
@@ -106,6 +110,26 @@ pub const fn word(health: Health) -> &'static str {
         Health::Exhausted => "EXHAUSTED",
         Health::Holding => "HOLDING",
         Health::Done => "DONE",
+    }
+}
+
+/// What a round says on the console: drawn whole where a person watches it
+/// live — the board, which real nodes answered and where it publishes — and
+/// summed in a line otherwise.
+pub fn said(
+    (live, round): (bool, u64),
+    (root, snapshot): (&str, &Snapshot),
+    real: &[RealNode],
+    published: &Path,
+) {
+    if live {
+        redraw(root, round, snapshot);
+        if let Some(line) = found(real) {
+            println!("{line}");
+        }
+        println!("  publishing to {}", published.display());
+    } else {
+        summarize(root, round, snapshot);
     }
 }
 
