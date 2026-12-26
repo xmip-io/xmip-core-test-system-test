@@ -189,7 +189,7 @@ impl Subscribing {
         // Work Process would (`Documents::published`; xmip-service runs it).
         let (context, promoted) = self.documents.published(&document.bytes)?;
         let routing = publish(&promoted, &self.subscriptions);
-        let picked = routing.evaluations.iter().find(|one| one.matched());
+        let picked = routing.matches.first();
         let location = picked
             .and_then(|one| {
                 self.published_at

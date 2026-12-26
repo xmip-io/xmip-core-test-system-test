@@ -249,10 +249,7 @@ impl Documents {
         let mut depth = 0;
         while let Ok(promoted) = self.promoted_in(bytes, context.clone()) {
             let routing = publish(&promoted, &self.subscriptions);
-            let first = routing
-                .evaluations
-                .iter()
-                .find(|evaluation| evaluation.matched());
+            let first = routing.matches.first();
             let Some(Subscriber::WorkProcess(name)) = first.map(|one| &one.destination) else {
                 break;
             };
@@ -303,11 +300,7 @@ impl Documents {
     ) -> Result<Vec<String>, Error> {
         let input = self.promoted(bytes)?;
         let routes = publish(&input, &self.subscriptions);
-        let mut matched = routes.evaluations.iter().filter(|one| one.matched());
-        if matched.next().map(|one| &one.destination)
-            != Some(&Subscriber::WorkProcess(process.to_owned()))
-            || matched.next().is_some()
-        {
+        if routes.destinations() != [&Subscriber::WorkProcess(process.to_owned())] {
             return Err(Error::refused(format!("Expected one route to {process}")));
         }
         let answer =
@@ -323,10 +316,9 @@ impl Documents {
 
     fn targets(&self, promoted: &Promoted) -> Vec<String> {
         publish(promoted, &self.subscriptions)
-            .evaluations
+            .matches
             .iter()
-            .filter(|evaluation| evaluation.matched())
-            .flat_map(|evaluation| self.destinations(&evaluation.destination))
+            .flat_map(|matched| self.destinations(&matched.destination))
             .cloned()
             .collect()
     }
@@ -473,10 +465,9 @@ mod tests {
             .expect("documents")[0];
         let promoted = documents.promoted(&order.bytes).expect("promoted");
         let first: Vec<Subscriber> = publish(&promoted, &documents.subscriptions)
-            .evaluations
+            .matches
             .into_iter()
-            .filter(route::Evaluation::matched)
-            .map(|evaluation| evaluation.destination)
+            .map(|matched| matched.destination)
             .collect();
         assert_eq!(
             first,
