@@ -25,6 +25,7 @@ use crate::environment;
 use crate::in_process::InProcess;
 use crate::real::RealNode;
 use crate::served::Served;
+use crate::stress::Stress;
 use crate::{Roster, Spread, cluster_topology, image, process_audit};
 
 pub use driven::{in_process_refused, reading, relayed, served_only};
@@ -60,7 +61,7 @@ impl std::fmt::Debug for Ran {
 )]
 pub fn leave(
     audit: &ProgramAudit,
-    cluster: &str,
+    (cluster, stress): (&str, Stress),
     ran: &mut Ran,
     (spawned, served): (Option<Spawned>, Option<Served>),
     (base, path): (&Path, &Path),
@@ -94,18 +95,29 @@ pub fn leave(
         passed = false;
         taken = format!("{taken}; its far ends did not all stop: {why}");
     }
-    if let Some(served) = served {
-        served.stop();
-    }
+    let stopped = served.map(Served::stop);
+    // At Panic a Message or a node may be left for a person to act on: it is
+    // said, and the audit alone decides (ADR-0028, amendment 2026-12-27).
+    let decides = stress != Stress::Panic;
     if let Some(files) = &ran.carried
         && let Err(problem) = files.verify_delivery()
     {
         process_audit::fail(audit, "delivery", problem);
-        passed = false;
+        passed &= !decides;
     }
     if let Err(problem) = restored {
         process_audit::fail(audit, "chaos-recovery", problem);
-        passed = false;
+        passed &= !decides;
+    }
+    if let Some(stopped) = stopped {
+        let arrived = ran.carried.as_ref().map_or(0, Carried::arrived);
+        match stopped.verify(arrived) {
+            Ok(held) => println!("Audit complete: {held}; {arrived} files arrived"),
+            Err(problem) => {
+                process_audit::fail(audit, "audit-complete", problem);
+                passed = false;
+            }
+        }
     }
     if passed {
         let _ = std::fs::remove_dir_all(base);

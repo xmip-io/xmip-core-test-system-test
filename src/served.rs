@@ -34,6 +34,7 @@ use std::time::{Duration, Instant};
 use node::{Capability, NodeRole};
 
 use crate::Error;
+use crate::audited::Stopped;
 pub use crate::carried::Binding;
 use crate::real::RealNode;
 use crate::roster::Roster;
@@ -198,8 +199,19 @@ impl Served {
 
     /// Stop every node it started: the nodes that keep no Storage first,
     /// each by the end of its input, then the Storage nodes, each waited
-    /// for to drain, and one that does not killed.
-    pub fn stop(self) {
+    /// for to drain, and one that does not killed. What they left to be
+    /// read: each Storage node's databases and where each Location was.
+    #[must_use]
+    pub fn stop(self) -> Stopped {
+        let left = Stopped {
+            stores: self
+                .started
+                .iter()
+                .filter(|one| one.stores)
+                .map(|one| (one.name.clone(), one.configuration.clone()))
+                .collect(),
+            bindings: self.bindings,
+        };
         let (stores, rest): (Vec<Started>, Vec<Started>) =
             self.started.into_iter().partition(|one| one.stores);
         for mut group in [rest, stores] {
@@ -212,6 +224,7 @@ impl Served {
                 }
             }
         }
+        left
     }
 }
 

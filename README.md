@@ -291,6 +291,11 @@ Chaos and Panic on virtual-machine, container and externally managed nodes are
 refused until their explicit lifecycle-control mechanism is implemented. Before
 delivery is settled at shutdown, interrupted nodes are restored.
 
+Every run that starts its own nodes holds the audit to what happened once they
+have stopped, and says `Audit complete` or what is missing. At Panic that alone
+decides whether the run passed; a Message or a node left for a person to act on
+is said and does not fail it (ADR-0028, amendment 2026-12-27).
+
 ### The nodes are cluster.xmip
 
 A roll spawns the nodes of the cluster file `XMIP_SYSTEM_TEST_CLUSTER_FILE`

@@ -117,6 +117,12 @@ impl Carried {
         )))
     }
 
+    /// How many files arrived whole where they were sent.
+    #[must_use]
+    pub fn arrived(&self) -> u64 {
+        self.judged.tally().0
+    }
+
     /// What the spots told of since this was last asked, each file taken
     /// off its Send Port's spot, as its Party takes what it is delivered,
     /// and kept by the stamp its bytes carry where this run dropped one so

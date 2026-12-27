@@ -324,7 +324,7 @@ fn main() -> ExitCode {
     };
     let passed = leave(
         &audit,
-        &cluster,
+        (&cluster, stress),
         &mut ran,
         (spawned, served),
         (&base, &cluster_path),
