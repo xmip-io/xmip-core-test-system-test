@@ -233,7 +233,9 @@ the wait. Receiver notifications wake the verifier. For DMQ it also samples
 the cluster snapshot. The idle budget is twice the slowest recently verified
 delivery across Locations, with a floor of 60 seconds. Set
 `XMIP_SYSTEM_TEST_DRAIN_IDLE_MS` to a positive millisecond count to override
-that budget. A stalled run fails with its remaining destinations.
+that budget. The drain also has a total limit: the idle budget and four times what
+is left at the pace of the run before it. A run that passes either limit fails
+with its remaining destinations.
 
 On final verification, recovery or shutdown failure, read the roll error log
 for the private evidence directory. It contains `run/` with the stopped local

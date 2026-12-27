@@ -22,6 +22,11 @@ impl Expected {
         !self.waiting.is_empty()
     }
 
+    /// How many it still waits for.
+    pub(super) fn left(&self) -> usize {
+        self.waiting.len()
+    }
+
     pub(super) fn observe(&mut self, snapshot: &Snapshot) {
         for entry in snapshot.dead_messages() {
             if entry.message.is_empty() || self.messages.contains(&entry.message) {

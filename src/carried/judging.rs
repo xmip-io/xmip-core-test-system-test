@@ -20,9 +20,11 @@ impl Carried {
         self.send_strike.lift();
         let started = Instant::now();
         let budget = super::drain::budget(self.judged.slowest());
-        let mut drain = super::drain::Drain::new(started, self.progress(), budget);
+        let ran = started.duration_since(self.began);
+        let total = super::drain::total(budget, self.left(), (self.judged.tally().0, ran));
+        let mut drain = super::drain::Drain::new(started, self.progress(), (budget, total));
         println!(
-            "Delivery drain started (idle budget {budget:?}): {}",
+            "Delivery drain started (idle budget {budget:?}, {total:?} in all): {}",
             self.words()
         );
         let mut reported = false;
@@ -46,7 +48,15 @@ impl Carried {
                 reported = true;
             }
             let Some(left) = drain.remaining(Instant::now(), self.progress()) else {
-                eprintln!("Delivery drain stalled for {budget:?}: {}", self.words());
+                let left = self.left();
+                if drain.overran(Instant::now()) {
+                    eprintln!(
+                        "Delivery drain passed its {total:?} with {left} left: {}",
+                        self.words()
+                    );
+                } else {
+                    eprintln!("Delivery drain stalled for {budget:?}: {}", self.words());
+                }
                 return;
             };
             // DMQ snapshots have no receiver notification.
@@ -57,6 +67,13 @@ impl Carried {
             };
             self.arrived.wait(wait);
         }
+    }
+
+    /// What the drain still waits for: deliveries owed, and unmatched files
+    /// whose DMQ record is not seen.
+    fn left(&self) -> usize {
+        let owed: usize = self.dropped.values().map(|drop| drop.ports.len()).sum();
+        owed + self.dead.left()
     }
 
     fn progress(&self) -> (u64, usize) {

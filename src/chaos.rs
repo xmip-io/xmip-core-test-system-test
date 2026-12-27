@@ -57,6 +57,9 @@ pub trait Targets {
     fn ready(&mut self, index: usize) -> Result<bool, Error>;
 }
 
+/// What a planned stop that was not done in time came to.
+const OVERRAN: &str = "did not stop in order within its limit, and was killed";
+
 /// The lifecycle controller of one Chaos run. Each action and outcome is audited;
 /// disruptions use a repeatable sequence and keep time independently of traffic.
 #[derive(Debug)]
@@ -70,6 +73,8 @@ pub struct Chaos {
     seed: u64,
     ending: bool,
     failed: Option<String>,
+    /// The first planned stop that outlasted its limit.
+    overran: Option<String>,
     last: String,
     last_storage: Option<usize>,
     managed_storage: bool,
@@ -103,6 +108,7 @@ impl Chaos {
             seed,
             ending: false,
             failed: None,
+            overran: None,
             last_storage: None,
             managed_storage: false,
             blackout: blackout::Blackout::new(stress),
@@ -140,6 +146,14 @@ impl Chaos {
             match next {
                 Ok(Some((state, action))) => {
                     self.states[index] = state;
+                    // A failure of the run, kept to its end, and the node is
+                    // brought back all the same: until 2026-12-27 it was
+                    // left dead, and Storage with one node, for good.
+                    if action == OVERRAN && self.overran.is_none() {
+                        let said = format!("{}: {name}: {action}", self.stress.name());
+                        self.overran = Some(said.clone());
+                        process_audit::fail(audit, self.stress.name(), said);
+                    }
                     if self.stress == Stress::Chaos && matches!(state, State::Online) {
                         self.next = now + self.healthy_interval();
                     }
@@ -181,12 +195,24 @@ impl Chaos {
         now: Duration,
     ) -> Result<Option<(State, &'static str)>, Error> {
         match state {
-            State::Stopping { deadline, until } => {
+            State::Stopping {
+                deadline,
+                until,
+                killed,
+            } => {
                 if !targets.running(index)? {
                     Ok(Some((State::Offline { until }, "offline")))
                 } else if now >= deadline {
                     targets.interrupt(index)?;
-                    Err(Error::refused("did not exit after the injected crash"))
+                    if killed {
+                        return Err(Error::refused("did not exit after the injected crash"));
+                    }
+                    let killed = State::Stopping {
+                        deadline: now + super::served::STOPPING,
+                        until,
+                        killed: true,
+                    };
+                    Ok(Some((killed, OVERRAN)))
                 } else {
                     Ok(None)
                 }
@@ -255,6 +281,7 @@ impl Chaos {
                     self.states[index] = State::Stopping {
                         deadline: now + super::served::STOPPING,
                         until,
+                        killed: true,
                     };
                     self.event(audit, &names[index], "abrupt crash injected");
                 }
@@ -307,6 +334,7 @@ impl Chaos {
                 self.states[index] = State::Stopping {
                     deadline: now + super::served::STOPPING,
                     until: now + Duration::from_secs(5),
+                    killed: true,
                 };
                 self.next = Duration::MAX;
                 self.event(audit, &names[index], "isolated abrupt crash injected");
@@ -411,6 +439,7 @@ impl Chaos {
         }
         self.failed
             .as_ref()
+            .or(self.overran.as_ref())
             .map_or(Ok(()), |said| Err(Error::refused(said)))
     }
 }

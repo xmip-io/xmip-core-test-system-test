@@ -4,8 +4,18 @@ use std::time::Duration;
 #[derive(Clone, Copy, Debug)]
 pub(super) enum State {
     Online,
-    Stopping { deadline: Duration, until: Duration },
-    Offline { until: Duration },
-    Starting { deadline: Duration },
+    Stopping {
+        deadline: Duration,
+        until: Duration,
+        /// Whether it was killed, or asked to stop in order: that one is
+        /// killed where it outlasts its deadline.
+        killed: bool,
+    },
+    Offline {
+        until: Duration,
+    },
+    Starting {
+        deadline: Duration,
+    },
     Failed,
 }

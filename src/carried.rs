@@ -134,6 +134,8 @@ pub struct Carried {
     /// The Send Port the last strike held, and until when.
     held: Option<struck::Held>,
     _watching: Vec<DirectoryWatch>,
+    /// When it began: what the drain's pace is measured from.
+    began: Instant,
     next: u64,
     /// The rounds dropped so far: whose turn each sender's is.
     rounds: u64,
@@ -269,6 +271,7 @@ impl Carried {
             send_strike: struck::SendStrike::new(folders),
             held: None,
             _watching: watching,
+            began: Instant::now(),
             next: 0,
             rounds: 0,
             batch: 1,

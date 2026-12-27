@@ -63,7 +63,11 @@ impl Chaos {
                     targets.interrupt(index)?;
                 }
                 Ok(if running {
-                    State::Stopping { deadline, until }
+                    State::Stopping {
+                        deadline,
+                        until,
+                        killed: true,
+                    }
                 } else {
                     State::Offline { until }
                 })

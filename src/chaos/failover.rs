@@ -182,6 +182,7 @@ impl Failover {
                 self.control.states[active] = State::Stopping {
                     deadline: now + crate::served::STOPPING,
                     until: now + Duration::from_secs(3),
+                    killed: false,
                 };
                 println!(
                     "Storage failover at {now:?}: handing over {} to {}",
