@@ -283,7 +283,9 @@ fn probe_account<W: transport::sql::Wire>() -> std::sync::Arc<dyn transport::adm
     crate::login::plugin_account(W::PROBE.user)
 }
 
-/// The database wires, each against an in-process listener.
+/// The database wires, each against an in-process listener. Oracle Database's
+/// is not among them: its transport speaks through Oracle's own client
+/// library, to a real database alone.
 fn databases() -> Vec<Box<dyn RoundTrip>> {
     use transport::sql::family::Plugged;
     use transport_mariadb::{MariaDb, MariaDbTransport};
@@ -297,7 +299,6 @@ fn databases() -> Vec<Box<dyn RoundTrip>> {
         Box::new(Looped(MySqlTransport::loopback().with_wire(
             Plugged::default().admitting(probe_account::<Plugged<MySql>>()),
         ))),
-        Box::new(Looped(transport_oracle::OracleTransport::loopback())),
         Box::new(Looped(transport_db2::Db2Transport::loopback())),
     ]
 }

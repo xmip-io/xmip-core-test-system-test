@@ -242,7 +242,6 @@ transport_google_cloud_storage = { workspace = true }
 transport_mssql = { workspace = true }
 transport_mariadb = { workspace = true }
 transport_mysql = { workspace = true }
-transport_oracle = { workspace = true }
 transport_db2 = { workspace = true }
 # The built that gained their loopback on 2026-09-11 (ADR-0051).
 transport_azure_service_bus = { workspace = true }
