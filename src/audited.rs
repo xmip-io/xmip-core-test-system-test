@@ -1,7 +1,8 @@
 //! Whether everything that happened is in the audit (the owner, 2026-12-27,
 //! of the stress level Panic: *things still get Audited*; ADR-0028,
 //! amendment 2026-12-27): read from the databases the run's Storage nodes
-//! left, once every node has stopped.
+//! left, once every node has stopped: what the audit keeper kept and what
+//! still waits for it (open problem 719).
 //!
 //! Each Storage node is held to itself: every Message a Receive Location
 //! received has the audit record of its Publication, and every Journey a
@@ -72,17 +73,17 @@ impl Stopped {
         let read = |why| Error::refused(format!("the audit of {name} was not read: {why}"));
         let node = runtime::storage::stopped(configuration, linked).map_err(read)?;
         let mut audit = Audit::default();
-        node.waiting_audit(|entry| match entry.facts.action.as_str() {
+        node.written_audit(|facts, body| match facts.action.as_str() {
             "publish" => {
-                let said = audit_entry::parse(&entry.body).entries;
+                let said = audit_entry::parse(&body).entries;
                 audit.published.extend(
                     said.into_iter()
                         .filter_map(|mut one| one.properties.remove("message")),
                 );
             }
             "send" => {
-                audit.tried.extend(entry.facts.journey);
-                audit.delivered += u64::from(entry.facts.phase == "Finished");
+                audit.tried.extend(facts.journey);
+                audit.delivered += u64::from(facts.phase == "Finished");
             }
             _ => {}
         })
