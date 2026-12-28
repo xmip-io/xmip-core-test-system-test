@@ -9,19 +9,12 @@ use std::path::{Path, PathBuf};
 use toml::{Table, Value};
 
 use configure::placed::{self, Placed, Placement};
+use net::fixture::unheld;
 use node::{Capability, NodeRole};
 
 use crate::Error;
 use crate::carried::{Binding, Spot};
 use crate::reference_environment::source as selected_cluster;
-
-/// A port no one holds on loopback now.
-fn free() -> Result<u16, Error> {
-    std::net::TcpListener::bind("127.0.0.1:0")
-        .and_then(|listener| listener.local_addr())
-        .map(|address| address.port())
-        .map_err(|error| Error::failed("no port on loopback", error))
-}
 
 /// Each Receive Location, Send Port and Work Process the file designs
 /// placed over the run's nodes `declared` by what each declares
@@ -57,7 +50,9 @@ pub(super) fn placed(
 /// the run declares them, each Storage node's name resolved to the address
 /// on loopback it serves at, each node its own data folder, its local
 /// endpoint named for the run's cluster, its operate listener on
-/// loopback, and the account the run runs as its one relay, for the
+/// loopback, on a port of the block this run holds, which no other program
+/// is handed while the node starts or is down (`net::fixture`; open problem
+/// 720), and the account the run runs as its one relay, for the
 /// tester's web host (`[operate] relay`), and the tester among its
 /// operators, by that account and by its operator certificate ([`testers`]);
 /// and, every connect of the run over loopback, where no SYN is lost, none
@@ -122,7 +117,7 @@ pub(super) fn cluster_text(
             .iter()
             .any(|role| matches!(role, NodeRole::Storage | NodeRole::Witness))
         {
-            serving.push((name.as_str(), format!("127.0.0.1:{}", free()?)));
+            serving.push((name.as_str(), unheld().to_string()));
         }
     }
     let resolved = |listed: &str| {
@@ -162,10 +157,7 @@ pub(super) fn cluster_text(
             .insert("data".to_string(), Value::String("data".to_string()));
         let operate = table(&mut file, &["nodes", name, "operate"]);
         operate.insert("local".to_string(), Value::String(endpoint(cluster, name)));
-        operate.insert(
-            "listen".to_string(),
-            Value::String(format!("127.0.0.1:{}", free()?)),
-        );
+        operate.insert("listen".to_string(), Value::String(unheld().to_string()));
         // The tester's web host runs as the tester, as the run does, and
         // relays the tester's browser to the node, which decides by the
         // browser's own certificate (ADR-0009, amendment 2026-11-01). The

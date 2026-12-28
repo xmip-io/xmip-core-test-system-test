@@ -317,10 +317,7 @@ mod tests {
         let config = serving::identity(&base.join("far")).expect("the far end's certificate");
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
         let control = listener.local_addr().expect("its address");
-        let sftp = TcpListener::bind("127.0.0.1:0")
-            .and_then(|free| free.local_addr())
-            .expect("a port")
-            .to_string();
+        let sftp = net::fixture::unheld().to_string();
         let serving_at = sftp.clone();
         std::thread::spawn(move || serving::serve(&listener, &config, &serving_at, &|_| {}));
         let file = |leaf: &str| std::fs::read(base.join("roll").join(leaf)).expect("issued");

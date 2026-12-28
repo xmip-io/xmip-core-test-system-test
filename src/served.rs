@@ -24,6 +24,7 @@
 
 mod chaos;
 mod given;
+mod reason;
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -156,8 +157,8 @@ impl Served {
                     });
                 match spawning {
                     Ok((process, said)) => {
+                        waiting.push((name, said, process.configuration.clone()));
                         started.push(process);
-                        waiting.push((name, said));
                     }
                     Err(problem) => {
                         started.iter_mut().for_each(Started::ended);
@@ -168,12 +169,13 @@ impl Served {
                     }
                 }
             }
-            for (name, said) in waiting {
+            for (name, said, configuration) in waiting {
                 let scope = format!("xmip:///{cluster}/node/{name}");
                 if let Err(problem) = accepting(&said, &scope) {
                     started.iter_mut().for_each(Started::ended);
+                    let why = reason::of(&configuration);
                     return Err(Error::refused(format!(
-                        "REFUSED: {name}, started as xmip-service, {problem}"
+                        "REFUSED: {name}, started as xmip-service, {problem}: {why}"
                     )));
                 }
             }
@@ -293,7 +295,7 @@ fn spawned(
     let errors = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(folder.join("console-errors.log"))
+        .open(folder.join(reason::LOG))
         .map_err(Error::of)?;
     let mut command = Command::new(service);
     command

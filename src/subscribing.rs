@@ -41,7 +41,6 @@ mod configured;
 
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
 
 use std::fmt;
 
@@ -257,7 +256,7 @@ impl Subscribing {
     pub fn released(&self) -> Vec<Picked> {
         let mut picked = Vec::new();
         let mut stalled: Vec<String> = Vec::new();
-        for released in self.pickup.released(Duration::ZERO, usize::MAX) {
+        for released in self.pickup.released(usize::MAX) {
             if stalled.contains(&released.subscription) {
                 self.pickup.again(&released);
                 continue;

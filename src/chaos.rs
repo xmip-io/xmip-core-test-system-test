@@ -55,7 +55,14 @@ pub trait Targets {
     /// # Errors
     /// Its readiness evidence could not be read or the restart exited.
     fn ready(&mut self, index: usize) -> Result<bool, Error>;
+    /// Why the restarted child does not accept work, in its own words.
+    fn reason(&self, _index: usize) -> String {
+        NO_REASON.to_string()
+    }
 }
+
+/// What is said of a child that said nothing of why it did not come up.
+pub(crate) const NO_REASON: &str = "it gave no reason";
 
 /// What a planned stop that was not done in time came to.
 const OVERRAN: &str = "did not stop in order within its limit, and was killed";
@@ -229,9 +236,10 @@ impl Chaos {
             State::Starting { deadline } => {
                 if !targets.running(index)? {
                     if now >= deadline {
-                        return Err(Error::refused(
-                            "exited during recovery until its start bound",
-                        ));
+                        return Err(Error::refused(format!(
+                            "exited during recovery until its start bound: {}",
+                            targets.reason(index)
+                        )));
                     }
                     targets.restart(index)?;
                     Ok(Some((
@@ -241,9 +249,10 @@ impl Chaos {
                 } else if targets.ready(index)? {
                     Ok(Some((State::Online, "recovered and accepting work")))
                 } else if now >= deadline {
-                    Err(Error::refused(
-                        "did not become ready within the test's start bound",
-                    ))
+                    Err(Error::refused(format!(
+                        "did not become ready within the test's start bound: {}",
+                        targets.reason(index)
+                    )))
                 } else {
                     Ok(None)
                 }

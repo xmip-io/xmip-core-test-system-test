@@ -182,8 +182,10 @@ rocksdb = { workspace = true }
 sqlite = { workspace = true }
 journey = { workspace = true }
 secret = { workspace = true }
-# The one refusal of a size over a ceiling (`net::ceiling`).
-net = { workspace = true }
+# The one refusal of a size over a ceiling (`net::ceiling`), and the ports
+# the nodes a run starts serve at, from a block the run holds
+# (`net::fixture`, test-support; open problem 720).
+net = { workspace = true, features = ["test-support"] }
 # The drop box's far ends (`drop_box/far_ends.rs`): the FTPS servers'
 # certificate from the estate's own self-signed source, served and trusted
 # through the estate's TLS, and the SFTP servers' host key.

@@ -2,7 +2,7 @@
 
 use std::sync::mpsc::TryRecvError;
 
-use super::{Served, spawned};
+use super::{Served, reason, spawned};
 use crate::Error;
 use crate::chaos::Targets;
 
@@ -57,6 +57,10 @@ impl Targets for Served {
         one.child = child;
         one.accepting = Some(said);
         Ok(())
+    }
+
+    fn reason(&self, index: usize) -> String {
+        reason::of(&self.started[index].configuration)
     }
 
     fn ready(&mut self, index: usize) -> Result<bool, Error> {
