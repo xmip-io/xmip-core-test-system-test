@@ -63,6 +63,12 @@ impl MssqlCabinet {
         let held: Held = Arc::default();
         let keep = Arc::clone(&held);
         let mut inserting = Session::accept(listener, None, Some(TIMEOUT))?.answering(move |sql| {
+            if sql.starts_with("SELECT id ") {
+                return Some(Answer::Rows {
+                    columns: vec!["id".to_string()],
+                    rows: Vec::new(),
+                });
+            }
             if !sql.starts_with("INSERT") {
                 return None;
             }
@@ -132,6 +138,11 @@ impl MariaDbCabinet {
                 ];
                 *keep.locked() = row;
                 Some(Answer::Complete(1))
+            } else if sql.starts_with("SELECT id ") {
+                Some(Answer::Rows {
+                    columns: vec!["id".to_string()],
+                    rows: Vec::new(),
+                })
             } else if sql.contains("LAST_INSERT_ID") {
                 Some(Answer::Rows {
                     columns: vec!["LAST_INSERT_ID()".to_string()],

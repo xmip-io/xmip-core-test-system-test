@@ -142,6 +142,12 @@ impl PostgresqlCabinet {
             Ok(Session::accept(stream, None)?)
         };
         let mut inserting = accept()?.answering(move |sql| {
+            if sql.starts_with("SELECT id ") {
+                return Some(Answer::Rows {
+                    columns: vec!["id".to_string()],
+                    rows: Vec::new(),
+                });
+            }
             if !sql.starts_with("INSERT") {
                 return None;
             }
