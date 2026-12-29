@@ -60,7 +60,7 @@ pub(crate) fn stamped(bytes: &[u8], stamp: &str) -> Result<Vec<u8>, Error> {
     let mut rewriting = Rewriting::of(&stream, StreamId::new(2));
     for at in AT {
         compiled(at)?
-            .write(&mut rewriting, ScalarValue::Text(stamp.to_string()))
+            .write(&mut rewriting, ScalarValue::Text(stamp.to_string().into()))
             .map_err(|error| Error::failed(format!("the stamp at {at}"), error))?;
     }
     let written = rewriting
@@ -78,7 +78,7 @@ pub(crate) fn stamped(bytes: &[u8], stamp: &str) -> Result<Vec<u8>, Error> {
 pub(crate) fn read(bytes: &[u8]) -> Option<String> {
     let stream = Stream::new(StreamId::new(1), bytes.to_vec(), None);
     match compiled(AT[0]).ok()?.read(&Content::of(&stream)).ok()?? {
-        ScalarValue::Text(stamp) => Some(stamp),
+        ScalarValue::Text(stamp) => Some(stamp.into()),
         _ => None,
     }
 }

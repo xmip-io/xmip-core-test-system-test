@@ -303,8 +303,10 @@ impl Documents {
         if routes.destinations() != [&Subscriber::WorkProcess(process.to_owned())] {
             return Err(Error::refused(format!("Expected one route to {process}")));
         }
-        let answer =
-            MessageContext::new().with_value("Decision", xcore::ScalarValue::Text(expected.into()));
+        let answer = MessageContext::new().with_value(
+            "Decision",
+            xcore::ScalarValue::Text(xcore::Word::given(expected)),
+        );
         let ports = self.targets(&self.promoted_in(bytes, answer)?);
         if ports.is_empty() {
             return Err(Error::refused(format!(
@@ -476,7 +478,7 @@ mod tests {
         let published = documents.processed(&order.bytes);
         assert_eq!(
             published.get("Approval"),
-            Some(&xcore::ScalarValue::Text("approved".to_string()))
+            Some(&xcore::ScalarValue::Text("approved".into()))
         );
         assert_eq!(documents.routed(&order.bytes), ["Sales orders to ERP"]);
         // Every other document goes where it went: no Work Process takes it.

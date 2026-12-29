@@ -76,7 +76,8 @@ impl Flow for Business {
                     if let AssignmentValue::Context(key) = &copy.value
                         && let Some(value) = instance.read_value(key)
                     {
-                        copy.value = AssignmentValue::Literal(ScalarValue::Text(value.into()));
+                        copy.value =
+                            AssignmentValue::Literal(ScalarValue::Text(xcore::Word::given(value)));
                     }
                 }
             }

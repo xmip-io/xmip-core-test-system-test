@@ -8,7 +8,7 @@ use configure::placed::{Placed, running::runs};
 use context::MessageContext;
 use process::program::Work;
 use process::{Act, Arrival, Compiled, DesignFormat, Event, Flow, Instance, NoResources, Outcome};
-use xcore::{Purpose, ScalarValue};
+use xcore::{Purpose, ScalarValue, Word};
 use xfirewall::Direction;
 
 mod factory;
@@ -181,7 +181,7 @@ impl Case<'_> {
         self.turn += 1;
         let mut context = MessageContext::new();
         for (key, value) in values {
-            context = context.with_value(*key, ScalarValue::Text((*value).into()));
+            context = context.with_value(Word::given(key), ScalarValue::Text(Word::given(value)));
         }
         let mut arrival = Arrival {
             message: 2 * self.turn,
@@ -227,7 +227,7 @@ impl Case<'_> {
         }
         let wanted: Vec<_> = expected
             .into_iter()
-            .map(|v| ScalarValue::Text(v.into()))
+            .map(|v| ScalarValue::Text(Word::given(v)))
             .collect();
         assert_eq!(published, wanted, "{} via {worker}", self.site.name);
         context
