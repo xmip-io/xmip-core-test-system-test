@@ -27,7 +27,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use assign::Assignment;
-use context::MessageContext;
+use context::Context;
 use message::{Message, MessageSection, MessageTreatment};
 use route::{Gathering, Promoted, Subscriber, Subscription, publish};
 use route_content::ContentSource;
@@ -209,7 +209,7 @@ impl Documents {
     ///
     /// The source's refusal, where the document does not read.
     pub fn promoted(&self, bytes: &[u8]) -> Result<Promoted, Error> {
-        self.promoted_in(bytes, MessageContext::new())
+        self.promoted_in(bytes, Context::new())
     }
 
     /// What the Subscriptions read of `bytes` in a Message whose context is
@@ -218,7 +218,7 @@ impl Documents {
     /// # Errors
     ///
     /// As [`Documents::promoted`].
-    pub fn promoted_in(&self, bytes: &[u8], context: MessageContext) -> Result<Promoted, Error> {
+    pub fn promoted_in(&self, bytes: &[u8], context: Context) -> Result<Promoted, Error> {
         self.gathering
             .promote(&received(bytes, context))
             .map_err(Error::of)
@@ -233,7 +233,7 @@ impl Documents {
     /// # Errors
     ///
     /// As [`Documents::promoted`].
-    pub fn published(&self, bytes: &[u8]) -> Result<(MessageContext, Promoted), Error> {
+    pub fn published(&self, bytes: &[u8]) -> Result<(Context, Promoted), Error> {
         let context = self.processed(bytes);
         let promoted = self.promoted_in(bytes, context.clone())?;
         Ok((context, promoted))
@@ -244,8 +244,8 @@ impl Documents {
     /// it, and where that one hands it to a Work Process the rig follows,
     /// what its design assigns. Empty where none does.
     #[must_use]
-    pub fn processed(&self, bytes: &[u8]) -> MessageContext {
-        let mut context = MessageContext::new();
+    pub fn processed(&self, bytes: &[u8]) -> Context {
+        let mut context = Context::new();
         let mut depth = 0;
         while let Ok(promoted) = self.promoted_in(bytes, context.clone()) {
             let routing = publish(&promoted, &self.subscriptions);
@@ -303,7 +303,7 @@ impl Documents {
         if routes.destinations() != [&Subscriber::WorkProcess(process.to_owned())] {
             return Err(Error::refused(format!("Expected one route to {process}")));
         }
-        let answer = MessageContext::new().with_value(
+        let answer = Context::new().with_value(
             "Decision",
             xcore::ScalarValue::Text(xcore::Word::given(expected)),
         );
@@ -336,7 +336,7 @@ pub fn content() -> ContentSource {
 
 /// `bytes` as a Message received whole, its one section the document, its
 /// context `context`.
-fn received(bytes: &[u8], context: MessageContext) -> Message {
+fn received(bytes: &[u8], context: Context) -> Message {
     let section = MessageSection {
         section_id: SectionId::new(1),
         name: None,

@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 use configure::placed::{Placed, running::runs};
-use context::MessageContext;
+use context::Context;
 use process::program::Work;
 use process::{Act, Arrival, Compiled, DesignFormat, Event, Flow, Instance, NoResources, Outcome};
 use xcore::{Purpose, ScalarValue, Word};
@@ -171,7 +171,7 @@ impl Case<'_> {
     }
 
     /// Restore the previous turn's actual binary checkpoint before each Message.
-    fn event(&mut self, values: &[(&str, &str)], expected: Option<&str>) -> MessageContext {
+    fn event(&mut self, values: &[(&str, &str)], expected: Option<&str>) -> Context {
         let index = self.index();
         let worker = &self.site.workers[index];
         if self.turn > 0 {
@@ -179,7 +179,7 @@ impl Case<'_> {
                 .expect("restore instance");
         }
         self.turn += 1;
-        let mut context = MessageContext::new();
+        let mut context = Context::new();
         for (key, value) in values {
             context = context.with_value(Word::given(key), ScalarValue::Text(Word::given(value)));
         }
@@ -233,7 +233,7 @@ impl Case<'_> {
         context
     }
 
-    fn expect(&mut self, values: &[(&str, &str)], decision: &str) -> MessageContext {
+    fn expect(&mut self, values: &[(&str, &str)], decision: &str) -> Context {
         self.event(values, Some(decision))
     }
 }

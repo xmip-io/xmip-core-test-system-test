@@ -189,7 +189,7 @@ pub fn as_stream(contract: Contract, bytes: Vec<u8>) -> Stream {
     Stream::new(
         StreamId::new(1),
         bytes,
-        Some(contract.representation().to_string()),
+        Some(contract.representation().into()),
     )
 }
 

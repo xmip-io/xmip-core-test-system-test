@@ -81,7 +81,7 @@ pub fn held(contract: Contract, arrived: Vec<u8>) -> Outcome {
     let arrived = Stream::new(
         StreamId::new(1),
         arrived,
-        Some(contract.representation().to_string()),
+        Some(contract.representation().into()),
     );
     match contract.validate(&arrived) {
         Ok(()) => Outcome::Delivered,

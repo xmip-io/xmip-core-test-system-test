@@ -43,23 +43,23 @@ impl Contract {
     #[must_use]
     pub const fn representation(self) -> &'static str {
         match self {
-            Contract::Bytes => "application/octet-stream",
-            Contract::Text | Contract::FixedWidth | Contract::Regex => "text/plain",
-            Contract::Json => "application/json",
-            Contract::Xml | Contract::Schematron => "application/xml",
-            Contract::Html => "text/html",
-            Contract::Csv => "text/csv",
+            Contract::Bytes => codec::mime::OCTET_STREAM,
+            Contract::Text | Contract::FixedWidth | Contract::Regex => codec::mime::PLAIN_TEXT,
+            Contract::Json => codec::mime::JSON,
+            Contract::Xml | Contract::Schematron => codec::mime::XML,
+            Contract::Html => codec::mime::HTML,
+            Contract::Csv => codec::mime::CSV,
             Contract::Edifact => "application/EDIFACT",
             Contract::Hl7v2 => "x-application/hl7-v2+er7",
-            Contract::Fhir => "application/fhir+json",
+            Contract::Fhir => codec::mime::FHIR_JSON,
             Contract::X12 => "application/EDI-X12",
-            Contract::Avro => "application/avro",
-            Contract::GraphqlSchema => "application/graphql",
-            Contract::Protobuf => "application/protobuf",
-            Contract::Wsdl => "application/wsdl+xml",
-            Contract::OpenApi => "application/vnd.oai.openapi+json",
-            Contract::AsyncApi => "application/vnd.aai.asyncapi+json",
-            Contract::Sql => "application/sql",
+            Contract::Avro => codec::mime::AVRO,
+            Contract::GraphqlSchema => codec::mime::GRAPHQL,
+            Contract::Protobuf => codec::mime::PROTOBUF,
+            Contract::Wsdl => codec::mime::WSDL,
+            Contract::OpenApi => codec::mime::OPENAPI_JSON,
+            Contract::AsyncApi => codec::mime::ASYNCAPI_JSON,
+            Contract::Sql => codec::mime::SQL,
         }
     }
 }
@@ -180,7 +180,7 @@ mod tests {
         Stream::new(
             StreamId::new(1),
             bytes.to_vec(),
-            Some(contract.representation().to_string()),
+            Some(contract.representation().into()),
         )
     }
 

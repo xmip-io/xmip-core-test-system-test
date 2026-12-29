@@ -625,8 +625,7 @@ mod tests {
                 .of(&location.name, &location.folded())
                 .expect("each location's own documents should be read")
             {
-                let processed =
-                    documents.processed(&document.bytes) != context::MessageContext::new();
+                let processed = documents.processed(&document.bytes) != context::Context::new();
                 for port in documents.routed(&document.bytes) {
                     let to = sending(&port);
                     if to == location.node && !processed {

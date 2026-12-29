@@ -222,7 +222,7 @@ impl Contract {
         Stream::new(
             StreamId::new(1),
             self.payload(),
-            Some(self.representation().to_string()),
+            Some(self.representation().into()),
         )
     }
 
