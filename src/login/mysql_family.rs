@@ -13,10 +13,14 @@ use std::net::TcpListener;
 use std::sync::Arc;
 use std::time::Duration;
 
-use authenticate::admit::{Admit, Inward};
-use authenticate::present::{Presenter, Presenters};
-use authenticate::store::CredentialStore;
-use authenticate_password::PasswordAuthenticator;
+use identity::authenticate::admit::{Admit, Inward};
+use identity::authenticate::present::{Presenter, Presenters};
+use identity::authenticate::store::CredentialStore;
+use identity_caching_sha2_password::{
+    Cache, CachingSha2Authenticator, CachingSha2Inward, CachingSha2Presenter, PLUGIN, ServerKey,
+};
+use identity_mysql_native_password::{NativeAuthenticator, NativeInward, NativePasswordPresenter};
+use identity_password::PasswordAuthenticator;
 use library_mariadb::{Expecting, Session};
 use transport::secured::Kept;
 use transport::sql::family::{Plugged, accept_one, taken};
@@ -24,12 +28,6 @@ use transport::sql::plugins;
 use transport::{Configured, Transport, TransportError};
 use transport_mysql::MySqlTransport;
 use xcore::SecretKind;
-use xmip_authenticate_caching_sha2_password::{
-    Cache, CachingSha2Authenticator, CachingSha2Inward, CachingSha2Presenter, PLUGIN, ServerKey,
-};
-use xmip_authenticate_mysql_native_password::{
-    NativeAuthenticator, NativeInward, NativePasswordPresenter,
-};
 
 use super::proving;
 use crate::support::joined;

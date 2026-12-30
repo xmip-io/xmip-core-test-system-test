@@ -1,6 +1,6 @@
 //! What the System Tests' far ends ask of a login: the password a node
-//! presents proven by `authenticate/password`, and a key whose signature
-//! the server verified held to its user by `authenticate/ssh-key` — the
+//! presents proven by `identity/password`, and a key whose signature
+//! the server verified held to its user by `identity_ssh_key::authenticate` — the
 //! gates a Receive Location's own are — handed to Xmip's SSH and FTP
 //! servers as their check (`net::login::Check`); they link no
 //! authenticator (open problem 59). Each password is minted here, with full
@@ -14,13 +14,13 @@
 
 use std::sync::Arc;
 
-use authenticate::Authenticator;
-use authenticate::admit::{Admit, Gated, Inward, Proving};
-use authenticate::store::CredentialStore;
-use authenticate_password::PasswordAuthenticator;
-use authenticate_ssh_key::{AuthorizedKey, Verifier};
+use identity::authenticate::Authenticator;
+use identity::authenticate::admit::{Admit, Gated, Inward, Proving};
+use identity::authenticate::store::CredentialStore;
+use identity_mysql_native_password::{NativeAuthenticator, NativeInward};
+use identity_password::PasswordAuthenticator;
+use identity_ssh_key::authenticate::{AuthorizedKey, Verifier};
 use net::login::{Check, Offer};
-use xmip_authenticate_mysql_native_password::{NativeAuthenticator, NativeInward};
 
 /// The iterations a minted password's verifier is derived with: one. A
 /// secret of full entropy needs no stretching against a guess, and a login
@@ -120,8 +120,8 @@ mod tests {
 
     #[test]
     fn a_mysql_far_end_admits_its_account_without_a_password_alone() {
-        use authenticate::admit::{Answer, Opening};
-        use authenticate::present::Channel;
+        use identity::authenticate::admit::{Answer, Opening};
+        use identity::authenticate::present::Channel;
         let admit = plugin_account("xmip");
         assert_eq!(admit.mechanisms(), ["mysql_native_password"]);
         let nonce = [b'n'; 20];

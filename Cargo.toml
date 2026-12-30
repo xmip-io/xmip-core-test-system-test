@@ -309,27 +309,25 @@ library_postgresql = { workspace = true }
 # the estate's real gates with stand-in implementors, so a fault is a real
 # Refusal or Decision::Denied, not a fabricated string. context carries the
 # AuthenticatedIdentity and IdentityFacts the gates pass between them.
-identify = { workspace = true }
-authenticate = { workspace = true }
+identity = { workspace = true }
 # The gate the far ends prove a node's password through, handed to Xmip's
 # SSH and FTP servers as their check (`login`; open problem 59).
-authenticate-password = { workspace = true }
+identity-password = { workspace = true }
 # The gate that says whether a key, its signature verified by the SSH
 # server, is the user's: the far ends' check for a key (`login`).
-authenticate-ssh-key = { workspace = true }
+identity-ssh-key = { workspace = true, default-features = false, features = ["authenticate"] }
 # The MySQL family's far ends check a login by `mysql_native_password`'s own
 # module, its inward side and its authenticator (`login`; ADR-0068,
 # amendment 2026-12-04).
-xmip-authenticate-mysql-native-password = { workspace = true }
+identity-mysql-native-password = { workspace = true }
 # The object cabinets sign and check a request by the mechanism's own
 # module, Signature Version 4's for S3 and Shared Key's for Azure Blob: its
 # presenter at the near end, its inward side and authenticator at the far
 # end (`remote.rs`; ADR-0068, amendment 2026-12-04).
-xmip-authenticate-aws-sigv4 = { workspace = true }
-xmip-authenticate-azure-shared-key = { workspace = true }
-authorize = { workspace = true }
+identity-aws-sigv4 = { workspace = true }
+identity-azure-shared-key = { workspace = true }
 # The policy each node hands its hub, allowing its two Parties to subscribe.
-authorize-party = { workspace = true }
+identity-party = { workspace = true, default-features = false, features = ["authorize"] }
 context = { workspace = true }
 
 # The retention and archiving axis: the Retention test drives the
@@ -451,7 +449,7 @@ audit-file = { workspace = true, features = ["test-support"] }
 # cache and the server's RSA key. Test-only.
 transport = { workspace = true, features = ["test-support"] }
 tls = { workspace = true, features = ["test-support"] }
-xmip-authenticate-caching-sha2-password = { workspace = true }
+identity-caching-sha2-password = { workspace = true }
 
 [lints]
 workspace = true

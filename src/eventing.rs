@@ -26,9 +26,9 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
-use authorize_party::PartyPolicy;
+use identity_party::authorize::PartyPolicy;
 
-use authenticate::mechanism;
+use identity::authenticate::mechanism;
 use node::{Capability, Stage};
 use observe::{Health, Snapshot};
 use party::{Identity, Party, PartyKind};

@@ -23,7 +23,9 @@ use archive_aws_s3::S3Archive;
 use archive_azure_blob::AzureBlobArchive;
 use archive_google_cloud_storage::GcsArchive;
 use archive_postgresql::PostgreSql;
-use authenticate::present::{Form, Presenter};
+use identity::authenticate::present::{Form, Presenter};
+use identity_aws_sigv4::{SigV4Authenticator, SigV4Inward, SigV4Presenter};
+use identity_azure_shared_key::{SharedKeyAuthenticator, SharedKeyInward, SharedKeyPresenter};
 use library_postgresql::{Answer, Session};
 use sql::Delimiter;
 use transport::Presenting;
@@ -32,10 +34,6 @@ use transport::loopback::{both_ends, poke};
 use transport::secured::{Kept, Secured};
 use transport::socket;
 use xcore::SecretKind;
-use xmip_authenticate_aws_sigv4::{SigV4Authenticator, SigV4Inward, SigV4Presenter};
-use xmip_authenticate_azure_shared_key::{
-    SharedKeyAuthenticator, SharedKeyInward, SharedKeyPresenter,
-};
 
 use crate::cabinet::{Cabinet, Filed, file_through};
 use crate::exchange::TIMEOUT;
@@ -225,7 +223,7 @@ impl Cabinet for S3Cabinet {
                 SECRET_KEY_NAME,
                 SECRET_KEY,
                 Arc::new(SigV4Presenter),
-                xmip_authenticate_aws_sigv4::present::AUTHORIZATION,
+                identity_aws_sigv4::present::AUTHORIZATION,
             );
             let store = S3Archive::new(format!("http://{address}"), REGION, STORE)
                 .with_access_key(ACCESS_KEY)
@@ -277,7 +275,7 @@ impl Cabinet for AzureBlobCabinet {
                 ACCOUNT_KEY_NAME,
                 ACCOUNT_KEY,
                 Arc::new(SharedKeyPresenter),
-                xmip_authenticate_azure_shared_key::present::AUTHORIZATION,
+                identity_azure_shared_key::present::AUTHORIZATION,
             );
             let store = AzureBlobArchive::new(format!("http://{address}"), STORE, STORE)
                 .presenting(signing)

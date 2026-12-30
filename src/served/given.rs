@@ -805,7 +805,7 @@ mod tests {
             runtime::plane::vouched::verified(&relaying, &[certificate.to_vec()], usage).is_ok()
         };
         relaying.relays(through)
-            && verified(leaf, authenticate::x509::Usage::ClientAuth)
-            && verified(host, authenticate::x509::Usage::Any)
+            && verified(leaf, identity::authenticate::x509::Usage::ClientAuth)
+            && verified(host, identity::authenticate::x509::Usage::Any)
     }
 }
