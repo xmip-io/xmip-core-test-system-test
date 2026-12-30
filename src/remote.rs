@@ -250,7 +250,8 @@ impl AzureBlobCabinet {
             vec![Arc::new(SharedKeyInward)],
             vec![Arc::new(authenticator)],
         );
-        let mut session = transport_azure_blob::Session::new(Some(admit)).timing_out_after(TIMEOUT);
+        let mut session =
+            transport_azure_blob::Session::new(Some(admit)).timing_out_after(Some(TIMEOUT));
         for _ in 0..OBJECT_REQUESTS {
             if let transport_azure_blob::Event::Refused(code) = session.serve_one(listener)? {
                 return Err(protocol_error(format!("the session refused: {code}")));
