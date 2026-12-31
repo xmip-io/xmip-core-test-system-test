@@ -96,10 +96,10 @@ pub(super) fn check(
 fn trace_surplus(ledger: &std::sync::Arc<dyn XmipStorage>, port: &str, ids: &[u128]) {
     let mut seen = std::collections::BTreeMap::new();
     for &id in ids {
-        let Ok(Some(record)) = ledger.read_journey(xcore::XmipJourneyId::new(id)) else {
+        let Ok(Some(kept)) = ledger.read_journey_standing(xcore::XmipJourneyId::new(id)) else {
             continue;
         };
-        let Some(message) = record.facts.message.map(xcore::XmipMessageId::new) else {
+        let Some(message) = kept.message().map(xcore::XmipMessageId::new) else {
             continue;
         };
         let Ok(Some(body)) = runtime::ledger::read_message(ledger, message) else {
@@ -109,7 +109,7 @@ fn trace_surplus(ledger: &std::sync::Arc<dyn XmipStorage>, port: &str, ids: &[u1
         else {
             continue;
         };
-        let current = (record.journey, message);
+        let current = (kept.journey.journey, message);
         if let Some((previous, first)) = seen.insert(file.clone(), current) {
             eprintln!(
                 "{port} {file} has Journeys {previous} and {} on Messages {first} and {message}",
@@ -158,11 +158,12 @@ fn drained(ledger: &dyn XmipStorage, watch: &Gatherer) -> Option<String> {
         if left.is_zero() {
             for (state, id) in &unfinished {
                 let key = xcore::XmipJourneyId::new(*id);
-                if let Ok(Some(record)) = ledger.read_journey(key) {
-                    let facts = record.facts;
+                if let Ok(Some(kept)) = ledger.read_journey_standing(key) {
+                    let message = kept.message();
+                    let facts = kept.journey.facts;
                     eprintln!(
-                        "{state:?} Journey {key} on Message {:?} for {:?} via {:?}",
-                        facts.message, facts.send_port, facts.subscription
+                        "{state:?} Journey {key} on Message {message:?} for {:?} via {:?}",
+                        facts.send_port, facts.subscription
                     );
                 }
             }

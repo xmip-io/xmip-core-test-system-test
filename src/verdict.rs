@@ -8,7 +8,7 @@
 use contract::Contract as ContractTrait;
 use node::Stage;
 use observe::{Health, HealthRecord};
-use stream::XmipStream;
+use stream::{BaseStream, XmipStream};
 use xcore::XmipStreamId;
 
 use crate::Error;
@@ -232,7 +232,7 @@ impl Contract {
     /// # Errors
     ///
     /// When the Stream is not identified as this contract's, or fails validation.
-    pub fn validate(self, arrived: &XmipStream) -> Result<(), Error> {
+    pub fn validate(self, arrived: &BaseStream) -> Result<(), Error> {
         let contract = ContentContract::new(self);
 
         match contract.identify(arrived) {

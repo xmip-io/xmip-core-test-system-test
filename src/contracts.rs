@@ -34,7 +34,7 @@ use contract_schematron::Schematron;
 use contract_sql::SqlContract;
 use contract_wsdl::Wsdl;
 use contract_xml_schema::XmlSchema;
-use stream::XmipStream;
+use stream::BaseStream;
 
 use crate::verdict::Contract;
 
@@ -92,13 +92,13 @@ impl ContractTrait for ContentContract {
         &self.descriptor
     }
 
-    fn identify(&self, stream: &XmipStream) -> Result<bool, ContractError> {
+    fn identify(&self, stream: &BaseStream) -> Result<bool, ContractError> {
         // A probe's Stream always carries the contract's own media type, so
         // identify is the media-type match.
         Ok(stream.media_type() == Some(self.descriptor.representation.as_str()))
     }
 
-    fn validate(&self, stream: &XmipStream) -> Result<ValidationResult, ContractError> {
+    fn validate(&self, stream: &BaseStream) -> Result<ValidationResult, ContractError> {
         match self.contract {
             Contract::Json => return JsonSchema::new().validate(stream),
             Contract::Xml => return XmlSchema::new().validate(stream),
@@ -174,6 +174,7 @@ fn has_markup(bytes: &[u8]) -> Vec<ValidationIssue> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use stream::XmipStream;
     use xcore::XmipStreamId;
 
     fn stream(contract: Contract, bytes: &[u8]) -> XmipStream {

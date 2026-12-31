@@ -45,7 +45,7 @@ use std::sync::Arc;
 use std::fmt;
 
 use action::Act;
-use journey::{Received, XmipJourney, XmipJourneyState};
+use journey::{Received, XmipJourneyStanding};
 use message::{XmipMessage, XmipMessageSection, XmipMessageTreatment};
 use observe::Snapshot;
 use persist::storage::{Embedded, XmipStorage};
@@ -107,7 +107,7 @@ impl fmt::Debug for Subscribing {
 pub struct Picked {
     pub handoff: Handoff,
     released: Released,
-    journey: XmipJourney,
+    journey: XmipJourneyStanding,
 }
 
 impl Subscribing {
@@ -202,12 +202,12 @@ impl Subscribing {
         let mut bytes = incoming.bytes.as_slice();
         let kept =
             write_stream(self.storage.as_ref(), stream, &mut bytes, CHUNK).map_err(Error::told)?;
-        let section = XmipMessageSection {
-            section_id: SectionId::new(ids.next_u128()),
-            name: None,
-            stream: kept.stream(&self.storage, None),
-            contract: None,
-        };
+        let section = XmipMessageSection::new(
+            SectionId::new(ids.next_u128()),
+            None,
+            kept.stream(&self.storage, None),
+            None,
+        );
         let message = XmipMessage::received(
             XmipMessageId::new(ids.next_u128()),
             vec![section],
@@ -282,15 +282,11 @@ impl Subscribing {
     /// Storage node did not take leaves it to be read again.
     pub fn done(&self, picked: Picked, handed: &Result<(), Error>) {
         let Picked {
-            released,
-            mut journey,
-            ..
+            released, journey, ..
         } = picked;
         let written = if handed.is_ok() {
-            journey.state = XmipJourneyState::Completed;
             self.pickup.delivered(&released, &journey)
         } else {
-            journey.state = XmipJourneyState::Failed;
             self.pickup.kept(&released, &journey)
         };
         if written.is_err() {
@@ -331,20 +327,21 @@ impl Subscribing {
     /// The pair `released` is and its Journey, read back from the Ledger;
     /// none where it is not a pair, which is passed over. A Failed one is
     /// let go of again only by a resume: the operator's retry.
-    fn read_back(&self, released: &Released) -> Result<Option<(Handoff, XmipJourney)>, Error> {
+    fn read_back(
+        &self,
+        released: &Released,
+    ) -> Result<Option<(Handoff, XmipJourneyStanding)>, Error> {
         let id = released.held.hold.journey;
-        let record = self.storage.read_journey(id).map_err(Error::of)?;
-        let journey = record.and_then(|record| XmipJourney::from_record(&record.body).ok());
+        let kept = self.storage.read_journey_standing(id).map_err(Error::of)?;
+        let journey = kept.and_then(|kept| {
+            let last = kept.last.as_ref().map(|last| last.body.as_slice());
+            XmipJourneyStanding::from_records(&kept.journey.body, last).ok()
+        });
         let Some(journey) = journey else {
             self.pickup
                 .unreadable(released, "its Journey does not read");
             return Ok(None);
         };
-        if journey.messages().is_empty() {
-            self.pickup
-                .unreadable(released, "its Journey holds no Message");
-            return Ok(None);
-        }
         let kept = runtime::sequence::Kept::read(&released.held.hold.body);
         let Some(handoff) = kept.ok().and_then(|kept| Handoff::decode(kept.identity)) else {
             self.pickup
@@ -533,8 +530,7 @@ mod tests {
         // bytes promoted and routed, never the pair's (`route`).
         let streams = IncomingStreams::shipped().expect("the shipped streams should read");
         let relayed = streams.routable();
-        let messages = released[1].journey.messages();
-        let message = messages.last().expect("the Journey should hold one");
+        let message = released[1].journey.message();
         let bytes = crate::ledger_stream::read_whole(&again.storage, message.stream_id)
             .expect("its Stream should read back");
         let round = usize::try_from(same[1]).expect("the round should be small");

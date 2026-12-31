@@ -337,12 +337,12 @@ pub fn content() -> ContentSource {
 /// `bytes` as a Message received whole, its one section the stream, its
 /// context `context`.
 fn received(bytes: &[u8], context: Context) -> XmipMessage {
-    let section = XmipMessageSection {
-        section_id: SectionId::new(1),
-        name: None,
-        stream: XmipStream::new(XmipStreamId::new(1), bytes.to_vec(), None),
-        contract: None,
-    };
+    let section = XmipMessageSection::new(
+        SectionId::new(1),
+        None,
+        XmipStream::new(XmipStreamId::new(1), bytes.to_vec(), None),
+        None,
+    );
     XmipMessage::received(
         XmipMessageId::new(1),
         vec![section],
