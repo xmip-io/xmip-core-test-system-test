@@ -26,8 +26,9 @@
 //! verdict is published beneath it on the node it is placed on,
 //! `<node>/ReceivePort/<Port>/ReceiveLocation/<Location>/delivery`, by kind
 //! and name as its node publishes it: Fine while every
-//! file arrived or is younger than [`GRACE`], Stressed while one is older
-//! and not yet [`LOST`], Done naming it once one is, with the fastest and
+//! file arrived or has waited less than [`GRACE`] since its turn came
+//! (`turn.rs`), Stressed while one has waited longer and not yet [`LOST`],
+//! Done naming it once one has, with the fastest and
 //! the median time from drop to arrival and the Send Ports it was routed
 //! to. The rig publishes no counts: the figures are the nodes'.
 //!
@@ -57,6 +58,7 @@ pub(crate) mod spot;
 mod stamp;
 mod struck;
 pub mod traffic;
+mod turn;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -73,8 +75,8 @@ use crate::incoming::{IncomingStream, IncomingStreams};
 use spot::seen;
 pub use spot::{Arrived, Binding, Spot, delivery};
 
-/// How long a file may take before it is overdue: a bound on the test,
-/// never on Xmip.
+/// How long a file may take from its turn (`turn.rs`) before it is overdue:
+/// a bound on the test, never on Xmip.
 pub const GRACE: Duration = Duration::from_secs(5);
 
 /// How long an overdue file may take before it is lost.
@@ -89,6 +91,7 @@ struct Dropped {
     at: Instant,
     ports: Vec<String>,
     bytes: Vec<u8>,
+    place: turn::Place,
 }
 
 /// One file arrived, by its stamp: the Send Port whose spot it reached,
@@ -105,6 +108,7 @@ struct Location {
     streams: Vec<IncomingStream>,
     next: usize,
     ordinary_due: bool,
+    queue: turn::Queue,
 }
 
 /// The drops, the files dropped into them, and what arrived.
@@ -241,6 +245,7 @@ impl Carried {
                         .to_vec(),
                     next: 0,
                     ordinary_due: false,
+                    queue: turn::Queue::default(),
                 }),
                 Placed::Process => {}
             }

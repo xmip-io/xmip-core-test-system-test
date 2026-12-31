@@ -413,7 +413,10 @@ message type and recipient, promoted from the stream (`content:edi:UNH/2/1`,
 Receive Location on its node, by kind and name as its node publishes it,
 `…/ReceivePort/<Port>/ReceiveLocation/<Location>/delivery` says how many
 arrived whole where their route sends them, how long each took, and Done
-for one lost, at another Send Port or with other bytes. Above Normal
+for one lost, at another Send Port or with other bytes. One is lost a minute
+after its turn came, not its drop: a Receive Location lets one stream through
+at a time, and those before it are the run's own queue
+(`src/carried/turn.rs`). Above Normal
 every fifty seconds one Receive Location's Party also sends a stream no
 Subscription takes (`stream/unrouted/`); the node keeps it in its Dead
 Message Queue, and that Location's verdict is Stressed for the strike. As

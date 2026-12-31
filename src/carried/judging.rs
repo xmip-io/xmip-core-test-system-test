@@ -4,6 +4,7 @@
 //! 2026-11-22, when the far ends outside the cluster came to carry the
 //! files (ADR-0028, amendment 2026-11-22).
 
+use std::collections::BTreeSet;
 use std::time::Instant;
 
 use observe::{Item, ItemKind};
@@ -158,10 +159,10 @@ impl Carried {
     /// Every file that arrived since the last judgment, judged once and
     /// let go of: whole where its route sends it, elsewhere, or with other
     /// bytes; each arrival said as a recent item. What has not arrived is
-    /// how long it has waited. Nothing it keeps grows with the run's age:
-    /// an arrival is let go of once judged, one of no file this run dropped
-    /// as it is seen, and a stream no Subscription takes once it is older
-    /// than [`LOST`].
+    /// how long it has waited since its turn came. Nothing it keeps grows
+    /// with the run's age: an arrival is let go of once judged, one of no file
+    /// this run dropped as it is seen, and a stream no Subscription takes once
+    /// it is older than [`LOST`].
     pub(super) fn judge(&mut self, root: &str, now: i64) {
         self.resolve();
         let came = std::mem::take(&mut self.came);
@@ -208,6 +209,9 @@ impl Carried {
                     case.received(&stamp);
                 }
             }
+            self.drops[dropped.location]
+                .queue
+                .arrived(seen, dropped.ports.is_empty());
             if dropped.ports.is_empty() {
                 judged.push(stamp);
             }
@@ -218,13 +222,28 @@ impl Carried {
         let at = Instant::now();
         self.dropped
             .retain(|_, dropped| !dropped.ports.is_empty() || at.duration_since(dropped.at) < LOST);
+        self.queued(at);
         // A file the Send Port strike holds waits from its backoff after the
-        // strike, and is said held until then (`struck.rs`).
+        // strike, and is said held until then (`struck.rs`); so do those that
+        // may stand behind it, in a Location that has one for that Send Port.
         let held = self.held.as_ref();
+        let drops = &self.drops;
+        let behind: BTreeSet<usize> = self
+            .dropped
+            .values()
+            .filter(|one| held.is_some_and(|strike| one.ports.contains(&strike.port)))
+            .map(|one| one.location)
+            .collect();
+        let behind = &behind;
         let waiting = self.dropped.values().flat_map(|dropped| {
             dropped.ports.iter().map(move |port| {
                 let holding = held.filter(|strike| strike.holds(port, dropped.at));
-                let from = holding.map_or(dropped.at, |strike| strike.until.max(dropped.at));
+                let came = dropped
+                    .place
+                    .turn(&drops[dropped.location].queue, dropped.at);
+                let from = held
+                    .filter(|_| behind.contains(&dropped.location))
+                    .map_or(came, |strike| strike.until.max(came));
                 let kept = holding.filter(|strike| at < strike.until);
                 (
                     dropped.name.as_str(),
@@ -235,6 +254,21 @@ impl Carried {
             })
         });
         self.judged.waiting(waiting);
+    }
+
+    /// Each Location's streams still waiting counted, and each of them that
+    /// was passed over found so, at `at`.
+    fn queued(&mut self, at: Instant) {
+        let mut waiting = vec![0; self.drops.len()];
+        for dropped in self.dropped.values().filter(|one| !one.ports.is_empty()) {
+            waiting[dropped.location] += 1;
+        }
+        for (place, waiting) in self.drops.iter_mut().zip(waiting) {
+            place.queue.holds(waiting);
+        }
+        for dropped in self.dropped.values_mut() {
+            dropped.place.look(&self.drops[dropped.location].queue, at);
+        }
     }
 }
 

@@ -117,6 +117,7 @@ impl Carried {
         if ports.is_empty() {
             self.dead.expect(&name, &binding.placement.name);
         }
+        let place = self.drops[location].queue.joined();
         for port in &ports {
             *self.expected_ports.entry(port.clone()).or_default() += 1;
         }
@@ -128,6 +129,7 @@ impl Carried {
                 at: by.map_or_else(Instant::now, |(_, at)| at),
                 ports,
                 bytes,
+                place,
             },
         );
         Ok(())
