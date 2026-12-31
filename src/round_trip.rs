@@ -10,8 +10,8 @@
 //! stage — Receive, Process, Send — and injects the faults a real integration
 //! suffers, since loopback itself never fails.
 
-use stream::Stream;
-use xcore::StreamId;
+use stream::XmipStream;
+use xcore::XmipStreamId;
 
 use crate::exchange::{Exchange, RoundTrip};
 use crate::verdict::{Contract, Outcome};
@@ -78,8 +78,8 @@ pub fn carried(transport: &dyn RoundTrip, payload: &[u8]) -> Result<Vec<u8>, Out
 /// Stream, and the real contract run over it.
 #[must_use]
 pub fn held(contract: Contract, arrived: Vec<u8>) -> Outcome {
-    let arrived = Stream::new(
-        StreamId::new(1),
+    let arrived = XmipStream::new(
+        XmipStreamId::new(1),
         arrived,
         Some(contract.representation().into()),
     );

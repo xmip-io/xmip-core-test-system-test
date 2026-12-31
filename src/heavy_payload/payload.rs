@@ -8,8 +8,8 @@
 //! proves the contract at size and not only the bytes. The stress axis reads
 //! [`large_payload`] for its own sizes.
 
-use stream::Stream;
-use xcore::StreamId;
+use stream::XmipStream;
+use xcore::XmipStreamId;
 
 use crate::verdict::Contract;
 
@@ -185,9 +185,9 @@ fn wrap_to(open: &str, unit: &str, close: &str, target: usize) -> Vec<u8> {
 /// Rebuild an arrived large payload into a Stream, for the contract check the
 /// caller runs. Kept here so the scenario owns the Stream shape it validates.
 #[must_use]
-pub fn as_stream(contract: Contract, bytes: Vec<u8>) -> Stream {
-    Stream::new(
-        StreamId::new(1),
+pub fn as_stream(contract: Contract, bytes: Vec<u8>) -> XmipStream {
+    XmipStream::new(
+        XmipStreamId::new(1),
         bytes,
         Some(contract.representation().into()),
     )

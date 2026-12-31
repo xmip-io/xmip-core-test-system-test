@@ -28,11 +28,11 @@ use std::path::{Path, PathBuf};
 
 use assign::Assignment;
 use context::Context;
-use message::{Message, MessageSection, MessageTreatment};
+use message::{XmipMessage, XmipMessageSection, XmipMessageTreatment};
 use route::{Gathering, Promoted, Subscriber, Subscription, publish};
 use route_content::ContentSource;
-use stream::Stream;
-use xcore::{MessageId, SectionId, StreamId};
+use stream::XmipStream;
+use xcore::{SectionId, XmipMessageId, XmipStreamId};
 
 use crate::Error;
 use crate::reference_environment::source as selected_cluster;
@@ -336,18 +336,18 @@ pub fn content() -> ContentSource {
 
 /// `bytes` as a Message received whole, its one section the stream, its
 /// context `context`.
-fn received(bytes: &[u8], context: Context) -> Message {
-    let section = MessageSection {
+fn received(bytes: &[u8], context: Context) -> XmipMessage {
+    let section = XmipMessageSection {
         section_id: SectionId::new(1),
         name: None,
-        stream: Stream::new(StreamId::new(1), bytes.to_vec(), None),
+        stream: XmipStream::new(XmipStreamId::new(1), bytes.to_vec(), None),
         contract: None,
     };
-    Message::received(
-        MessageId::new(1),
+    XmipMessage::received(
+        XmipMessageId::new(1),
         vec![section],
         context,
-        MessageTreatment::default(),
+        XmipMessageTreatment::default(),
     )
 }
 

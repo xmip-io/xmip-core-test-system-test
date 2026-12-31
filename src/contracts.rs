@@ -1,7 +1,7 @@
 //! The content contracts the `RoundTrip` test validates, over actual Streams.
 //!
 //! ADR-0028's contract axis, made real: a probe does not just send bytes and
-//! compare them back, it sends an actual [`Stream`] and, on arrival, a real
+//! compare them back, it sends an actual [`XmipStream`] and, on arrival, a real
 //! [`contract::Contract`] validates it. A pair is delivered only if the
 //! bytes round-tripped *and* the contract held — which is the difference between
 //! testing a transport and testing an integration. JSON well-formedness leans on
@@ -34,7 +34,7 @@ use contract_schematron::Schematron;
 use contract_sql::SqlContract;
 use contract_wsdl::Wsdl;
 use contract_xml_schema::XmlSchema;
-use stream::Stream;
+use stream::XmipStream;
 
 use crate::verdict::Contract;
 
@@ -92,13 +92,13 @@ impl ContractTrait for ContentContract {
         &self.descriptor
     }
 
-    fn identify(&self, stream: &Stream) -> Result<bool, ContractError> {
+    fn identify(&self, stream: &XmipStream) -> Result<bool, ContractError> {
         // A probe's Stream always carries the contract's own media type, so
         // identify is the media-type match.
         Ok(stream.media_type() == Some(self.descriptor.representation.as_str()))
     }
 
-    fn validate(&self, stream: &Stream) -> Result<ValidationResult, ContractError> {
+    fn validate(&self, stream: &XmipStream) -> Result<ValidationResult, ContractError> {
         match self.contract {
             Contract::Json => return JsonSchema::new().validate(stream),
             Contract::Xml => return XmlSchema::new().validate(stream),
@@ -174,11 +174,11 @@ fn has_markup(bytes: &[u8]) -> Vec<ValidationIssue> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use xcore::StreamId;
+    use xcore::XmipStreamId;
 
-    fn stream(contract: Contract, bytes: &[u8]) -> Stream {
-        Stream::new(
-            StreamId::new(1),
+    fn stream(contract: Contract, bytes: &[u8]) -> XmipStream {
+        XmipStream::new(
+            XmipStreamId::new(1),
             bytes.to_vec(),
             Some(contract.representation().into()),
         )

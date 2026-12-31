@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::time::Instant;
 
-use journey::JourneyState;
+use journey::XmipJourneyState;
 use persist::storage::{Ask, Query, Span, XmipStorage};
 use runtime::linked::Linked;
 use runtime::plane::gather::Gatherer;
@@ -43,7 +43,7 @@ pub(super) fn check(
             .query(&Query {
                 ask: Ask::MessagesAtSendPort {
                     send_port: name.to_owned(),
-                    state: JourneyState::Completed.word().to_owned(),
+                    state: XmipJourneyState::Completed.word().to_owned(),
                 },
                 most: u32::try_from(count + 1).expect("bounded verification run"),
                 newest_first: false,
@@ -96,10 +96,10 @@ pub(super) fn check(
 fn trace_surplus(ledger: &std::sync::Arc<dyn XmipStorage>, port: &str, ids: &[u128]) {
     let mut seen = std::collections::BTreeMap::new();
     for &id in ids {
-        let Ok(Some(record)) = ledger.read_journey(xcore::JourneyId::new(id)) else {
+        let Ok(Some(record)) = ledger.read_journey(xcore::XmipJourneyId::new(id)) else {
             continue;
         };
-        let Some(message) = record.facts.message.map(xcore::MessageId::new) else {
+        let Some(message) = record.facts.message.map(xcore::XmipMessageId::new) else {
             continue;
         };
         let Ok(Some(body)) = runtime::ledger::read_message(ledger, message) else {
@@ -126,7 +126,7 @@ fn difference(name: &str, kind: &str, expected: u64, observed: u64) -> String {
 }
 
 fn drained(ledger: &dyn XmipStorage, watch: &Gatherer) -> Option<String> {
-    use JourneyState::{Active, Completed, Dismissed, Failed, Recovering, Suspended, Waiting};
+    use XmipJourneyState::{Active, Completed, Dismissed, Failed, Recovering, Suspended, Waiting};
     let deadline = Instant::now() + LOST;
     loop {
         let revision = watch.gathered().revision;
@@ -157,7 +157,7 @@ fn drained(ledger: &dyn XmipStorage, watch: &Gatherer) -> Option<String> {
         let left = deadline.saturating_duration_since(Instant::now());
         if left.is_zero() {
             for (state, id) in &unfinished {
-                let key = xcore::JourneyId::new(*id);
+                let key = xcore::XmipJourneyId::new(*id);
                 if let Ok(Some(record)) = ledger.read_journey(key) {
                     let facts = record.facts;
                     eprintln!(

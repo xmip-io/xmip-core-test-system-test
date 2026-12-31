@@ -8,15 +8,15 @@
 use contract::Contract as ContractTrait;
 use node::Stage;
 use observe::{Health, HealthRecord};
-use stream::Stream;
-use xcore::StreamId;
+use stream::XmipStream;
+use xcore::XmipStreamId;
 
 use crate::Error;
 use crate::contracts::ContentContract;
 
 /// The content a probe sends and expects back. The matrix's second axis;
 /// ADR-0028 exercises every transport by every contract. Each carries an actual
-/// [`Stream`] and a real [`ContentContract`] that must hold on arrival — bytes
+/// [`XmipStream`] and a real [`ContentContract`] that must hold on arrival — bytes
 /// with no structural claim, UTF-8 text, well-formed JSON and XML, and HTML
 /// markup. It grows as the estate's own content modules land. A representation is
 /// not a transport (ADR-0010): each rides the contract axis and is exercised
@@ -218,9 +218,9 @@ impl Contract {
     /// The actual Stream a probe sends: the payload, tagged with the media type
     /// the contract declares.
     #[must_use]
-    pub fn stream(self) -> Stream {
-        Stream::new(
-            StreamId::new(1),
+    pub fn stream(self) -> XmipStream {
+        XmipStream::new(
+            XmipStreamId::new(1),
             self.payload(),
             Some(self.representation().into()),
         )
@@ -232,7 +232,7 @@ impl Contract {
     /// # Errors
     ///
     /// When the Stream is not identified as this contract's, or fails validation.
-    pub fn validate(self, arrived: &Stream) -> Result<(), Error> {
+    pub fn validate(self, arrived: &XmipStream) -> Result<(), Error> {
         let contract = ContentContract::new(self);
 
         match contract.identify(arrived) {

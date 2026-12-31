@@ -14,8 +14,8 @@
 
 use path::{Content, Namespaces, PathLanguage, Rewriting};
 use path_edi::EdiLanguage;
-use stream::Stream;
-use xcore::{ScalarValue, StreamId};
+use stream::XmipStream;
+use xcore::{ScalarValue, XmipStreamId};
 
 use crate::Error;
 
@@ -56,8 +56,8 @@ pub(crate) fn of(run: &str, number: u64) -> String {
 /// Where `bytes` is not an interchange the `edi` language writes, in its
 /// words.
 pub(crate) fn stamped(bytes: &[u8], stamp: &str) -> Result<Vec<u8>, Error> {
-    let stream = Stream::new(StreamId::new(1), bytes.to_vec(), None);
-    let mut rewriting = Rewriting::of(&stream, StreamId::new(2));
+    let stream = XmipStream::new(XmipStreamId::new(1), bytes.to_vec(), None);
+    let mut rewriting = Rewriting::of(&stream, XmipStreamId::new(2));
     for at in AT {
         compiled(at)?
             .write(&mut rewriting, ScalarValue::Text(stamp.to_string().into()))
@@ -76,7 +76,7 @@ pub(crate) fn stamped(bytes: &[u8], stamp: &str) -> Result<Vec<u8>, Error> {
 /// is not an interchange or names none.
 #[must_use]
 pub(crate) fn read(bytes: &[u8]) -> Option<String> {
-    let stream = Stream::new(StreamId::new(1), bytes.to_vec(), None);
+    let stream = XmipStream::new(XmipStreamId::new(1), bytes.to_vec(), None);
     match compiled(AT[0]).ok()?.read(&Content::of(&stream)).ok()?? {
         ScalarValue::Text(stamp) => Some(stamp.into()),
         _ => None,

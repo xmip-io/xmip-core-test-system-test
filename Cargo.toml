@@ -286,7 +286,7 @@ transport_unix_socket = { workspace = true }
 
 # The content axis: a probe sends an actual Stream, and on arrival a real
 # Contract validates it — a pair is delivered only if it round-tripped and the
-# contract held. stream carries the immutable content, core the StreamId,
+# contract held. stream carries the immutable content, core the XmipStreamId,
 # contract the Contract trait the System Tests' validators implement.
 stream = { workspace = true }
 xcore = { workspace = true }

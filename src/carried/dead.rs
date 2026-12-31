@@ -56,7 +56,7 @@ impl Expected {
 #[cfg(test)]
 mod tests {
     use super::{Expected, Snapshot};
-    use observe::DeadMessage;
+    use observe::XmipDeadMessage;
 
     #[test]
     fn unrelated_or_repeated_evidence_cannot_cover_a_missing_message() {
@@ -65,11 +65,11 @@ mod tests {
         expected.expect("two.edi", "Orders");
         let mut snapshot = Snapshot::new();
         let mut report = |id: &str, name: &str, location: &str| {
-            snapshot.record_dead_message(DeadMessage {
+            snapshot.record_dead_message(XmipDeadMessage {
                 message: id.into(),
                 location: location.into(),
                 validation: vec![["transport identity".into(), format!("file:///drop/{name}")]],
-                ..DeadMessage::default()
+                ..XmipDeadMessage::default()
             });
             expected.observe(&snapshot);
             expected.missing()

@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use persist::storage::XmipStorage;
 use runtime::ledger::Chunks;
-use xcore::StreamId;
+use xcore::XmipStreamId;
 
 use crate::Error;
 
@@ -16,7 +16,7 @@ use crate::Error;
 ///
 /// Where its record or a chunk cannot be read, or what is read is not its
 /// length.
-pub fn read_whole(storage: &Arc<dyn XmipStorage>, stream: StreamId) -> Result<Vec<u8>, Error> {
+pub fn read_whole(storage: &Arc<dyn XmipStorage>, stream: XmipStreamId) -> Result<Vec<u8>, Error> {
     let (length, content) = Chunks::referred(storage, stream).map_err(Error::of)?;
     // The length is a capacity hint: a length past the address space reads
     // as much as there is.

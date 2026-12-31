@@ -45,8 +45,8 @@ use std::sync::Arc;
 use std::fmt;
 
 use action::Act;
-use journey::{Journey, JourneyState, Received};
-use message::{Message, MessageSection, MessageTreatment};
+use journey::{Received, XmipJourney, XmipJourneyState};
+use message::{XmipMessage, XmipMessageSection, XmipMessageTreatment};
 use observe::Snapshot;
 use persist::storage::{Embedded, XmipStorage};
 use route::publish;
@@ -59,7 +59,7 @@ use runtime::sending::Sends;
 use secret::{Held, KekName};
 use xaudit::origin::Origin;
 use xaudit::program_audit::ProgramAudit;
-use xcore::{IdGenerator, MessageId, SectionId, StreamId, SystemClock, UuidV7Generator};
+use xcore::{IdGenerator, SectionId, SystemClock, UuidV7Generator, XmipMessageId, XmipStreamId};
 
 use crate::Error;
 use crate::handoff::Handoff;
@@ -107,7 +107,7 @@ impl fmt::Debug for Subscribing {
 pub struct Picked {
     pub handoff: Handoff,
     released: Released,
-    journey: Journey,
+    journey: XmipJourney,
 }
 
 impl Subscribing {
@@ -198,21 +198,21 @@ impl Subscribing {
             .or_else(|| self.published_at.first())
             .map_or("", |(_, location)| location.as_str());
         let ids = UuidV7Generator;
-        let stream = StreamId::new(ids.next_u128());
+        let stream = XmipStreamId::new(ids.next_u128());
         let mut bytes = incoming.bytes.as_slice();
         let kept =
             write_stream(self.storage.as_ref(), stream, &mut bytes, CHUNK).map_err(Error::told)?;
-        let section = MessageSection {
+        let section = XmipMessageSection {
             section_id: SectionId::new(ids.next_u128()),
             name: None,
             stream: kept.stream(&self.storage, None),
             contract: None,
         };
-        let message = Message::received(
-            MessageId::new(ids.next_u128()),
+        let message = XmipMessage::received(
+            XmipMessageId::new(ids.next_u128()),
             vec![section],
             context,
-            MessageTreatment::default(),
+            XmipMessageTreatment::default(),
         );
         let through = Publisher {
             storage: self.storage.as_ref(),
@@ -287,10 +287,10 @@ impl Subscribing {
             ..
         } = picked;
         let written = if handed.is_ok() {
-            journey.state = JourneyState::Completed;
+            journey.state = XmipJourneyState::Completed;
             self.pickup.delivered(&released, &journey)
         } else {
-            journey.state = JourneyState::Failed;
+            journey.state = XmipJourneyState::Failed;
             self.pickup.kept(&released, &journey)
         };
         if written.is_err() {
@@ -331,10 +331,10 @@ impl Subscribing {
     /// The pair `released` is and its Journey, read back from the Ledger;
     /// none where it is not a pair, which is passed over. A Failed one is
     /// let go of again only by a resume: the operator's retry.
-    fn read_back(&self, released: &Released) -> Result<Option<(Handoff, Journey)>, Error> {
+    fn read_back(&self, released: &Released) -> Result<Option<(Handoff, XmipJourney)>, Error> {
         let id = released.held.hold.journey;
         let record = self.storage.read_journey(id).map_err(Error::of)?;
-        let journey = record.and_then(|record| Journey::from_record(&record.body).ok());
+        let journey = record.and_then(|record| XmipJourney::from_record(&record.body).ok());
         let Some(journey) = journey else {
             self.pickup
                 .unreadable(released, "its Journey does not read");

@@ -98,7 +98,7 @@ impl Stopped {
             for hop in hops(&node, step, &one.placement.name)? {
                 let found = match step {
                     Step::Received => {
-                        let message = xcore::MessageId::new(hop.message).to_string();
+                        let message = xcore::XmipMessageId::new(hop.message).to_string();
                         audit.published.contains(&message)
                     }
                     _ => hop
@@ -110,7 +110,7 @@ impl Stopped {
                         "{} at {} of the Message {}",
                         step.word(),
                         one.placement.name,
-                        xcore::MessageId::new(hop.message)
+                        xcore::XmipMessageId::new(hop.message)
                     ));
                 }
             }
