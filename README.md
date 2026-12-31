@@ -738,7 +738,7 @@ Every node subscribes one Party twice in its own process, through
 `xmip-core-cluster`'s hub (`delivery`) and nothing of its own (`src/eventing.rs`; ADR-0065,
 amendment 2026-09-29). Being in the System Tests' process admits nobody: the
 System Tests, the program hosting the hub, hand it the policy that allows
-that Party — the authorize capability's party technology, `PartyPolicy`
+that Party — the identity capability's party technology, `PartyPolicy`
 (`Hub::authorize_by`; amendment 2026-09-26). The Party is *operations*, and
 a subscriber is the Party its proven caller resolves to, never one it names:
 *operations* is declared holding the run's account as its
@@ -939,7 +939,7 @@ file has one holder (the semantics ADR-0024's claim rests on). Every delivered
 handoff is a hop, counted per link with the stage at either end and the time of
 the last one, published in the node's file and drawn as a link. The Node
 capability `online` gates what is outside the cluster only: a node declaring
-none takes handoffs like any other. This rehearses option A of `doc/planning/open-problems.md`
+none takes handoffs like any other. This rehearses option A of `doc/planning/closed-problems.md`
 problem 17 in the rig; it rules nothing for the runtime.
 
 **The topology** (`topology.rs` composes it; the model, its words, and the

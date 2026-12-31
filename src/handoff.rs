@@ -15,7 +15,7 @@
 //! published, which is what the topology draws.
 //!
 //! This rehearses one option in the rig and rules nothing for the runtime
-//! (`doc/planning/open-problems.md`, problem 17).
+//! (`doc/planning/closed-problems.md`, problem 17).
 
 use std::collections::BTreeMap;
 use std::io::{self, Write};
