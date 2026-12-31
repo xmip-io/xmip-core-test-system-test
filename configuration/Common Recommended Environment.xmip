@@ -97,7 +97,7 @@ anchors = "tls/anchors.pem"
 
 [nodes.RX1]
 roles = "receiving"
-capabilities = ["online", "firewall-party-a", "firewall-erp-documents"]
+capabilities = ["online", "firewall-party-a", "firewall-erp-streams"]
 
 # The reverse proxy in front of RX1, which the proxy settings beside this
 # file place there, is trusted to tell whom each connection is for by the
@@ -252,13 +252,13 @@ offline = true
 
 # Two Xmip Applications (ADR-0064), each a business flow an ERP runs with
 # its Parties: order to cash and procure to pay. The Parties trade real
-# documents, UN/EDIFACT interchanges (the System Test's `documents/`), and the company's ERP —
+# streams, UN/EDIFACT interchanges (the System Test's `stream/`), and the company's ERP —
 # played by the rig — sends its own to them through the ERP's Receive
 # Locations and is delivered theirs through the "… to ERP" Send Ports. A
 # Stream arrives at a node that declared receive, is published, and each
-# Subscription picks up one kind of document and routes it to its Send Port
-# by two properties promoted from the document itself, as a trading Party's
-# documents are routed: the message type, `content:edi:UNH/2/1` (UNH S009
+# Subscription picks up one kind of stream and routes it to its Send Port
+# by two properties promoted from the stream itself, as a trading Party's
+# streams are routed: the message type, `content:edi:UNH/2/1` (UNH S009
 # 0065), and the recipient, `content:edi:UNB/3/1` (UNB S003 0010), which
 # the `content` route technology reads through the `edi` path language
 # (ADR-0046, amendment 2026-11-11). The names say what moves and with whom;
@@ -278,11 +278,11 @@ offline = true
 # Party-E's and Party-D's firewall openings and go to the ERP directly, are
 # received and sent on in one node, WP2, which serves all three stages; the
 # sales orders pass Order approval where its module is installed, on WP1
-# alone; every other document goes round the nodes serving its stage; and
+# alone; every other stream goes round the nodes serving its stage; and
 # every node of the plan takes work (ADR-0028, amendment 2026-11-24). Each
 # Receive Location and Send Port requires the firewall opening it crosses,
 # so it is placed only where its far end reaches (ADR-0028, amendment
-# 2026-12-08). The Subscriptions filter on what a document holds, never on
+# 2026-12-08). The Subscriptions filter on what a stream holds, never on
 # a node.
 
 # Each incoming sales-order Stream is independent. A timed approval holds
@@ -505,7 +505,7 @@ name = "Sales orders"
 name = "Remittance advices"
 
 [[xmip_applications.receive_ports]]
-name = "Order to cash documents from ERP"
+name = "Order to cash streams from ERP"
 
 [[xmip_applications.receive_locations]]
 name = "Remittance advices from Party-E"
@@ -532,10 +532,10 @@ requires = ["firewall-party-c"]
 
 # The ERP's order responses, dispatch advices and invoices, to the Parties.
 [[xmip_applications.receive_locations]]
-name = "Order to cash documents from ERP"
-receive_port = "Order to cash documents from ERP"
+name = "Order to cash streams from ERP"
+receive_port = "Order to cash streams from ERP"
 depth = "light"
-requires = ["firewall-erp-documents"]
+requires = ["firewall-erp-streams"]
 
 # Every Send Port tries a refused send again, eight times two seconds apart:
 # longer than the ten seconds the fault every fifty seconds keeps a placed
@@ -627,7 +627,7 @@ name = "Goods receipts"
 name = "Inventory"
 
 [[xmip_applications.receive_ports]]
-name = "Procure to pay documents from ERP"
+name = "Procure to pay streams from ERP"
 
 [[xmip_applications.receive_locations]]
 name = "Inventory reports from Party-D"
@@ -652,8 +652,8 @@ requires = ["firewall-party-c"]
 
 # The ERP's purchase orders, item master and payments, to the Parties.
 [[xmip_applications.receive_locations]]
-name = "Procure to pay documents from ERP"
-receive_port = "Procure to pay documents from ERP"
+name = "Procure to pay streams from ERP"
+receive_port = "Procure to pay streams from ERP"
 depth = "light"
 requires = ["firewall-erp"]
 

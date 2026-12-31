@@ -312,11 +312,12 @@ pub(super) fn configured(
 /// Where the unit was not built, or it does not copy.
 fn unit_placed(path: &Path, folder: &Path) -> Result<(), Error> {
     let declared = configure::Declarations::new();
-    let Ok((document, applications, _)) = runtime::start::read(&path.display().to_string()) else {
+    let Ok((configuration, applications, _)) = runtime::start::read(&path.display().to_string())
+    else {
         return Ok(());
     };
     let Ok((tree, _)) =
-        runtime::execution_tree::build_execution_tree(document, &applications, &declared)
+        runtime::execution_tree::build_execution_tree(configuration, &applications, &declared)
     else {
         return Ok(());
     };
@@ -386,7 +387,7 @@ mod tests {
         let placements = placed::placements(selected_cluster(), &declared).expect("placements");
         for (name, access) in [
             ("Sales orders to ERP", "firewall-sales-orders-erp"),
-            ("Order to cash documents from ERP", "firewall-erp-documents"),
+            ("Order to cash streams from ERP", "firewall-erp-streams"),
             ("Purchase order responses from Party-B", "firewall-party-b"),
         ] {
             let placement = placements
@@ -575,8 +576,8 @@ mod tests {
     /// The owner's node plan, 2026-11-22, held over the System Tests' own
     /// files as a run places them, every node found by what it declares:
     /// every node serving a stage takes work; the Work Process runs on every
-    /// work processing node; a node serving every stage receives documents
-    /// and sends them on itself, no Work Process between; other documents go
+    /// work processing node; a node serving every stage receives streams
+    /// and sends them on itself, no Work Process between; other streams go
     /// from a receiving node to a sending one; and every Location placed
     /// crosses the firewall at an opening of its own, each far end reaching
     /// one or two nodes of the kind it meets and never every one (the owner,
@@ -612,8 +613,8 @@ mod tests {
                 "the Work Process on {node}"
             );
         }
-        let documents =
-            crate::documents::Documents::shipped().expect("the shipped documents should be read");
+        let streams = crate::incoming::IncomingStreams::shipped()
+            .expect("the shipped streams should be read");
         let sending = |port: &str| {
             let found = of(Placed::Send).find(|one| one.name == port);
             let send = found.expect("the port should be a placed Send Port");
@@ -621,12 +622,12 @@ mod tests {
         };
         let (mut in_one, mut across) = (BTreeSet::new(), BTreeSet::new());
         for location in of(Placed::Receive) {
-            for document in documents
+            for incoming in streams
                 .of(&location.name, &location.folded())
-                .expect("each location's own documents should be read")
+                .expect("each location's own streams should be read")
             {
-                let processed = documents.processed(&document.bytes) != context::Context::new();
-                for port in documents.routed(&document.bytes) {
+                let processed = streams.processed(&incoming.bytes) != context::Context::new();
+                for port in streams.routed(&incoming.bytes) {
                     let to = sending(&port);
                     if to == location.node && !processed {
                         in_one.insert(location.node.clone());
@@ -647,7 +648,7 @@ mod tests {
                 .iter()
                 .any(|(from, to)| roles(from).contains(&NodeRole::Receiving)
                     && roles(to).contains(&NodeRole::Sending)),
-            "documents go from a receiving node to a sending one: {across:?}"
+            "streams go from a receiving node to a sending one: {across:?}"
         );
         let far = named(selected_cluster()).expect("the far ends should be named");
         let firewall = crate::reference_environment::firewall().expect("the firewall should read");

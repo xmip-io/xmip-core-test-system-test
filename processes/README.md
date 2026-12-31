@@ -41,7 +41,7 @@ only its placed units. The test sender uses [inputs.toml](inputs.toml) to select
 Receive Locations in the selected application. Bindings, Subscriptions, Send Ports
 and network permissions come from the selected environment.
 
-Each pass offers 21 business Streams alongside the usual documents. The test
+Each pass offers 21 business Streams alongside the usual streams. The test
 interchange carries the scenario in UNB/3, a case reference in BGM/2, an event
 number in BGM/3 and positional inputs in FTX. The module maps those inputs to
 the business names. Its BPMN decisions select the outgoing Subscription.

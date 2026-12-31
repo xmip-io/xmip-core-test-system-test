@@ -121,7 +121,7 @@ impl Rotation {
 /// strikes at `unix_seconds`: during the first [`STRIKE`] seconds of each
 /// turn of [`PERIOD`], the next Location round them, by the turn alone, so
 /// a test asserts it and every reader agrees; none for the rest of the turn
-/// (ADR-0028, amendment 2026-11-11). Its Party sends a real document no
+/// (ADR-0028, amendment 2026-11-11). Its Party sends a real stream no
 /// Subscription takes, which the node keeps in its Dead Message Queue.
 #[must_use]
 pub fn struck(count: usize, unix_seconds: u64) -> Option<usize> {

@@ -2,8 +2,8 @@
 //! (`configuration/order-approval.bpmn`), the unit its nodes load (the
 //! example `order_approval`, what `process::generate` makes of the design,
 //! held to it by a test here), and what the design assigns, which the rig
-//! follows a document through once the Work Process has published it
-//! (`crate::documents`; ADR-0066 clause 4).
+//! follows a stream through once the Work Process has published it
+//! (`crate::incoming`; ADR-0066 clause 4).
 
 use std::fmt;
 
@@ -133,7 +133,7 @@ mod tests {
     /// Waiting for one approval to close must leave other Streams free to start.
     #[test]
     fn sales_orders_are_sequenced_by_origin_during_timed_approval() {
-        let folder = crate::documents::shipped_folder().with_file_name("configuration");
+        let folder = crate::incoming::shipped_folder().with_file_name("configuration");
         for file in std::fs::read_dir(folder).expect("configurations") {
             let path = file.expect("entry").path();
             if path.extension().is_some_and(|ext| ext == "xmip") {
@@ -143,9 +143,9 @@ mod tests {
     }
 
     fn independent(source: &str) {
-        let documents =
-            crate::documents::Documents::read(&crate::documents::shipped_folder(), source)
-                .expect("documents");
+        let streams =
+            crate::incoming::IncomingStreams::read(&crate::incoming::shipped_folder(), source)
+                .expect("streams");
         let applications = configure::applications(source).expect("the cluster reads");
         let cluster: toml::Table = source.parse().expect("the cluster is TOML");
         let sets = cluster["correlations"]
@@ -156,11 +156,11 @@ mod tests {
             .flat_map(|app| &app.receive_locations)
             .filter(|location| {
                 let folder = configure::placed::far_ends::folded(&location.name);
-                documents
+                streams
                     .of(&location.name, &folder)
                     .expect("traffic")
                     .iter()
-                    .any(|file| documents.processed(&file.bytes).get("Approval").is_some())
+                    .any(|file| streams.processed(&file.bytes).get("Approval").is_some())
             })
             .peekable();
         assert!(orders.peek().is_some());

@@ -155,7 +155,7 @@ impl Ramp {
         Self {
             normal_since: (stress == Stress::Normal).then(Instant::now),
             most,
-            window: stress.documents_per_round(),
+            window: stress.streams_per_round(),
             next: Instant::now() + Duration::from_secs(1),
             pause: Duration::from_millis(pause),
         }

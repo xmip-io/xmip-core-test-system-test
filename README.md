@@ -65,7 +65,7 @@ firewall and optional proxy settings. `-Path` sets the output directory.
 ```powershell
 $file = './test/core/system-test/configuration/Single computer Recommendation Environment.xmip'
 $run = @{
-    Suite = 'Xmip.ReferenceEnvironment'
+    Suite = 'Xmip.Test.System'
     ClusterFile = $file
     Test = 'ConfiguredFlows'
     Stress = 'Normal'
@@ -82,7 +82,7 @@ file hash. Use Normal for a common baseline across all three placements.
 Chaos and Panic require direct control over local child processes.
 
 The sender reads EDI samples from the folder named for each Receive Location
-under `documents`. Recipient filters ensure each order exercises a single
+under `stream`. Recipient filters ensure each order exercises a single
 configured destination. The route test checks that every Send Port has input.
 
 ADR-0028 keeps the decisions; this section is where the scenarios are
@@ -199,7 +199,7 @@ Loopback never fails, one payload never surprises, one round at a time never
 contends. **Normal** varies clean traffic across quiet and busy periods.
 **Brutal**, **Chaos** and **Panic** raise the load within the available
 capacity. All three exercise malformed XML or JSON and destination rejection
-in scenario tests. They also exercise unroutable documents and temporary
+in scenario tests. They also exercise unroutable streams and temporary
 Send Location write refusal on local configured file routes. The two
 failure paths have separate evidence. Node counts always come from the cluster's
 configuration. Chaos adds occasional isolated five-second node outages to
@@ -219,7 +219,7 @@ Every disruption and recovery is audited. The logged random seed makes the disru
 sequence repeatable, and normal traffic continues between lifecycle actions.
 Configured traffic runs continuously on its own producer, independently of monitor
 sampling, gathering and drawing. Brutal, Chaos and Panic use bursts of 16 real
-documents per configured Receive Location, cycling that Location's own document
+streams per configured Receive Location, cycling that Location's own stream
 set; other levels use one. The outstanding window grows gradually within half the
 CPU capacity left by other work, backs off when measured test CPU use exceeds that
 budget, and bounds each Location separately. A stopped receiver therefore builds
@@ -341,7 +341,7 @@ machines `Deploy-XmipEnvironment` gives each machine its node's slice of the
 same file (`deploy/dsc`).
 
 The Reference Environment runs in full as one suite,
-`Xmip.ReferenceEnvironment` (ADR-0028, amendment 2026-12-08): the System
+`Xmip.Test.System` (ADR-0028, amendment 2026-12-08): the System
 Tests, which test the internals, and the Systems Tests, which test how
 nodes interact (the owner, 2026-11-25), are its one roll, through every
 node, Receive Location, Send Port and transport the file declares. It runs
@@ -399,23 +399,23 @@ Layer Security (TLS). The
 roll reads each at its local endpoint, `xmip-<cluster>-<node>`, as a real
 node, and **drives them** (`src/carried.rs`): the rig is the Parties and
 the company's ERP, and each round drops into each bound Receive Location
-the next of that Location's own documents — real United Nations Electronic
+the next of that Location's own streams — real United Nations Electronic
 Data Interchange for Administration, Commerce and Transport (UN/EDIFACT) D.24A
-interchanges in `documents/<Location>/` (`src/documents.rs`), named
-`<document>-<number>.edi`, each stamped as it is dropped: its interchange
+interchanges in `stream/<Location>/` (`src/incoming.rs`), named
+`<stream>-<number>.edi`, each stamped as it is dropped: its interchange
 control reference, `UNB`'s fifth element and `UNZ`'s second, set to the
 run's tag and the drop's number by Xmip's own `edi` path language
 (`src/carried/stamp.rs`), so an arrival is paired with its drop by what the
-document says, whatever its file is called where it arrives — which the
+stream says, whatever its file is called where it arrives — which the
 cluster's Subscriptions route by their
-message type and recipient, promoted from the document (`content:edi:UNH/2/1`,
+message type and recipient, promoted from the stream (`content:edi:UNH/2/1`,
 `content:edi:UNB/3/1`), to a Send Port another node sends. Beneath each
 Receive Location on its node, by kind and name as its node publishes it,
 `…/ReceivePort/<Port>/ReceiveLocation/<Location>/delivery` says how many
 arrived whole where their route sends them, how long each took, and Done
 for one lost, at another Send Port or with other bytes. Above Normal
-every fifty seconds one Receive Location's Party also sends a document no
-Subscription takes (`documents/unrouted/`); the node keeps it in its Dead
+every fifty seconds one Receive Location's Party also sends a stream no
+Subscription takes (`stream/unrouted/`); the node keeps it in its Dead
 Message Queue, and that Location's verdict is Stressed for the strike. As
 local processes the same turn makes one placed Send Port's folder, chosen by
 the turn alone, unwritable to the run's account for the same ten seconds
@@ -453,7 +453,7 @@ Reference Environment's firewall,
 (ADR-0028, amendment 2026-12-08; the owner, 2026-12-08: *The
 External TXn's should send in to the Internal RXn's. Should be the same on
 the TX side of Xmip. Just keep 1-2 so you can see that not every RX is
-accepted on any node*): each Receive Location's document goes through the
+accepted on any node*): each Receive Location's stream goes through the
 sender its opening names, which drops it as the rig did, and each Send Port
 delivers to the receiver its opening names, which moves each file into a
 folder of its own and tells the roll the Send Port, the file and when, and
@@ -765,19 +765,19 @@ Reference Environment,
 [`configuration/Common Recommended Environment.xmip`](<configuration/Common Recommended Environment.xmip>)
 (ADR-0064 and ADR-0031, amendments 2026-10-03): since 2026-10-13 two business flows an ERP runs with
 its Parties, order to cash and procure to pay, their Receive Locations,
-Send Ports and Subscriptions named by the documents they move and the Party
+Send Ports and Subscriptions named by the streams they move and the Party
 they move them with — sales orders, purchase order responses, goods
 receipts, inventory reports and remittance advices in; order responses,
 dispatch advices, invoices (a second Send Location for failover), purchase
 orders, item master and payments out — and never by the protocol: that is
 each Location's transport, which the operation tools show (the owner,
 2026-10-13; ADR-0028, amendment 2026-10-13). Since 2026-11-11 the company's
-ERP is in the flows too, two Receive Locations of its documents and five
-Send Ports to it, and each Subscription picks up one kind of document by its
-message type and recipient, so every document is picked up once; what a
-work-processing node publishes for a relayed pair is the round's document
+ERP is in the flows too, two Receive Locations of its streams and five
+Send Ports to it, and each Subscription picks up one kind of stream by its
+message type and recipient, so every stream is picked up once; what a
+work-processing node publishes for a relayed pair is the round's stream
 itself, routed by its own bytes, the pair's bytes riding beside it to the
-send stage unchanged (`src/documents.rs`, `src/subscribing.rs`). Since
+send stage unchanged (`src/incoming.rs`, `src/subscribing.rs`). Since
 2026-11-21 every sales order passes a Work Process on its way to the ERP:
 *Order approval*, the design
 [`configuration/order-approval.bpmn`](configuration/order-approval.bpmn),
@@ -791,7 +791,7 @@ last Journey ends. A waiting approval therefore leaves the next independent
 order free to start. Other Locations keep their configured sequencing.
 Its unit is this crate's example `order_approval`, built with the
 roll and copied beside each served node that opens it; the judge follows a
-document through it by what the design assigns, and the simulated node,
+stream through it by what the design assigns, and the simulated node,
 which runs no Work Process step, publishes the Message the Work Process
 would (`src/order_approval.rs`; ADR-0028 and ADR-0066, amendments
 2026-11-21). A
@@ -1053,19 +1053,19 @@ System Tests are the first: a person starts a run of them (a roll), a set of
 emulated nodes or the web monitor, sees what is running, and stops it — Start,
 Get and Stop for each, from the estate's PowerShell module. The commands and
 what each one does are the estate's [README](../../../README.md) (*Beginner*,
-*Operator* and *The estate module*), and `Get-Help Start-XmipTest -Full` documents every
-parameter; this document does not repeat them, but walks a first roll
+*Operator* and *The estate module*), and `Get-Help Start-XmipTest -Full` explains every
+parameter; this file does not repeat them, but walks a first roll
 (*A first roll, watched*, below). A suite is named
 `<Provider>.<Name>` (ADR-0011, ADR-0059), in full: a bare name is refused,
 saying the full name, and `Xmip` is the provider reserved for Xmip. This
-crate runs `Xmip.ReferenceEnvironment`, the Reference Environment run in
+crate runs `Xmip.Test.System`, the Reference Environment run in
 full (ADR-0028, amendment 2026-12-08), the default, as local processes on
 this computer, `-Process`, on the virtual machines `Deploy-XmipEnvironment` deployed, `-VirtualMachine`,
 or in containers, `-Container` (ADR-0028, amendment 2026-11-25). Xmip's
-other two are `Xmip.Core`, its Pester suite, and `Xmip.Internal`, the
+other two are `Xmip.Test.Estate`, its Pester suite, and `Xmip.Test.Module`, the
 modules' own tests, an installation's one Core and one Internal suite
 (ADR-0059, amendment 2026-12-08). `-Suite` takes wildcards as `-Test` does:
-`-Suite *` is every suite this estate knows but `Xmip.Internal`, started by
+`-Suite *` is every suite this estate knows but `Xmip.Test.Module`, started by
 its name alone. A third party's own suite, `<Provider>.Xmip.<Purpose>`,
 joins by a signed declaration in `test/suite`, never by an edit to Xmip.
 
@@ -1075,7 +1075,7 @@ HeavyPayload is `heavy-payload`, Retention is `retention`, Filing is `filing`,
 ExclusiveClaim is `exclusive-claim`, DailyBacklog is `daily-backlog`; beside
 them, the checks over the roll, Coverage, Web, Desktop and Extension (*The
 checks over the roll*, below). `-Test` tab-completes them, and the estate's
-Pester files when the suite is `Xmip.Core`. Omit `-Test` and the whole
+Pester files when the suite is `Xmip.Test.Estate`. Omit `-Test` and the whole
 suite runs, every test and every check, and `-Test *` says the same;
 `-Test Round*` is RoundTrip. Wildcards, not regular expressions
 (ADR-0059), and a pattern that matches nothing is refused before the roll
@@ -1136,7 +1136,7 @@ send. Its name is the short name the Reference Environment declares,
 `[service] short_name`, written `<cluster>` here.
 
 ```powershell
-Start-XmipTest -Suite Xmip.ReferenceEnvironment -Test RoundTrip `
+Start-XmipTest -Suite Xmip.Test.System -Test RoundTrip `
     -Nodes RX1, WP1, TX1 `
     -NodeRole @{ RX1 = 'receiving'; WP1 = 'work-processing'; TX1 = 'sending' } `
     -NodeCapability @{ RX1 = 'online' }
@@ -1181,14 +1181,14 @@ the account it runs as may pause, replay, retry and dismiss.
 
 Run with `-Nodes` left out, every node of the Reference Environment runs,
 DS1 and DS2 keeping Xmip Storage (*One file, simulated nodes and real ones*,
-above). `Get-XmipTestResult -Test Carried` then says whether every document
+above). `Get-XmipTestResult -Test Carried` then says whether every stream
 the rig dropped arrived whole where its route sends it, and
 `xmip:///<cluster>/node/RX1/storage` says which Storage node RX1 reaches
 and whether it answered, of each standby whether its primary says it
 follows it now, and at DS1 which it is, the primary or a standby:
 
 ```powershell
-Start-XmipTest -Suite Xmip.ReferenceEnvironment
+Start-XmipTest -Suite Xmip.Test.System
 Get-XmipTestResult -Test Carried
 Get-XmipHealth -Scope xmip:///<cluster>/node/RX1/storage
 ```
@@ -1207,7 +1207,7 @@ it: `Get-Process -Name xmip-* | Stop-Process -Force`.
 ## The checks over the roll
 
 The owner's demo is on 2026-12-18 and runs from `main`, and what it shows
-is what `Xmip.ReferenceEnvironment` proves (ADR-0028, amendments
+is what `Xmip.Test.System` proves (ADR-0028, amendments
 2026-11-10 and 2026-12-08). Beside the roll's tests the suite has four
 checks, tests of it as RoundTrip is, made over the roll the same
 `Start-XmipTest` started; omitted, `-Test` runs every one:
@@ -1215,8 +1215,8 @@ checks, tests of it as RoundTrip is, made over the roll the same
 ```powershell
 Start-XmipTest -Tester alice@example.org       # the roll, every test and check
 Get-XmipTestStatus                             # the roll, and the check it is on
-Get-XmipTestResult -Suite Xmip.ReferenceEnvironment  # every check, in words
-Stop-XmipTest -Suite Xmip.ReferenceEnvironment       # the roll, and what the checks started
+Get-XmipTestResult -Suite Xmip.Test.System  # every check, in words
+Stop-XmipTest -Suite Xmip.Test.System       # the roll, and what the checks started
 ```
 
 The roll is started first, then the checks, detached in a `pwsh` of their
@@ -1225,7 +1225,7 @@ own, their record `check-<start time>.toml` and its log beside it under
 
 | Check | What it does | OK when |
 | --- | --- | --- |
-| Coverage | follows the roll this `Start-XmipTest` started, its build waited for as load, and reads what its snapshot publishes | the snapshot is published within the bound a fresh roll has for its first round, every node the Reference Environment declares runs, and every Receive Location and Send Port it declares carries documents within two minutes; one left unexercised is FAILED by name |
+| Coverage | follows the roll this `Start-XmipTest` started, its build waited for as load, and reads what its snapshot publishes | the snapshot is published within the bound a fresh roll has for its first round, every node the Reference Environment declares runs, and every Receive Location and Send Port it declares carries streams within two minutes; one left unexercised is FAILED by name |
 | Web | `Start-XmipOperationWeb` over that snapshot with `-Tester` | its address answers https with a certificate that reaches the System Tests' authority's anchor, within a minute |
 | Desktop | `Start-XmipOperationWeb -Desktop` over that snapshot, as an operator starts it: it builds the Desktop operations app, writes the `gui.toml` deployed beside its executable, never the source, naming the snapshot and, over a roll, `Directory = "tester"`, and starts it | the deployed `gui.toml` names the tester directory, and the app stays up for a minute and declares it reads that snapshot: its process declaration's location, by the one rule both hosts declare by (ADR-0028, amendments 2026-11-21 and 2026-12-05) |
 | Extension | `Build-XmipService -Extension VsCode`; `xmip-lsp` built by cargo in the extension's crate, in the estate's one workspace; and the runtime library the server loads, built from this tree by `Build-XmipRuntimeLibrary -Fresh` | the extension package (VSIX) exists, and the server, told that library, answers `initialize` over standard input and output with its capabilities, then validates the Reference Environment through that library |
@@ -1246,7 +1246,7 @@ configuration or their own folder names.
 **Two computers.** The Desktop and the Extension are built and started at
 Idle priority on Windows, so a run on the Windows computer leaves it to
 what else runs there; on Linux and macOS the Desktop is SKIPPED, saying so,
-since the app is built for Windows alone. `Xmip.Core` and `Xmip.Internal`
+since the app is built for Windows alone. `Xmip.Test.Estate` and `Xmip.Test.Module`
 run on the Linux or macOS test computer beside it by `-ComputerName`. The
 roll runs where it is started, as processes or on the machines or
 containers it is given; checks on the Windows computer following a roll

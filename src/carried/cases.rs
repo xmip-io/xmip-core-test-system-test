@@ -2,7 +2,7 @@
 //! the next input. The decision expected by the test never travels in the input.
 
 use super::scenarios::{SCENARIOS, Scenario};
-use super::{Carried, Document, Error, Location, stamp};
+use super::{Carried, Error, IncomingStream, Location, stamp};
 
 pub(super) struct Case {
     scenario: &'static Scenario,
@@ -74,7 +74,7 @@ impl Case {
         }
     }
 
-    fn document(&self) -> Document {
+    fn incoming(&self) -> IncomingStream {
         let step = self.event + 1;
         let module = self.scenario.module;
         let fields = self.scenario.events[self.event].0;
@@ -84,7 +84,7 @@ impl Case {
              BGM+1+{key}+{step}'FTX+{fields}'UNT+4+1'UNZ+1+1'"
         )
         .into_bytes();
-        Document {
+        IncomingStream {
             stem: format!("{module}-{key}-{step}"),
             bytes,
         }
@@ -117,15 +117,15 @@ impl Carried {
             if case.event == 0 {
                 case.key.clone_from(&stamp);
             }
-            let document = case.document();
+            let incoming = case.incoming();
             let expected = case.scenario.events[case.event].1;
             let ports = self
-                .documents
-                .business_ports(&document.bytes, &case.process, expected);
-            match ports.and_then(|ports| self.offer(root, at, &document, ports, now)) {
+                .streams
+                .business_ports(&incoming.bytes, &case.process, expected);
+            match ports.and_then(|ports| self.offer(root, at, &incoming, ports, now)) {
                 Ok(()) => {
                     pending[at] += 1;
-                    // Reserve the next opening for an ordinary document if this
+                    // Reserve the next opening for an ordinary stream if this
                     // case consumed the last slot at the Location.
                     self.drops[at].ordinary_due = self.pending_limit == Some(pending[at]);
                     next = index + 1;

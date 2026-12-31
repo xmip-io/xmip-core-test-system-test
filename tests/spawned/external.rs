@@ -108,16 +108,16 @@ fn each_far_end_is_a_process_behind_the_firewall_through_its_openings_alone() {
     };
 
     // The sender the Location's opening names drops into it.
-    let document = b"UNA:+.? 'UNB+UNOC:3+PARTY-A:ZZZ+SYSTEM-TEST:ZZZ'";
+    let incoming = b"UNA:+.? 'UNB+UNOC:3+PARTY-A:ZZZ+SYSTEM-TEST:ZZZ'";
     let to = dropping.display().to_string();
     let (sender, at) = far
-        .dropped(&bindings[0].placement, document, (&to, "orders-0.edi"))
-        .expect("the document should be dropped");
+        .dropped(&bindings[0].placement, incoming, (&to, "orders-0.edi"))
+        .expect("the stream should be dropped");
     assert!(at <= Instant::now(), "dropped before it answered");
     assert_eq!(sender, "EXTTX1", "the sender Party-A's opening names");
     assert_eq!(
-        std::fs::read(dropping.join("orders-0.edi")).expect("the document should be dropped whole"),
-        document
+        std::fs::read(dropping.join("orders-0.edi")).expect("the stream should be dropped whole"),
+        incoming
     );
 
     // The drill tries pairs with no opening between their machines.
@@ -151,7 +151,7 @@ fn each_far_end_is_a_process_behind_the_firewall_through_its_openings_alone() {
 
     // Delivered at the Send Port's folder: its receiver takes it and tells.
     std::fs::copy(dropping.join("orders-0.edi"), out.join("orders-0.edi"))
-        .expect("the document should be delivered");
+        .expect("the stream should be delivered");
     let deadline = Instant::now() + Duration::from_secs(5);
     let at_port = arrived
         .port_by("orders-0.edi", deadline)

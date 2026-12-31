@@ -60,8 +60,8 @@ pub(super) fn operate_port(cluster: &str, node: Option<&str>) -> Result<u16, Err
         .or_else(|| declared.first().map(String::as_str))
         .ok_or_else(|| Error::refused("REFUSED: the Reference Environment declares no node"))?;
     let slice = configure::slice_named(selected_cluster(), asked, cluster).map_err(Error::told)?;
-    let document = configure::parse_toml(&slice).map_err(Error::told)?;
-    let listen = document
+    let configuration = configure::parse_toml(&slice).map_err(Error::told)?;
+    let listen = configuration
         .operate
         .and_then(|operate| operate.listen)
         .ok_or_else(|| {

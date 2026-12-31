@@ -13,7 +13,7 @@ use crate::scenario::SCENARIOS;
 use crate::stress::Stress;
 
 /// The test a run that reads every node runs: the configured flows, with
-/// real documents (`carried.rs`; ADR-0028, amendment 2026-11-11).
+/// real streams (`carried.rs`; ADR-0028, amendment 2026-11-11).
 pub const CARRIED: &str = "Carried";
 
 /// The run of `cluster` driving the `chosen` scenarios (none chosen is every

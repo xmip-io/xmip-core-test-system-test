@@ -1,7 +1,7 @@
 //! Every pair the Reference Environment's firewall refuses, tried once by
 //! the roll in a run's first round (ADR-0028, amendment 2026-12-08: the
 //! System Tests exercise every opening and every refused pair). Inbound, a
-//! sender is handed a document for a node none of its openings reach, and
+//! sender is handed a stream for a node none of its openings reach, and
 //! answers that it was refused; outbound, a receiver is given a Send Port of
 //! a node none of its openings let through, and says once ready that it
 //! refused it. Each far end audits its refusal (`super::firewall`). As
@@ -73,7 +73,7 @@ impl Externals {
         pairs
     }
 
-    /// `sender` handed a document for the Receive Location `binding`, whose
+    /// `sender` handed a stream for the Receive Location `binding`, whose
     /// node the firewall opens nothing from it to: refused, in the sender's
     /// words, as it should be; let through, said as not refused.
     pub fn tried(&mut self, sender: &str, binding: &Binding) -> Trial {

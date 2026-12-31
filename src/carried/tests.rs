@@ -148,7 +148,7 @@ fn real_files_keep_arriving_without_a_monitor_round_and_stop_when_the_worker_joi
 }
 
 #[test]
-fn brutal_chaos_and_panic_drop_sixteen_real_documents_per_location_per_round() {
+fn brutal_chaos_and_panic_drop_sixteen_real_streams_per_location_per_round() {
     let base = scratch("carried-load");
     for stress in [
         crate::Stress::Brutal,
@@ -236,7 +236,7 @@ fn a_file_delivered_where_its_route_sends_it_is_fine_and_one_at_another_port_is_
     assert_eq!(fine.health, Health::Fine, "{}", fine.evidence);
     assert!(
         fine.evidence
-            .contains("1 document(s) delivered whole to Sales orders to ERP"),
+            .contains("1 stream(s) delivered whole to Sales orders to ERP"),
         "{}",
         fine.evidence
     );
@@ -313,7 +313,7 @@ fn a_file_arriving_under_another_name_is_paired_with_its_drop_by_its_stamp() {
     assert_eq!(fine.health, Health::Fine, "{}", fine.evidence);
     assert!(
         fine.evidence
-            .contains("1 document(s) delivered whole to Sales orders to ERP"),
+            .contains("1 stream(s) delivered whole to Sales orders to ERP"),
         "{}",
         fine.evidence
     );

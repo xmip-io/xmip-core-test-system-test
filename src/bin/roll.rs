@@ -173,7 +173,7 @@ fn main() -> ExitCode {
     let gatherer = or_refuse(&audit, real::gathered(&real_nodes, &roster, root));
     let relayed = or_refuse(&audit, relayed(&chosen, &simulated));
     // Every node read, none simulated: the configured flows with real
-    // documents, and nothing else (ADR-0028, amendment 2026-11-11).
+    // streams, and nothing else (ADR-0028, amendment 2026-11-11).
     let served_only = or_refuse(
         &audit,
         reading(&chosen, (&simulated, &real_names), carried.as_mut(), stress),

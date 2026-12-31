@@ -1,5 +1,5 @@
 //! The far ends outside the cluster: the senders that drop the Parties'
-//! documents into the Receive Locations and the receivers that take what the
+//! streams into the Receive Locations and the receivers that take what the
 //! Send Ports deliver, each a process of its own (the owner's node plan,
 //! 2026-11-22: *the [System Tests'] far ends, processes of their own*; ADR-0028
 //! clause 2 and amendment 2026-11-22). They are named in the Reference
@@ -11,14 +11,14 @@
 //!
 //! **Who reaches what.** The Reference Environment's firewall says it
 //! (`xmip-core-firewall`; ADR-0028, amendment 2026-12-08): each Receive
-//! Location's document goes through the sender its opening names, and each
+//! Location's stream goes through the sender its opening names, and each
 //! Send Port delivers to the receiver its opening names, the rule the nodes
 //! on machines are bound by too (`configure::placed::far_ends::bound`). As
 //! local processes each far end is started behind the firewall
 //! ([`firewall`]), and in the first round the roll tries every pair the
 //! firewall refuses, each far end refusing and auditing it ([`crossing`]).
 //! A run whose nodes are not the ones the firewall opens for — `-Nodes`
-//! naming its own — has none between: each Location's document goes through
+//! naming its own — has none between: each Location's stream goes through
 //! the next sender in turn, and each Send Port delivers to the receiver of
 //! its turn (`configure::placed::far_ends::far_end_of`), as before
 //! 2026-12-08.

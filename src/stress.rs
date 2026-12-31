@@ -93,9 +93,9 @@ impl Stress {
         !matches!(self, Self::Normal)
     }
 
-    /// Real documents dropped per configured Receive Location in each served round.
+    /// Real streams dropped per configured Receive Location in each served round.
     #[must_use]
-    pub const fn documents_per_round(self) -> usize {
+    pub const fn streams_per_round(self) -> usize {
         match self {
             Self::Normal => 1,
             Self::Brutal | Self::Chaos | Self::Panic => 16,

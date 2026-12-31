@@ -101,7 +101,7 @@ impl Judged {
 
     /// The Location at `location`'s verdict at `scope`: Done where a file
     /// was not dropped, `problems`, arrived elsewhere or broken, or is
-    /// lost; Stressed while `unrouted` names a document no Subscription
+    /// lost; Stressed while `unrouted` names a stream no Subscription
     /// takes that was dropped there this turn, or a file is overdue; Fine
     /// otherwise, saying how long its files took and where they went, and
     /// which a Send Port's strike holds.
@@ -157,7 +157,7 @@ impl Judged {
             )
         } else if let Some(unrouted) = unrouted {
             let evidence = format!(
-                "a document no Subscription takes, {unrouted}, was dropped this turn: the node \
+                "a stream no Subscription takes, {unrouted}, was dropped this turn: the node \
                  keeps it in its Dead Message Queue, where Replay acts on it; {carried}"
             );
             (Health::Stressed, evidence)
@@ -208,7 +208,7 @@ fn carried(judgment: &Judgment, waiting: usize) -> String {
         format!(" to {}", ports.join(", "))
     };
     format!(
-        "{} document(s) delivered whole{to}, {waiting} on their way{timing}",
+        "{} stream(s) delivered whole{to}, {waiting} on their way{timing}",
         judgment.delivered
     )
 }
@@ -343,7 +343,7 @@ mod tests {
         let delivered = judged.record(&scope(), 4, (&[], None), 2);
         assert_eq!(delivered.health, Health::Fine, "{}", delivered.evidence);
         assert!(
-            delivered.evidence.contains("1 document(s) delivered whole"),
+            delivered.evidence.contains("1 stream(s) delivered whole"),
             "{}",
             delivered.evidence
         );

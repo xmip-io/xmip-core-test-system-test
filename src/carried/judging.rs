@@ -160,7 +160,7 @@ impl Carried {
     /// bytes; each arrival said as a recent item. What has not arrived is
     /// how long it has waited. Nothing it keeps grows with the run's age:
     /// an arrival is let go of once judged, one of no file this run dropped
-    /// as it is seen, and a document no Subscription takes once it is older
+    /// as it is seen, and a stream no Subscription takes once it is older
     /// than [`LOST`].
     pub(super) fn judge(&mut self, root: &str, now: i64) {
         self.resolve();

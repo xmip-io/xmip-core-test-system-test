@@ -1,10 +1,10 @@
 //! Carried: the rig is the Parties and the company's ERP, trading real
-//! documents through the cluster's configured flows (the owner, 2026-11-10:
+//! streams through the cluster's configured flows (the owner, 2026-11-10:
 //! *Do your [System Tests] test, promotion thing*; ADR-0028, amendments
 //! 2026-10-22 and 2026-11-11). Each round it drops into each Receive
 //! Location placed (`configure::placed`) the next of that Location's own
-//! documents (`documents.rs`), named `<document>-<n>.edi`. The node routes it
-//! by what the document says — its message type and recipient, promoted by
+//! streams (`incoming.rs`), named `<stream>-<n>.edi`. The node routes it
+//! by what the stream says — its message type and recipient, promoted by
 //! the cluster's Subscriptions — to a Send Port another node sends, and the
 //! file arrives where that Send Port is placed. The receiving node writes it
 //! to the Ledger on a Storage node, the sending node takes its Message from
@@ -16,7 +16,7 @@
 //! directory there (`far_end`) — the same placement either way. On this
 //! computer the far ends outside the cluster carry the files, each a
 //! process of its own (`crate::external`; ADR-0028, amendment 2026-11-22):
-//! each round the sender whose turn it is drops each Location's document,
+//! each round the sender whose turn it is drops each Location's stream,
 //! and the receiver a Send Port delivers to takes what arrives and tells
 //! of it, into a folder of its own where it is judged.
 //!
@@ -33,7 +33,7 @@
 //!
 //! **The fault every fifty seconds** (`rotation::struck`): where the run
 //! strikes, the struck Location's Party also sends, once in its turn, a
-//! real document no Subscription takes. The node keeps it in its Dead
+//! real stream no Subscription takes. The node keeps it in its Dead
 //! Message Queue, where Replay acts on it, and the Location's verdict is
 //! Stressed for the strike, saying why. As local processes the turn also
 //! makes one placed Send Port's folder unwritable for its ten seconds
@@ -68,8 +68,8 @@ use observe::{Activity, Snapshot};
 use runtime::directory_watch::DirectoryWatch;
 
 use crate::Error;
-use crate::documents::{Document, Documents};
 use crate::external::Externals;
+use crate::incoming::{IncomingStream, IncomingStreams};
 use spot::seen;
 pub use spot::{Arrived, Binding, Spot, delivery};
 
@@ -81,7 +81,7 @@ pub const GRACE: Duration = Duration::from_secs(5);
 pub const LOST: Duration = Duration::from_secs(60);
 
 /// One file dropped: what it was called, into which Location, when, its
-/// bytes, stamped, and the Send Ports still owed — none for a document
+/// bytes, stamped, and the Send Ports still owed — none for a stream
 /// no Subscription takes.
 struct Dropped {
     name: String,
@@ -99,10 +99,10 @@ struct Came {
     bytes: Vec<u8>,
 }
 
-/// One Receive Location placed, its spot, its own documents and the next.
+/// One Receive Location placed, its spot, its own streams and the next.
 struct Location {
     binding: Binding,
-    documents: Vec<Document>,
+    streams: Vec<IncomingStream>,
     next: usize,
     ordinary_due: bool,
 }
@@ -112,8 +112,8 @@ pub struct Carried {
     cases: Vec<cases::Case>,
     drops: Vec<Location>,
     ports: BTreeMap<String, Binding>,
-    unrouted: Vec<Document>,
-    documents: Documents,
+    unrouted: Vec<IncomingStream>,
+    streams: IncomingStreams,
     /// Each file dropped and not yet judged, by its stamp.
     dropped: BTreeMap<String, Dropped>,
     dead: dead::Expected,
@@ -165,18 +165,18 @@ impl Carried {
     /// Drive `bindings` itself: each folder made and each Send Port's
     /// watched; a far end's Send Port directories tell `arrived`, which they
     /// were made with ([`told`]). Each Receive Location takes its own
-    /// documents.
+    /// streams.
     ///
     /// # Errors
     ///
-    /// A folder that cannot be made or watched, the documents that do not
+    /// A folder that cannot be made or watched, the streams that do not
     /// read, or a Receive Location with none, in words.
     pub fn new(bindings: &[Binding], arrived: Arrived) -> Result<Self, Error> {
         Self::built(bindings, arrived, None)
     }
 
     /// Drive `bindings` through the far ends `far` started over them
-    /// (`Externals::start`): each document dropped by the sender its
+    /// (`Externals::start`): each stream dropped by the sender its
     /// Location's opening names, and each Send Port judged where its
     /// receiver takes what it delivers, `judged`, told of by that receiver
     /// in `arrived`.
@@ -198,7 +198,7 @@ impl Carried {
         far: Option<(Externals, Vec<Binding>)>,
     ) -> Result<Self, Error> {
         let (far, judged) = far.map_or((None, Vec::new()), |(far, judged)| (Some(far), judged));
-        let documents = Documents::shipped()?;
+        let streams = IncomingStreams::shipped()?;
         let mut watching = Vec::new();
         let mut ports = BTreeMap::new();
         let mut drops = Vec::new();
@@ -236,7 +236,7 @@ impl Carried {
                 }
                 Placed::Receive => drops.push(Location {
                     binding: binding.clone(),
-                    documents: documents
+                    streams: streams
                         .of(&binding.placement.name, &binding.placement.folded())?
                         .to_vec(),
                     next: 0,
@@ -253,8 +253,8 @@ impl Carried {
             },
             drops,
             ports,
-            unrouted: documents.unrouted().to_vec(),
-            documents,
+            unrouted: streams.unrouted().to_vec(),
+            streams,
             dropped: BTreeMap::new(),
             dead: dead::Expected::default(),
             duplicate: None,
@@ -294,7 +294,7 @@ impl Carried {
 
     /// Apply the level's real traffic volume to each configured Receive Location.
     pub const fn load(&mut self, stress: crate::Stress) {
-        self.batch = stress.documents_per_round();
+        self.batch = stress.streams_per_round();
     }
 
     /// Whether the fault every fifty seconds also strikes a placed Send
@@ -304,9 +304,9 @@ impl Carried {
         self.send_strike.recorded(record);
     }
 
-    /// One round: the next document dropped into each drop — into a folder
+    /// One round: the next stream dropped into each drop — into a folder
     /// written beside it and renamed in, as a producer that means it whole
-    /// drops one; onto a far end whole at once — a document no Subscription
+    /// drops one; onto a far end whole at once — a stream no Subscription
     /// takes into the struck one once in its turn, and each Location's
     /// judgment so far recorded beneath it on its node, under `root`.
     pub fn round(&mut self, root: &str, snapshot: &mut Snapshot, now: i64) {
@@ -330,8 +330,8 @@ impl Carried {
             self.struck_turn = Some(turn);
             let index = usize::try_from(turn).unwrap_or(0) % self.unrouted.len().max(1);
             let unrouted = std::mem::take(&mut self.unrouted);
-            if let Some(document) = unrouted.get(index)
-                && let Err(problem) = self.dropping(root, location, document, now)
+            if let Some(incoming) = unrouted.get(index)
+                && let Err(problem) = self.dropping(root, location, incoming, now)
             {
                 failed.push((location, problem.to_string()));
             }
@@ -352,7 +352,7 @@ impl Carried {
             let unrouted = (struck == Some(location)).then(|| {
                 self.unrouted
                     .iter()
-                    .map(|document| document.stem.as_str())
+                    .map(|incoming| incoming.stem.as_str())
                     .collect::<Vec<_>>()
                     .join(", ")
             });

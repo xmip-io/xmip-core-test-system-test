@@ -151,21 +151,21 @@ xfirewall = { workspace = true }
 xproxy = { workspace = true }
 proxy = { workspace = true, features = ["far-end"] }
 route = { workspace = true }
-# What the Parties' documents are routed by, read as a node reads it: the
+# What the Parties' streams are routed by, read as a node reads it: the
 # `content` route technology over the `edi` path language, made where
 # xmip-service makes it (`ContentSource::linked`), so the rig knows the Send
-# Port each document it drops is routed to by the product's own routing and
-# no second rule (`src/documents.rs`; ADR-0046, amendment 2026-11-11).
+# Port each stream it drops is routed to by the product's own routing and
+# no second rule (`src/incoming.rs`; ADR-0046, amendment 2026-11-11).
 route_content = { workspace = true, features = ["edi"] }
-# The stamp each document dropped carries, its interchange control
+# The stamp each stream dropped carries, its interchange control
 # reference, read and written by Xmip's own `edi` path language, so a drop
-# is paired with its arrival by what the document says, whatever its file
+# is paired with its arrival by what the stream says, whatever its file
 # is called where it arrives (`src/carried/stamp.rs`).
 path = { workspace = true }
 path_edi = { workspace = true }
 # The System Tests' Work Process, `configuration/order-approval.bpmn`: read as
-# a node's unit is compiled from it, so the rig follows a document through
-# it by what the design assigns and no second rule (`src/documents.rs`),
+# a node's unit is compiled from it, so the rig follows a stream through
+# it by what the design assigns and no second rule (`src/incoming.rs`),
 # and its unit, the example `order_approval`, exports what it compiles to
 # (ADR-0066 clause 4).
 process = { workspace = true }

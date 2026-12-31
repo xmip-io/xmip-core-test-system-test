@@ -5,15 +5,15 @@
 //! sections of the Reference Environment,
 //! `configuration/Common Recommended Environment.xmip` — business flows an ERP
 //! runs with its Parties — each Subscription picking up one kind of
-//! document by its message type and recipient and routing it to a Send Port
+//! stream by its message type and recipient and routing it to a Send Port
 //! the send stage serves (ADR-0028, amendments 2026-10-13 and 2026-11-11).
 //! A pair is the round trip's
-//! payload over its transport, never a document a Subscription reads: what
-//! the process stage publishes for it is the round's document, the Parties'
-//! and the ERP's own (`documents.rs`), and that Message's own bytes are what
+//! payload over its transport, never a stream a Subscription reads: what
+//! the process stage publishes for it is the round's stream, the Parties'
+//! and the ERP's own (`incoming.rs`), and that Message's own bytes are what
 //! is promoted and routed, as a node promotes and routes what it took. The
 //! pair's bytes ride beside it in what the node holds, and go on to the send
-//! stage unchanged. Until 2026-11-11 a document's properties routed a pair
+//! stage unchanged. Until 2026-11-11 a stream's properties routed a pair
 //! whose Message carried the pair's bytes.
 //! A node that declared process writes the cluster's file with the run's
 //! names and the bindings that place every Application on the run's nodes,
@@ -62,8 +62,8 @@ use xaudit::program_audit::ProgramAudit;
 use xcore::{IdGenerator, MessageId, SectionId, StreamId, SystemClock, UuidV7Generator};
 
 use crate::Error;
-use crate::documents::{Document, Documents};
 use crate::handoff::Handoff;
+use crate::incoming::{IncomingStream, IncomingStreams};
 use crate::reference_environment::source as selected_cluster;
 use crate::roster::Roster;
 
@@ -83,10 +83,10 @@ pub struct Subscribing {
     /// The cluster its sequences are named in: it names none, its Sends
     /// holding no sequence.
     cluster: String,
-    /// The Parties' and the ERP's documents, and what the filters read of
-    /// one: a pair is routed as the round's document is (`documents.rs`).
-    documents: Documents,
-    relayed: Vec<Document>,
+    /// The Parties' and the ERP's streams, and what the filters read of
+    /// one: a pair is routed as the round's stream is (`incoming.rs`).
+    streams: IncomingStreams,
+    relayed: Vec<IncomingStream>,
 }
 
 impl fmt::Debug for Subscribing {
@@ -130,11 +130,11 @@ impl Subscribing {
         let designed = configure::applications(selected_cluster()).map_err(Error::told)?;
         let path = configured::configured(node, name, roster, shared)?;
         let text = path.display().to_string();
-        let (document, applications, files) =
+        let (configuration, applications, files) =
             runtime::start::read(&text).map_err(|unread| Error::told(unread.reason))?;
         let declared = configure::Declarations::new();
         let (tree, _) =
-            runtime::execution_tree::build_execution_tree(document, &applications, &declared)
+            runtime::execution_tree::build_execution_tree(configuration, &applications, &declared)
                 .map_err(|report| Error::told(report.errors.join("; ")))?;
         let configured = ConfiguredSubscription::of(&applications, &files);
         let storage = storage(shared, name)?;
@@ -143,7 +143,7 @@ impl Subscribing {
         let cluster = runtime::running::publication::cluster_location(&tree.service.cluster_name);
         let told = (None, Arc::new(SystemClock) as Arc<dyn xcore::Clock>);
         let send = SendStep::new((&cluster, node), Arc::clone(&storage), &tree.tuning, told);
-        let documents = Documents::shipped()?;
+        let streams = IncomingStreams::shipped()?;
         let published_at = designed
             .into_iter()
             .filter_map(|application| {
@@ -162,8 +162,8 @@ impl Subscribing {
             send,
             sends: Sends::default(),
             cluster,
-            relayed: documents.routable(),
-            documents,
+            relayed: streams.routable(),
+            streams,
         })
     }
 
@@ -175,18 +175,18 @@ impl Subscribing {
     /// Its Publication was not taken, in words: nothing of it is held, and
     /// it is not handed on.
     pub fn route(&self, handoff: &Handoff) -> Result<bool, Error> {
-        // The round's document is the Message published: its own bytes are
+        // The round's stream is the Message published: its own bytes are
         // what is promoted and routed, as a node routes what it took.
         let round = usize::try_from(handoff.round).unwrap_or(0);
-        let document = self
+        let incoming = self
             .relayed
             .get(round % self.relayed.len().max(1))
             .ok_or_else(|| {
-                Error::refused("REFUSED: the System Tests ship no document to publish a pair as")
+                Error::refused("REFUSED: the System Tests ship no stream to publish a pair as")
             })?;
         // No Work Process step runs here: the node publishes the Message a
-        // Work Process would (`Documents::published`; xmip-service runs it).
-        let (context, promoted) = self.documents.published(&document.bytes)?;
+        // Work Process would (`IncomingStreams::published`; xmip-service runs it).
+        let (context, promoted) = self.streams.published(&incoming.bytes)?;
         let routing = publish(&promoted, &self.subscriptions);
         let picked = routing.matches.first();
         let location = picked
@@ -199,7 +199,7 @@ impl Subscribing {
             .map_or("", |(_, location)| location.as_str());
         let ids = UuidV7Generator;
         let stream = StreamId::new(ids.next_u128());
-        let mut bytes = document.bytes.as_slice();
+        let mut bytes = incoming.bytes.as_slice();
         let kept =
             write_stream(self.storage.as_ref(), stream, &mut bytes, CHUNK).map_err(Error::told)?;
         let section = MessageSection {
@@ -401,26 +401,26 @@ mod tests {
         configure::applications(selected_cluster()).expect("the shipped configuration should read")
     }
 
-    /// The id of the Subscription the round's document is picked up by, and
+    /// The id of the Subscription the round's stream is picked up by, and
     /// the Send Port it routes to, read from the configuration.
     fn routing(round: u64) -> (String, String) {
-        let documents = Documents::shipped().expect("the shipped documents should read");
-        let relayed = documents.routable();
+        let streams = IncomingStreams::shipped().expect("the shipped streams should read");
+        let relayed = streams.routable();
         let round = usize::try_from(round).expect("the round should be small");
-        let document = &relayed[round % relayed.len()];
-        let promoted = documents
-            .promoted(&document.bytes)
+        let incoming = &relayed[round % relayed.len()];
+        let promoted = streams
+            .promoted(&incoming.bytes)
             .expect("it should be promoted");
         designed()
             .into_iter()
             .flat_map(|application| application.subscriptions)
             .find(|subscription| subscription.filter.evaluate(&promoted).holds())
             .map(|subscription| (subscription.id, subscription.destination.name().to_string()))
-            .expect("every document should be picked up")
+            .expect("every stream should be picked up")
     }
 
     #[test]
-    fn the_shipped_applications_read_and_a_pair_routes_as_its_rounds_document() {
+    fn the_shipped_applications_read_and_a_pair_routes_as_its_rounds_stream() {
         for application in designed() {
             assert!(
                 application.problems().is_empty(),
@@ -428,12 +428,12 @@ mod tests {
                 application.problems()
             );
         }
-        let shipped = Documents::shipped().expect("the shipped documents should read");
+        let shipped = IncomingStreams::shipped().expect("the shipped streams should read");
         let routable = shipped.routable().len() as u64;
         assert_eq!(
             routing(1),
             routing(1 + routable),
-            "the same document a turn later"
+            "the same stream a turn later"
         );
     }
     fn pair(round: u64) -> Handoff {
@@ -465,7 +465,7 @@ mod tests {
             .collect();
         configured.sort();
         assert_eq!(names, configured, "every Application's, by id");
-        // The Subscription the first round's document is picked up by, two
+        // The Subscription the first round's stream is picked up by, two
         // later rounds it picks up too, one another takes, and the Send Port
         // it routes to: read from the configuration.
         let (id, port) = routing(1);
@@ -529,17 +529,17 @@ mod tests {
         let rounds: Vec<u64> = released.iter().map(|one| one.handoff.round).collect();
         assert_eq!(rounds, same, "oldest first, nothing lost");
         assert_eq!(released[1].handoff.bytes, Contract::Json.payload());
-        // What a held pair published is the round's document itself: the
+        // What a held pair published is the round's stream itself: the
         // bytes promoted and routed, never the pair's (`route`).
-        let documents = Documents::shipped().expect("the shipped documents should read");
-        let relayed = documents.routable();
+        let streams = IncomingStreams::shipped().expect("the shipped streams should read");
+        let relayed = streams.routable();
         let messages = released[1].journey.messages();
         let message = messages.last().expect("the Journey should hold one");
         let bytes = crate::ledger_stream::read_whole(&again.storage, message.stream_id)
             .expect("its Stream should read back");
         let round = usize::try_from(same[1]).expect("the round should be small");
         assert_eq!(bytes, relayed[round % relayed.len()].bytes);
-        assert_eq!(documents.routed(&bytes), [port], "by its own bytes");
+        assert_eq!(streams.routed(&bytes), [port], "by its own bytes");
         let mut released = released.into_iter();
         let first = released.next().expect("round 2 should be released");
         again.done(first, &Err(Error::refused("the send stage is gone")));

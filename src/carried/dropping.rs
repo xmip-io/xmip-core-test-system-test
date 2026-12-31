@@ -1,4 +1,4 @@
-//! A document dropped into a Receive Location: stamped (`stamp.rs`), handed
+//! A stream dropped into a Receive Location: stamped (`stamp.rs`), handed
 //! to the sender the firewall's opening names where far ends carry the files — into a
 //! folder on this computer, or pushed to a Location listening on its node —
 //! or dropped by the rig itself, then recorded with the Send Port its route
@@ -15,8 +15,8 @@ use observe::{Health, HealthRecord, Item, ItemKind, Snapshot};
 use super::spot::{self, located, placed_name};
 use super::{Carried, Dropped, Spot, stamp};
 use crate::Error;
-use crate::documents::Document;
 use crate::external::crossing::Trial;
+use crate::incoming::IncomingStream;
 
 impl Carried {
     pub(super) fn drop_round(&mut self, root: &str, now: i64) -> Vec<(usize, String)> {
@@ -27,52 +27,52 @@ impl Carried {
         }
         self.business_round(root, now, &mut pending, &mut failed, false);
         for location in 0..self.drops.len() {
-            let documents = std::mem::take(&mut self.drops[location].documents);
+            let streams = std::mem::take(&mut self.drops[location].streams);
             let capacity = self.pending_limit.map_or(self.batch, |limit| {
                 self.batch.min(limit.saturating_sub(pending[location]))
             });
             for _ in 0..capacity {
                 let place = &mut self.drops[location];
-                let at = place.next % documents.len();
+                let at = place.next % streams.len();
                 place.next += 1;
                 place.ordinary_due = false;
-                if let Err(problem) = self.dropping(root, location, &documents[at], now) {
+                if let Err(problem) = self.dropping(root, location, &streams[at], now) {
                     failed.push((location, problem.to_string()));
                 }
             }
-            self.drops[location].documents = documents;
+            self.drops[location].streams = streams;
         }
         failed
     }
 
-    /// `document` dropped into the Location at `location`, recorded with
+    /// `stream` dropped into the Location at `location`, recorded with
     /// the Send Port its route names, and said as a recent item.
     pub(super) fn dropping(
         &mut self,
         root: &str,
         location: usize,
-        document: &Document,
+        incoming: &IncomingStream,
         now: i64,
     ) -> Result<(), Error> {
-        let ports = self.documents.routed(&document.bytes);
-        self.offer(root, location, document, ports, now)
+        let ports = self.streams.routed(&incoming.bytes);
+        self.offer(root, location, incoming, ports, now)
     }
 
     pub(super) fn offer(
         &mut self,
         root: &str,
         location: usize,
-        document: &Document,
+        incoming: &IncomingStream,
         ports: Vec<String>,
         now: i64,
     ) -> Result<(), Error> {
-        let name = format!("{}-{}.edi", document.stem, self.next);
+        let name = format!("{}-{}.edi", incoming.stem, self.next);
         let stamp = stamp::of(&self.run, self.next);
         self.next += 1;
         let binding = &self.drops[location].binding;
         let into =
             |error: Error| Error::failed(format!("{name} into {}", binding.placement.name), error);
-        let bytes = stamp::stamped(&document.bytes, &stamp).map_err(into)?;
+        let bytes = stamp::stamped(&incoming.bytes, &stamp).map_err(into)?;
         // Who dropped it and when: a far end says both, the moment it
         // renamed the file in; the rig's own drop is now.
         let mut by: Option<(String, Instant)> = None;

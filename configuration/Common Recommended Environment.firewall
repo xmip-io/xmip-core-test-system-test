@@ -82,12 +82,12 @@ protocol = "http"
 path = "inventory-reports-from-party-d"
 
 [[openings]]
-capability = "firewall-erp-documents"
+capability = "firewall-erp-streams"
 direction = "inbound"
 from = "EXTTX3"
 to = "RX1"
 protocol = "http"
-path = "order-to-cash-documents-from-erp"
+path = "order-to-cash-streams-from-erp"
 
 [[openings]]
 capability = "firewall-party-e"
@@ -103,7 +103,7 @@ direction = "inbound"
 from = "EXTTX3"
 to = "WP2"
 protocol = "http"
-path = "procure-to-pay-documents-from-erp"
+path = "procure-to-pay-streams-from-erp"
 
 # Out of the cluster.
 

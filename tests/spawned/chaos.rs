@@ -31,7 +31,9 @@ fn chaos_crashes_owned_processes_and_restores_fresh_heartbeats_before_cleanup() 
         "chaos-processes",
         Some(FileSink::new(directory.join("audit"))),
     );
-    let mut chaos = Chaos::seeded(Stress::Chaos, 0x584d_4950).expect("Chaos selected");
+    // A seed whose first crash comes after 20 seconds, the shortest there is.
+    // The seed before it drew 40, the longest, and the group stood at its minute.
+    let mut chaos = Chaos::seeded(Stress::Chaos, 0x584d_4973).expect("Chaos selected");
     let began = Instant::now();
     let mut outage = false;
     while !outage && began.elapsed() < Duration::from_secs(45) {

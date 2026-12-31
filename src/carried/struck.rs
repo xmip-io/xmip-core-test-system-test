@@ -1,6 +1,6 @@
 //! The fault every fifty seconds on a Send Port (ADR-0028, amendments
 //! 2026-10-06 and 2026-12-08): in a run as local processes, beside the
-//! Receive Location the turn strikes with a document no Subscription takes,
+//! Receive Location the turn strikes with a stream no Subscription takes,
 //! one placed Send Port's folder, chosen by the turn alone
 //! (`rotation::struck`), is made unwritable for the same ten seconds
 //! (`crate::unwritable`). The node's writes into it are refused by the

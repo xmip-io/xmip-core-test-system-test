@@ -1,13 +1,13 @@
-//! The stamp each document dropped carries: its interchange control
+//! The stamp each stream dropped carries: its interchange control
 //! reference, the fifth element of its `UNB` and the second of its `UNZ`,
 //! set for each drop. Carried pairs a drop with its arrival by it, by what
-//! the document says rather than by what its file is called where it
+//! the stream says rather than by what its file is called where it
 //! arrives, so any transport carries it to any node and back: the far ends
 //! on machines of their own push to a listening Receive Location, which
 //! names no file (the coordinator, 2026-11-22, the far ends' design (a)).
 //! No Subscription reads the control reference, and a Work Process that
-//! assigns to the Message's context leaves the document's bytes as they
-//! were, so a stamped document goes where its unstamped one went.
+//! assigns to the Message's context leaves the stream's bytes as they
+//! were, so a stamped stream goes where its unstamped one went.
 //!
 //! Read and written by Xmip's own `edi` path language
 //! (`xmip-core-path-edi`), never cut here.
@@ -65,11 +65,11 @@ pub(crate) fn stamped(bytes: &[u8], stamp: &str) -> Result<Vec<u8>, Error> {
     }
     let written = rewriting
         .finish()
-        .map_err(|error| Error::failed("the stamped document", error))?;
+        .map_err(|error| Error::failed("the stamped stream", error))?;
     written
         .load()
         .map(<[u8]>::to_vec)
-        .map_err(|error| Error::failed("the stamped document", error))
+        .map_err(|error| Error::failed("the stamped stream", error))
 }
 
 /// The stamp `bytes` carries: its header's control reference; none where it
@@ -93,37 +93,33 @@ fn compiled(at: &str) -> Result<Box<dyn path::CompiledExpression>, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::documents::Documents;
+    use crate::incoming::IncomingStreams;
 
     #[test]
-    fn a_stamp_written_reads_back_and_the_document_goes_where_it_went() {
-        let documents = Documents::shipped().expect("the shipped documents");
+    fn a_stamp_written_reads_back_and_the_stream_goes_where_it_went() {
+        let streams = IncomingStreams::shipped().expect("the shipped streams");
         let mut stamps = Vec::new();
-        for (number, document) in documents.routable().iter().enumerate() {
+        for (number, incoming) in streams.routable().iter().enumerate() {
             let stamp = of(&run_tag(1_795_000_000), u64::try_from(number).expect("few"));
             assert!(stamp.len() <= 14, "a control reference holds 14: {stamp}");
-            let bytes = stamped(&document.bytes, &stamp).expect("stamped");
+            let bytes = stamped(&incoming.bytes, &stamp).expect("stamped");
             assert_eq!(
                 read(&bytes).as_deref(),
                 Some(stamp.as_str()),
                 "{}",
-                document.stem
+                incoming.stem
             );
             assert_eq!(
-                documents.routed(&bytes),
-                documents.routed(&document.bytes),
+                streams.routed(&bytes),
+                streams.routed(&incoming.bytes),
                 "{} goes where it went",
-                document.stem
+                incoming.stem
             );
             stamps.push(stamp);
         }
         stamps.sort();
         stamps.dedup();
-        assert_eq!(
-            stamps.len(),
-            documents.routable().len(),
-            "each drop its own"
-        );
+        assert_eq!(stamps.len(), streams.routable().len(), "each drop its own");
     }
 
     #[test]

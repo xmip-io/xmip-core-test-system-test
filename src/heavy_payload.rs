@@ -9,7 +9,7 @@
 //! real ceiling shows as red without any injection. Under pressure the scenario
 //! also drops a transfer mid-flight now and then, deterministically. `file` is
 //! left clean. At size a byte pattern is sent and integrity is checked without
-//! parsing; below the ceiling a valid document is sent and the contract is run.
+//! parsing; below the ceiling a valid payload is sent and the contract is run.
 //!
 //! Judged over time like the rest: a pair that carried the load last round but
 //! dropped it before reads yellow, not green.
@@ -51,7 +51,7 @@ const TARGET_BYTES: usize = 1024 * 1024;
 
 /// Above this size the structural contract is not parsed. Proving a JSON or XML
 /// contract *holds at size* is worth doing at a few megabytes; parsing a
-/// multi-gigabyte document allocates a second copy the size of the payload and
+/// multi-gigabyte payload allocates a second copy the size of the payload and
 /// proves nothing more. Above the ceiling the claim is byte integrity at scale —
 /// it arrived whole — checked without a parse.
 const VALIDATE_CEILING: usize = 16 * 1024 * 1024;
@@ -244,7 +244,7 @@ impl HeavyPayload {
             ));
         }
         let structural = size <= VALIDATE_CEILING;
-        // Below the ceiling: a valid document of the contract's shape, so the
+        // Below the ceiling: a valid payload of the contract's shape, so the
         // contract can be run at size. Above it: a byte pattern, since parsing a
         // gigabyte proves nothing the byte check does not.
         let payload = if structural {

@@ -27,7 +27,7 @@ pub fn relayed(chosen: &[String], roster: &Roster) -> Result<bool, Error> {
 
 /// Whether the run reads every node and simulates none — every node started
 /// as `xmip-service` or on a machine of its own — so it carries only the
-/// configured flows, with real documents (`carried.rs`), and runs none of
+/// configured flows, with real streams (`carried.rs`), and runs none of
 /// the scenarios in its own process: the 86-transport matrix belongs to the
 /// simulated runs and the cargo tests (the owner, 2026-11-10 22:40;
 /// ADR-0028, amendment 2026-11-11). Decided by the roster alone: none of
@@ -86,7 +86,7 @@ pub fn in_process_refused(chosen: &[String], served_only: bool) -> Result<(), Er
     }
     Err(Error::refused(format!(
         "REFUSED: {} cannot run where every node is read: such a run carries the cluster's \
-         configured flows with real documents and nothing else; name no test, or run the \
+         configured flows with real streams and nothing else; name no test, or run the \
          scenarios with simulated nodes",
         chosen.join(", ")
     )))

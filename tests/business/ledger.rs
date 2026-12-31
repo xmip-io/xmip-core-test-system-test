@@ -27,9 +27,9 @@ pub(super) fn check(
     let name = &worker.placement.node;
     let path = area.join("served").join(name).join(format!("{name}.xmip"));
     let file = path.to_str().expect("node configuration path");
-    let (document, _, _) = runtime::start::read(file).expect("signed test slice");
+    let (configuration, _, _) = runtime::start::read(file).expect("signed test slice");
     let linked = Linked::default();
-    let plan = storage::plan(&document, file, &linked).expect("Storage plan");
+    let plan = storage::plan(&configuration, file, &linked).expect("Storage plan");
     assert!(
         matches!(plan, Planned::Reaching { .. }),
         "expected a test client"

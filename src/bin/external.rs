@@ -47,7 +47,7 @@ usage: xmip-system-test-external --name EXTTX1 --sender [--firewall]
 
 One far end outside the cluster, started by the roll for each the
 Reference Environment names in [environment.far_ends]. A sender reads, a line each,
-a document, where it goes, a name, and the node and path it crosses to,
+a stream, where it goes, a name, and the node and path it crosses to,
 tab-separated, drops it there and answers `dropped` or `failed`. With
 --firewall, as local processes, the Reference Environment's firewall stands
 before it: what no opening lets through is refused and audited. A receiver moves each whole file a Send Port
