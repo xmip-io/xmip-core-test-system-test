@@ -57,7 +57,7 @@
     <bpmn:sequenceFlow id="F0" sourceRef="Start" targetRef="Eligible"/>
     <bpmn:sequenceFlow id="F1" sourceRef="Eligible" targetRef="Inspect">
       <bpmn:conditionExpression language="urn:xmip:expression">
-        message.Paid &gt; 0 &amp;&amp; message.Credit &gt; 0 &amp;&amp; message.Credit &lt;= message.Paid &amp;&amp; message.Refunded == 0
+        message.Paid &gt; 0 &amp;&amp; message.Credit &gt; 0 &amp;&amp; message.Credit &lt;= message.Paid as f64 &amp;&amp; message.Refunded == 0
       </bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="ElseEligible" sourceRef="Eligible" targetRef="Reject"/>

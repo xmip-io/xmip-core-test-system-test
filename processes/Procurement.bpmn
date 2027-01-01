@@ -134,7 +134,7 @@
     <bpmn:sequenceFlow id="F5" sourceRef="Terms" targetRef="Await"/>
     <bpmn:sequenceFlow id="F6" sourceRef="Offer" targetRef="Terms">
       <bpmn:conditionExpression language="urn:xmip:expression">
-        message.Supplier == "confirmed" &amp;&amp; message.Cost &lt;= workprocess.BudgetLimit
+        message.Supplier == "confirmed" &amp;&amp; message.Cost &lt;= workprocess.BudgetLimit as f64
       </bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="ElseOffer" sourceRef="Offer" targetRef="Review"/>

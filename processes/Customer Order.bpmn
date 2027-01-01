@@ -131,7 +131,7 @@
     <bpmn:sequenceFlow id="F0" sourceRef="Start" targetRef="Stock"/>
     <bpmn:sequenceFlow id="F1" sourceRef="Stock" targetRef="InStock">
       <bpmn:conditionExpression language="urn:xmip:expression">
-        message.Available &gt;= message.Quantity
+        message.Available &gt;= message.Quantity as f64
       </bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="ElseStock" sourceRef="Stock" targetRef="Plan"/>

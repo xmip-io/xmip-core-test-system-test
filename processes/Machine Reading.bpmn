@@ -43,13 +43,13 @@
     <bpmn:sequenceFlow id="F0" sourceRef="Start" targetRef="Fresh"/>
     <bpmn:sequenceFlow id="F1" sourceRef="Fresh" targetRef="Hot">
       <bpmn:conditionExpression language="urn:xmip:expression">
-        message.Sequence &gt; message.Previous &amp;&amp; message.Age &gt;= 0 &amp;&amp; message.Age &lt;= message.MaximumAge
+        message.Sequence &gt; message.Previous as f64 &amp;&amp; message.Age &gt;= 0 &amp;&amp; message.Age &lt;= message.MaximumAge as f64
       </bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="ElseFresh" sourceRef="Fresh" targetRef="Late"/>
     <bpmn:sequenceFlow id="F3" sourceRef="Hot" targetRef="Alert">
       <bpmn:conditionExpression language="urn:xmip:expression">
-        message.Temperature &gt; message.Limit
+        message.Temperature &gt; message.Limit as f64
       </bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="ElseHot" sourceRef="Hot" targetRef="Record"/>
