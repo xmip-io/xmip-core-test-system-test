@@ -9,7 +9,7 @@ use xcore::ScalarValue;
 pub(super) struct Business {
     flow: Compiled,
     declared: Declared,
-    fields: Vec<&'static str>,
+    fields: Vec<String>,
 }
 
 impl Business {
@@ -20,10 +20,13 @@ impl Business {
     pub(super) fn open(bytes: &[u8], fields: &'static str) -> Self {
         let program = process::form::read(bytes).expect("compiled business process");
         let flow = Compiled::new(program).expect("checked program");
-        let fields: Vec<_> = fields.split_whitespace().collect();
+        let fields: Vec<String> = fields
+            .split_whitespace()
+            .map(|field| format!("message.{field}"))
+            .collect();
         let mut declared = flow.declared().clone();
         declared.reads = (1..=fields.len())
-            .map(|index| format!("content:edi:FTX/{index}"))
+            .map(|index| format!("message.edi(\"FTX/{index}\")"))
             .collect();
         Self {
             flow,
@@ -74,7 +77,8 @@ impl Flow for Business {
             {
                 for copy in copies {
                     if let AssignmentValue::Context(key) = &copy.value
-                        && let Some(value) = instance.read_value(key)
+                        && let Some(value) =
+                            instance.read_value(expression::context_name(key).text())
                     {
                         copy.value =
                             AssignmentValue::Literal(ScalarValue::Text(xcore::Word::given(value)));

@@ -14,7 +14,7 @@
     <bpmn:startEvent id="Received"/>
     <bpmn:task id="Approve">
       <bpmn:dataOutputAssociation id="Approved">
-        <bpmn:assignment><bpmn:from>'approved'</bpmn:from><bpmn:to>Approval</bpmn:to></bpmn:assignment>
+        <bpmn:assignment><bpmn:from>"approved"</bpmn:from><bpmn:to>message.Approval</bpmn:to></bpmn:assignment>
       </bpmn:dataOutputAssociation>
     </bpmn:task>
     <bpmn:sendTask id="Publish"/>

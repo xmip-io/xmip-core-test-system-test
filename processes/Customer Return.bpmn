@@ -20,8 +20,8 @@
     <bpmn:task id="Inspect" name="Request inspection">
       <bpmn:dataOutputAssociation id="InspectDecision">
         <bpmn:assignment>
-          <bpmn:from>'Request inspection'</bpmn:from>
-          <bpmn:to>Decision</bpmn:to>
+          <bpmn:from>"Request inspection"</bpmn:from>
+          <bpmn:to>message.Decision</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
     </bpmn:task>
@@ -29,8 +29,8 @@
     <bpmn:task id="Reject" name="Reject refund request">
       <bpmn:dataOutputAssociation id="RejectDecision">
         <bpmn:assignment>
-          <bpmn:from>'Reject refund request'</bpmn:from>
-          <bpmn:to>Decision</bpmn:to>
+          <bpmn:from>"Reject refund request"</bpmn:from>
+          <bpmn:to>message.Decision</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
     </bpmn:task>
@@ -38,8 +38,8 @@
     <bpmn:task id="Refund" name="Issue refund">
       <bpmn:dataOutputAssociation id="RefundDecision">
         <bpmn:assignment>
-          <bpmn:from>'Issue refund'</bpmn:from>
-          <bpmn:to>Decision</bpmn:to>
+          <bpmn:from>"Issue refund"</bpmn:from>
+          <bpmn:to>message.Decision</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
     </bpmn:task>
@@ -47,8 +47,8 @@
     <bpmn:task id="Hold" name="Hold for inspection review">
       <bpmn:dataOutputAssociation id="HoldDecision">
         <bpmn:assignment>
-          <bpmn:from>'Hold for inspection review'</bpmn:from>
-          <bpmn:to>Decision</bpmn:to>
+          <bpmn:from>"Hold for inspection review"</bpmn:from>
+          <bpmn:to>message.Decision</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
     </bpmn:task>
@@ -57,14 +57,14 @@
     <bpmn:sequenceFlow id="F0" sourceRef="Start" targetRef="Eligible"/>
     <bpmn:sequenceFlow id="F1" sourceRef="Eligible" targetRef="Inspect">
       <bpmn:conditionExpression language="urn:xmip:expression">
-        Paid &gt; 0 and Credit &gt; 0 and Credit &lt;= Paid and Refunded = 0
+        message.Paid &gt; 0 &amp;&amp; message.Credit &gt; 0 &amp;&amp; message.Credit &lt;= message.Paid &amp;&amp; message.Refunded == 0
       </bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="ElseEligible" sourceRef="Eligible" targetRef="Reject"/>
     <bpmn:sequenceFlow id="F3" sourceRef="WaitInspection" targetRef="Accepted"/>
     <bpmn:sequenceFlow id="F4" sourceRef="Accepted" targetRef="Refund">
       <bpmn:conditionExpression language="urn:xmip:expression">
-        Inspection = 'passed'
+        message.Inspection == "passed"
       </bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="ElseAccepted" sourceRef="Accepted" targetRef="Hold"/>

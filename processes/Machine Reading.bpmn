@@ -15,8 +15,8 @@
     <bpmn:task id="Late" name="Reject stale or repeated sample">
       <bpmn:dataOutputAssociation id="LateDecision">
         <bpmn:assignment>
-          <bpmn:from>'Reject stale or repeated sample'</bpmn:from>
-          <bpmn:to>Decision</bpmn:to>
+          <bpmn:from>"Reject stale or repeated sample"</bpmn:from>
+          <bpmn:to>message.Decision</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
     </bpmn:task>
@@ -24,8 +24,8 @@
     <bpmn:task id="Alert" name="Request maintenance review">
       <bpmn:dataOutputAssociation id="AlertDecision">
         <bpmn:assignment>
-          <bpmn:from>'Request maintenance review'</bpmn:from>
-          <bpmn:to>Decision</bpmn:to>
+          <bpmn:from>"Request maintenance review"</bpmn:from>
+          <bpmn:to>message.Decision</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
     </bpmn:task>
@@ -33,8 +33,8 @@
     <bpmn:task id="Record" name="Record normal reading">
       <bpmn:dataOutputAssociation id="RecordDecision">
         <bpmn:assignment>
-          <bpmn:from>'Record normal reading'</bpmn:from>
-          <bpmn:to>Decision</bpmn:to>
+          <bpmn:from>"Record normal reading"</bpmn:from>
+          <bpmn:to>message.Decision</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
     </bpmn:task>
@@ -43,13 +43,13 @@
     <bpmn:sequenceFlow id="F0" sourceRef="Start" targetRef="Fresh"/>
     <bpmn:sequenceFlow id="F1" sourceRef="Fresh" targetRef="Hot">
       <bpmn:conditionExpression language="urn:xmip:expression">
-        Sequence &gt; Previous and Age &gt;= 0 and Age &lt;= MaximumAge
+        message.Sequence &gt; message.Previous &amp;&amp; message.Age &gt;= 0 &amp;&amp; message.Age &lt;= message.MaximumAge
       </bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="ElseFresh" sourceRef="Fresh" targetRef="Late"/>
     <bpmn:sequenceFlow id="F3" sourceRef="Hot" targetRef="Alert">
       <bpmn:conditionExpression language="urn:xmip:expression">
-        Temperature &gt; Limit
+        message.Temperature &gt; message.Limit
       </bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="ElseHot" sourceRef="Hot" targetRef="Record"/>

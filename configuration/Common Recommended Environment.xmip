@@ -258,8 +258,8 @@ offline = true
 # Stream arrives at a node that declared receive, is published, and each
 # Subscription picks up one kind of stream and routes it to its Send Port
 # by two properties promoted from the stream itself, as a trading Party's
-# streams are routed: the message type, `content:edi:UNH/2/1` (UNH S009
-# 0065), and the recipient, `content:edi:UNB/3/1` (UNB S003 0010), which
+# streams are routed: the message type, `message.edi("UNH/2/1")` (UNH S009
+# 0065), and the recipient, `message.edi("UNB/3/1")` (UNB S003 0010), which
 # the `content` route technology reads through the `edi` path language
 # (ADR-0046, amendment 2026-11-11). The names say what moves and with whom;
 # what it moves over is each Location's transport, which the operation tools
@@ -289,7 +289,7 @@ offline = true
 # its own origin until it closes, leaving other orders free to proceed.
 [[correlations]]
 name = "Sales order stream"
-keys = ["journey:origin"]
+keys = ["journey.origin"]
 
 [[xmip_applications]]
 name = "Order to cash"
@@ -303,22 +303,22 @@ requires = ["order-approval-module"]
 [[xmip_applications.subscriptions]]
 id = "Start or resume Staff Offboarding"
 destination = { work-process = "Staff Offboarding" }
-filter = "\"content:edi:UNB/3/1\" = 'staff-offboarding' and not exists Decision"
+filter = 'message.edi("UNB/3/1") == "staff-offboarding" && message.Decision.is_none()'
 
 [[xmip_applications.subscriptions]]
 id = "Staff Offboarding event 1"
 destination = { send-port = "Sales orders to ERP" }
-filter = "\"content:edi:UNB/3/1\" = 'staff-offboarding' and \"content:edi:BGM/3\" = '1' and Decision = 'Revoke access card and credentials'"
+filter = 'message.edi("UNB/3/1") == "staff-offboarding" && message.edi("BGM/3") == "1" && message.Decision == "Revoke access card and credentials"'
 
 [[xmip_applications.subscriptions]]
 id = "Staff Offboarding event 2"
 destination = { send-port = "Sales orders to ERP" }
-filter = "\"content:edi:UNB/3/1\" = 'staff-offboarding' and \"content:edi:BGM/3\" = '2' and Decision = 'Recover clothing and equipment'"
+filter = 'message.edi("UNB/3/1") == "staff-offboarding" && message.edi("BGM/3") == "2" && message.Decision == "Recover clothing and equipment"'
 
 [[xmip_applications.subscriptions]]
 id = "Staff Offboarding event 3"
 destination = { send-port = "Sales orders to ERP" }
-filter = "\"content:edi:UNB/3/1\" = 'staff-offboarding' and \"content:edi:BGM/3\" = '3' and Decision = 'Offboarding complete'"
+filter = 'message.edi("UNB/3/1") == "staff-offboarding" && message.edi("BGM/3") == "3" && message.Decision == "Offboarding complete"'
 
 [[xmip_applications.work_processes]]
 name = "Staff Onboarding"
@@ -329,22 +329,22 @@ requires = ["order-approval-module"]
 [[xmip_applications.subscriptions]]
 id = "Start or resume Staff Onboarding"
 destination = { work-process = "Staff Onboarding" }
-filter = "\"content:edi:UNB/3/1\" = 'staff-onboarding' and not exists Decision"
+filter = 'message.edi("UNB/3/1") == "staff-onboarding" && message.Decision.is_none()'
 
 [[xmip_applications.subscriptions]]
 id = "Staff Onboarding event 1"
 destination = { send-port = "Sales orders to ERP" }
-filter = "\"content:edi:UNB/3/1\" = 'staff-onboarding' and \"content:edi:BGM/3\" = '1' and Decision = 'Issue access card and enroll credentials'"
+filter = 'message.edi("UNB/3/1") == "staff-onboarding" && message.edi("BGM/3") == "1" && message.Decision == "Issue access card and enroll credentials"'
 
 [[xmip_applications.subscriptions]]
 id = "Staff Onboarding event 2"
 destination = { send-port = "Sales orders to ERP" }
-filter = "\"content:edi:UNB/3/1\" = 'staff-onboarding' and \"content:edi:BGM/3\" = '2' and Decision = 'Issue clothing and equipment'"
+filter = 'message.edi("UNB/3/1") == "staff-onboarding" && message.edi("BGM/3") == "2" && message.Decision == "Issue clothing and equipment"'
 
 [[xmip_applications.subscriptions]]
 id = "Staff Onboarding event 3"
 destination = { send-port = "Sales orders to ERP" }
-filter = "\"content:edi:UNB/3/1\" = 'staff-onboarding' and \"content:edi:BGM/3\" = '3' and Decision = 'Ready to start'"
+filter = 'message.edi("UNB/3/1") == "staff-onboarding" && message.edi("BGM/3") == "3" && message.Decision == "Ready to start"'
 
 [[xmip_applications.work_processes]]
 name = "Customer Return"
@@ -355,17 +355,17 @@ requires = ["order-approval-module"]
 [[xmip_applications.subscriptions]]
 id = "Start or resume Customer Return"
 destination = { work-process = "Customer Return" }
-filter = "\"content:edi:UNB/3/1\" = 'customer-return' and not exists Decision"
+filter = 'message.edi("UNB/3/1") == "customer-return" && message.Decision.is_none()'
 
 [[xmip_applications.subscriptions]]
 id = "Customer Return event 1"
 destination = { send-port = "Sales orders to ERP" }
-filter = "\"content:edi:UNB/3/1\" = 'customer-return' and \"content:edi:BGM/3\" = '1' and Decision = 'Request inspection'"
+filter = 'message.edi("UNB/3/1") == "customer-return" && message.edi("BGM/3") == "1" && message.Decision == "Request inspection"'
 
 [[xmip_applications.subscriptions]]
 id = "Customer Return event 2"
 destination = { send-port = "Sales orders to ERP" }
-filter = "\"content:edi:UNB/3/1\" = 'customer-return' and \"content:edi:BGM/3\" = '2' and Decision = 'Issue refund'"
+filter = 'message.edi("UNB/3/1") == "customer-return" && message.edi("BGM/3") == "2" && message.Decision == "Issue refund"'
 
 [[xmip_applications.work_processes]]
 name = "Machine Reading"
@@ -376,12 +376,12 @@ requires = ["order-approval-module"]
 [[xmip_applications.subscriptions]]
 id = "Start or resume Machine Reading"
 destination = { work-process = "Machine Reading" }
-filter = "\"content:edi:UNB/3/1\" = 'machine-reading' and not exists Decision"
+filter = 'message.edi("UNB/3/1") == "machine-reading" && message.Decision.is_none()'
 
 [[xmip_applications.subscriptions]]
 id = "Machine Reading event 1"
 destination = { send-port = "Sales orders to ERP" }
-filter = "\"content:edi:UNB/3/1\" = 'machine-reading' and \"content:edi:BGM/3\" = '1' and Decision = 'Request maintenance review'"
+filter = 'message.edi("UNB/3/1") == "machine-reading" && message.edi("BGM/3") == "1" && message.Decision == "Request maintenance review"'
 
 [[xmip_applications.work_processes]]
 name = "Product Recall"
@@ -392,22 +392,22 @@ requires = ["order-approval-module"]
 [[xmip_applications.subscriptions]]
 id = "Start or resume Product Recall"
 destination = { work-process = "Product Recall" }
-filter = "\"content:edi:UNB/3/1\" = 'product-recall' and not exists Decision"
+filter = 'message.edi("UNB/3/1") == "product-recall" && message.Decision.is_none()'
 
 [[xmip_applications.subscriptions]]
 id = "Product Recall event 1"
 destination = { send-port = "Sales orders to ERP" }
-filter = "\"content:edi:UNB/3/1\" = 'product-recall' and \"content:edi:BGM/3\" = '1' and Decision = 'Block stock and notify affected customers'"
+filter = 'message.edi("UNB/3/1") == "product-recall" && message.edi("BGM/3") == "1" && message.Decision == "Block stock and notify affected customers"'
 
 [[xmip_applications.subscriptions]]
 id = "Product Recall event 2"
 destination = { send-port = "Sales orders to ERP" }
-filter = "\"content:edi:UNB/3/1\" = 'product-recall' and \"content:edi:BGM/3\" = '2' and Decision = 'Trace missing units'"
+filter = 'message.edi("UNB/3/1") == "product-recall" && message.edi("BGM/3") == "2" && message.Decision == "Trace missing units"'
 
 [[xmip_applications.subscriptions]]
 id = "Product Recall event 3"
 destination = { send-port = "Sales orders to ERP" }
-filter = "\"content:edi:UNB/3/1\" = 'product-recall' and \"content:edi:BGM/3\" = '3' and Decision = 'Complete recall'"
+filter = 'message.edi("UNB/3/1") == "product-recall" && message.edi("BGM/3") == "3" && message.Decision == "Complete recall"'
 
 [[xmip_applications.work_processes]]
 name = "Lot Release"
@@ -418,17 +418,17 @@ requires = ["order-approval-module"]
 [[xmip_applications.subscriptions]]
 id = "Start or resume Lot Release"
 destination = { work-process = "Lot Release" }
-filter = "\"content:edi:UNB/3/1\" = 'lot-release' and not exists Decision"
+filter = 'message.edi("UNB/3/1") == "lot-release" && message.Decision.is_none()'
 
 [[xmip_applications.subscriptions]]
 id = "Lot Release event 1"
 destination = { send-port = "Sales orders to ERP" }
-filter = "\"content:edi:UNB/3/1\" = 'lot-release' and \"content:edi:BGM/3\" = '1' and Decision = 'Quarantine lot'"
+filter = 'message.edi("UNB/3/1") == "lot-release" && message.edi("BGM/3") == "1" && message.Decision == "Quarantine lot"'
 
 [[xmip_applications.subscriptions]]
 id = "Lot Release event 2"
 destination = { send-port = "Sales orders to ERP" }
-filter = "\"content:edi:UNB/3/1\" = 'lot-release' and \"content:edi:BGM/3\" = '2' and Decision = 'Release lot for shipment'"
+filter = 'message.edi("UNB/3/1") == "lot-release" && message.edi("BGM/3") == "2" && message.Decision == "Release lot for shipment"'
 
 [[xmip_applications.work_processes]]
 name = "Production Order"
@@ -439,17 +439,17 @@ requires = ["order-approval-module"]
 [[xmip_applications.subscriptions]]
 id = "Start or resume Production Order"
 destination = { work-process = "Production Order" }
-filter = "\"content:edi:UNB/3/1\" = 'production-order' and not exists Decision"
+filter = 'message.edi("UNB/3/1") == "production-order" && message.Decision.is_none()'
 
 [[xmip_applications.subscriptions]]
 id = "Production Order event 1"
 destination = { send-port = "Sales orders to ERP" }
-filter = "\"content:edi:UNB/3/1\" = 'production-order' and \"content:edi:BGM/3\" = '1' and Decision = 'Start production once'"
+filter = 'message.edi("UNB/3/1") == "production-order" && message.edi("BGM/3") == "1" && message.Decision == "Start production once"'
 
 [[xmip_applications.subscriptions]]
 id = "Production Order event 2"
 destination = { send-port = "Sales orders to ERP" }
-filter = "\"content:edi:UNB/3/1\" = 'production-order' and \"content:edi:BGM/3\" = '2' and Decision = 'Report finished quantity'"
+filter = 'message.edi("UNB/3/1") == "production-order" && message.edi("BGM/3") == "2" && message.Decision == "Report finished quantity"'
 
 [[xmip_applications.work_processes]]
 name = "Procurement"
@@ -460,22 +460,22 @@ requires = ["order-approval-module"]
 [[xmip_applications.subscriptions]]
 id = "Start or resume Procurement"
 destination = { work-process = "Procurement" }
-filter = "\"content:edi:UNB/3/1\" = 'procurement' and not exists Decision"
+filter = 'message.edi("UNB/3/1") == "procurement" && message.Decision.is_none()'
 
 [[xmip_applications.subscriptions]]
 id = "Procurement event 1"
 destination = { send-port = "Sales orders to ERP" }
-filter = "\"content:edi:UNB/3/1\" = 'procurement' and \"content:edi:BGM/3\" = '1' and Decision = 'Request supplier confirmation'"
+filter = 'message.edi("UNB/3/1") == "procurement" && message.edi("BGM/3") == "1" && message.Decision == "Request supplier confirmation"'
 
 [[xmip_applications.subscriptions]]
 id = "Procurement event 2"
 destination = { send-port = "Sales orders to ERP" }
-filter = "\"content:edi:UNB/3/1\" = 'procurement' and \"content:edi:BGM/3\" = '2' and Decision = 'Confirm purchase'"
+filter = 'message.edi("UNB/3/1") == "procurement" && message.edi("BGM/3") == "2" && message.Decision == "Confirm purchase"'
 
 [[xmip_applications.subscriptions]]
 id = "Procurement event 3"
 destination = { send-port = "Sales orders to ERP" }
-filter = "\"content:edi:UNB/3/1\" = 'procurement' and \"content:edi:BGM/3\" = '3' and Decision = 'Release payment'"
+filter = 'message.edi("UNB/3/1") == "procurement" && message.edi("BGM/3") == "3" && message.Decision == "Release payment"'
 
 [[xmip_applications.work_processes]]
 name = "Customer Order"
@@ -486,17 +486,17 @@ requires = ["order-approval-module"]
 [[xmip_applications.subscriptions]]
 id = "Start or resume Customer Order"
 destination = { work-process = "Customer Order" }
-filter = "\"content:edi:UNB/3/1\" = 'customer-order' and not exists Decision"
+filter = 'message.edi("UNB/3/1") == "customer-order" && message.Decision.is_none()'
 
 [[xmip_applications.subscriptions]]
 id = "Customer Order event 1"
 destination = { send-port = "Sales orders to ERP" }
-filter = "\"content:edi:UNB/3/1\" = 'customer-order' and \"content:edi:BGM/3\" = '1' and Decision = 'Request production plan'"
+filter = 'message.edi("UNB/3/1") == "customer-order" && message.edi("BGM/3") == "1" && message.Decision == "Request production plan"'
 
 [[xmip_applications.subscriptions]]
 id = "Customer Order event 2"
 destination = { send-port = "Sales orders to ERP" }
-filter = "\"content:edi:UNB/3/1\" = 'customer-order' and \"content:edi:BGM/3\" = '2' and Decision = 'Make to order'"
+filter = 'message.edi("UNB/3/1") == "customer-order" && message.edi("BGM/3") == "2" && message.Decision == "Make to order"'
 
 [[xmip_applications.receive_ports]]
 name = "Sales orders"
@@ -587,32 +587,32 @@ requires = ["order-approval-module"]
 [[xmip_applications.subscriptions]]
 id = "Sales orders"
 destination = { work-process = "Order approval" }
-filter = "\"content:edi:UNH/2/1\" = 'ORDERS' and \"content:edi:UNB/3/1\" = 'SYSTEM-TEST' and not exists Approval"
+filter = 'message.edi("UNH/2/1") == "ORDERS" && message.edi("UNB/3/1") == "SYSTEM-TEST" && message.Approval.is_none()'
 
 [[xmip_applications.subscriptions]]
 id = "Approved sales orders"
 destination = { send-port = "Sales orders to ERP" }
-filter = "\"content:edi:UNH/2/1\" = 'ORDERS' and \"content:edi:UNB/3/1\" = 'SYSTEM-TEST' and Approval = 'approved'"
+filter = 'message.edi("UNH/2/1") == "ORDERS" && message.edi("UNB/3/1") == "SYSTEM-TEST" && message.Approval == "approved"'
 
 [[xmip_applications.subscriptions]]
 id = "Remittance advices"
 destination = { send-port = "Remittance advices to ERP" }
-filter = "\"content:edi:UNH/2/1\" = 'REMADV' and \"content:edi:UNB/3/1\" = 'SYSTEM-TEST'"
+filter = 'message.edi("UNH/2/1") == "REMADV" && message.edi("UNB/3/1") == "SYSTEM-TEST"'
 
 [[xmip_applications.subscriptions]]
 id = "Order responses"
 destination = { send-port = "Order responses to Party-A" }
-filter = "\"content:edi:UNH/2/1\" = 'ORDRSP' and \"content:edi:UNB/3/1\" = 'PARTY-A'"
+filter = 'message.edi("UNH/2/1") == "ORDRSP" && message.edi("UNB/3/1") == "PARTY-A"'
 
 [[xmip_applications.subscriptions]]
 id = "Dispatch advices"
 destination = { send-port = "Dispatch advices to Party-A" }
-filter = "\"content:edi:UNH/2/1\" = 'DESADV' and \"content:edi:UNB/3/1\" = 'PARTY-A'"
+filter = 'message.edi("UNH/2/1") == "DESADV" && message.edi("UNB/3/1") == "PARTY-A"'
 
 [[xmip_applications.subscriptions]]
 id = "Invoices"
 destination = { send-port = "Invoices to Party-A" }
-filter = "\"content:edi:UNH/2/1\" = 'INVOIC' and \"content:edi:UNB/3/1\" = 'PARTY-A'"
+filter = 'message.edi("UNH/2/1") == "INVOIC" && message.edi("UNB/3/1") == "PARTY-A"'
 
 [[xmip_applications]]
 name = "Procure to pay"
@@ -693,34 +693,34 @@ requires = ["firewall-party-e", "online"]
 [[xmip_applications.subscriptions]]
 id = "Purchase order responses"
 destination = { send-port = "Purchase order responses to ERP" }
-filter = "\"content:edi:UNH/2/1\" = 'ORDRSP' and \"content:edi:UNB/3/1\" = 'SYSTEM-TEST'"
+filter = 'message.edi("UNH/2/1") == "ORDRSP" && message.edi("UNB/3/1") == "SYSTEM-TEST"'
 
 [[xmip_applications.subscriptions]]
 id = "Goods receipts"
 destination = { send-port = "Goods receipts to ERP" }
-filter = "\"content:edi:UNH/2/1\" = 'RECADV' and \"content:edi:UNB/3/1\" = 'SYSTEM-TEST'"
+filter = 'message.edi("UNH/2/1") == "RECADV" && message.edi("UNB/3/1") == "SYSTEM-TEST"'
 
 [[xmip_applications.subscriptions]]
 id = "Inventory reports"
 destination = { send-port = "Inventory reports to ERP" }
-filter = "\"content:edi:UNH/2/1\" = 'INVRPT' and \"content:edi:UNB/3/1\" = 'SYSTEM-TEST'"
+filter = 'message.edi("UNH/2/1") == "INVRPT" && message.edi("UNB/3/1") == "SYSTEM-TEST"'
 
 [[xmip_applications.subscriptions]]
 id = "Purchase orders"
 destination = { send-port = "Purchase orders to Party-B" }
-filter = "\"content:edi:UNH/2/1\" = 'ORDERS' and \"content:edi:UNB/3/1\" = 'PARTY-B'"
+filter = 'message.edi("UNH/2/1") == "ORDERS" && message.edi("UNB/3/1") == "PARTY-B"'
 
 # The item master travels as a price catalog, PRICAT.
 [[xmip_applications.subscriptions]]
 id = "Item master"
 destination = { send-port = "Item master to Party-D" }
-filter = "\"content:edi:UNH/2/1\" = 'PRICAT' and \"content:edi:UNB/3/1\" = 'PARTY-D'"
+filter = 'message.edi("UNH/2/1") == "PRICAT" && message.edi("UNB/3/1") == "PARTY-D"'
 
 # Payments go to the bank as multiple payment orders, PAYMUL.
 [[xmip_applications.subscriptions]]
 id = "Payments"
 destination = { send-port = "Payments to Party-E" }
-filter = "\"content:edi:UNH/2/1\" = 'PAYMUL' and \"content:edi:UNB/3/1\" = 'PARTY-E'"
+filter = 'message.edi("UNH/2/1") == "PAYMUL" && message.edi("UNB/3/1") == "PARTY-E"'
 
 # Where the cluster runs, the environment's: never given to a node by slicing
 # (ADR-0031, amendment 2026-11-25), and of it a run as local processes reads
@@ -1141,32 +1141,32 @@ offline = true
 
 [[correlations]]
 name = "Employment"
-keys = ["content:edi:BGM/2"]
+keys = ['message.edi("BGM/2")']
 
 [[correlations]]
 name = "Job"
-keys = ["content:edi:BGM/2"]
+keys = ['message.edi("BGM/2")']
 
 [[correlations]]
 name = "Lot"
-keys = ["content:edi:BGM/2"]
+keys = ['message.edi("BGM/2")']
 
 [[correlations]]
 name = "Machine"
-keys = ["content:edi:BGM/2"]
+keys = ['message.edi("BGM/2")']
 
 [[correlations]]
 name = "Order"
-keys = ["content:edi:BGM/2"]
+keys = ['message.edi("BGM/2")']
 
 [[correlations]]
 name = "Purchase"
-keys = ["content:edi:BGM/2"]
+keys = ['message.edi("BGM/2")']
 
 [[correlations]]
 name = "Recall"
-keys = ["content:edi:BGM/2"]
+keys = ['message.edi("BGM/2")']
 
 [[correlations]]
 name = "Return"
-keys = ["content:edi:BGM/2"]
+keys = ['message.edi("BGM/2")']

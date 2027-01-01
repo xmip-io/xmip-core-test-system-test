@@ -408,8 +408,8 @@ run's tag and the drop's number by Xmip's own `edi` path language
 (`src/carried/stamp.rs`), so an arrival is paired with its drop by what the
 stream says, whatever its file is called where it arrives — which the
 cluster's Subscriptions route by their
-message type and recipient, promoted from the stream (`content:edi:UNH/2/1`,
-`content:edi:UNB/3/1`), to a Send Port another node sends. Beneath each
+message type and recipient, promoted from the stream (`message.edi("UNH/2/1")`,
+`message.edi("UNB/3/1")`), to a Send Port another node sends. Beneath each
 Receive Location on its node, by kind and name as its node publishes it,
 `…/ReceivePort/<Port>/ReceiveLocation/<Location>/delivery` says how many
 arrived whole where their route sends them, how long each took, and Done
@@ -789,7 +789,7 @@ it to the ERP. A five-second BPMN timer after publication keeps the approval
 open until its scheduled close. This exercises active and completed Work
 Processes without putting the timer on the delivery path. Both sales-order
 Receive Locations use the `Sales order stream` Correlation keyed by
-`journey:origin`. Each inbound Stream retains its own sequence until its
+`journey.origin`. Each inbound Stream retains its own sequence until its
 last Journey ends. A waiting approval therefore leaves the next independent
 order free to start. Other Locations keep their configured sequencing.
 Its unit is this crate's example `order_approval`, built with the

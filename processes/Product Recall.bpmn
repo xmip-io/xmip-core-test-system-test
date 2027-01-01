@@ -13,8 +13,8 @@
       <bpmn:dataOutputAssociation id="KeepSent">
         <bpmn:targetRef>SentData</bpmn:targetRef>
         <bpmn:assignment>
-          <bpmn:from>Dispatched</bpmn:from>
-          <bpmn:to>Sent</bpmn:to>
+          <bpmn:from>message.Dispatched</bpmn:from>
+          <bpmn:to>workprocess.Sent</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
     </bpmn:task>
@@ -30,8 +30,8 @@
     <bpmn:task id="Notify" name="Block stock and notify affected customers">
       <bpmn:dataOutputAssociation id="NotifyDecision">
         <bpmn:assignment>
-          <bpmn:from>'Block stock and notify affected customers'</bpmn:from>
-          <bpmn:to>Decision</bpmn:to>
+          <bpmn:from>"Block stock and notify affected customers"</bpmn:from>
+          <bpmn:to>message.Decision</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
     </bpmn:task>
@@ -39,8 +39,8 @@
     <bpmn:task id="Block" name="Block all remaining stock">
       <bpmn:dataOutputAssociation id="BlockDecision">
         <bpmn:assignment>
-          <bpmn:from>'Block all remaining stock'</bpmn:from>
-          <bpmn:to>Decision</bpmn:to>
+          <bpmn:from>"Block all remaining stock"</bpmn:from>
+          <bpmn:to>message.Decision</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
     </bpmn:task>
@@ -48,8 +48,8 @@
     <bpmn:task id="Again" name="Trace missing units">
       <bpmn:dataOutputAssociation id="AgainDecision">
         <bpmn:assignment>
-          <bpmn:from>'Trace missing units'</bpmn:from>
-          <bpmn:to>Decision</bpmn:to>
+          <bpmn:from>"Trace missing units"</bpmn:from>
+          <bpmn:to>message.Decision</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
     </bpmn:task>
@@ -57,8 +57,8 @@
     <bpmn:task id="Close" name="Complete recall">
       <bpmn:dataOutputAssociation id="CloseDecision">
         <bpmn:assignment>
-          <bpmn:from>'Complete recall'</bpmn:from>
-          <bpmn:to>Decision</bpmn:to>
+          <bpmn:from>"Complete recall"</bpmn:from>
+          <bpmn:to>message.Decision</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
     </bpmn:task>
@@ -67,7 +67,7 @@
     <bpmn:sequenceFlow id="F0" sourceRef="Start" targetRef="Shipped"/>
     <bpmn:sequenceFlow id="F1" sourceRef="Shipped" targetRef="Trace">
       <bpmn:conditionExpression language="urn:xmip:expression">
-        Dispatched &gt; 0
+        message.Dispatched &gt; 0
       </bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="F2" sourceRef="Trace" targetRef="Notify"/>
@@ -75,7 +75,7 @@
     <bpmn:sequenceFlow id="F4" sourceRef="WaitTrace" targetRef="AllFound"/>
     <bpmn:sequenceFlow id="F5" sourceRef="AllFound" targetRef="Close">
       <bpmn:conditionExpression language="urn:xmip:expression">
-        Recovered = Sent and Sent &gt; 0
+        message.Recovered == workprocess.Sent &amp;&amp; workprocess.Sent &gt; 0
       </bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="ElseAllFound" sourceRef="AllFound" targetRef="Again"/>

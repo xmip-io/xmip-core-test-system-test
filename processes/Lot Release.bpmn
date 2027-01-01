@@ -20,8 +20,8 @@
     <bpmn:task id="Ship" name="Release lot for shipment">
       <bpmn:dataOutputAssociation id="ShipDecision">
         <bpmn:assignment>
-          <bpmn:from>'Release lot for shipment'</bpmn:from>
-          <bpmn:to>Decision</bpmn:to>
+          <bpmn:from>"Release lot for shipment"</bpmn:from>
+          <bpmn:to>message.Decision</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
     </bpmn:task>
@@ -29,8 +29,8 @@
     <bpmn:task id="Stop" name="Quarantine lot">
       <bpmn:dataOutputAssociation id="StopDecision">
         <bpmn:assignment>
-          <bpmn:from>'Quarantine lot'</bpmn:from>
-          <bpmn:to>Decision</bpmn:to>
+          <bpmn:from>"Quarantine lot"</bpmn:from>
+          <bpmn:to>message.Decision</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
     </bpmn:task>
@@ -38,8 +38,8 @@
     <bpmn:task id="Reject" name="Block shipment and trace affected orders">
       <bpmn:dataOutputAssociation id="RejectDecision">
         <bpmn:assignment>
-          <bpmn:from>'Block shipment and trace affected orders'</bpmn:from>
-          <bpmn:to>Decision</bpmn:to>
+          <bpmn:from>"Block shipment and trace affected orders"</bpmn:from>
+          <bpmn:to>message.Decision</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
     </bpmn:task>
@@ -48,14 +48,14 @@
     <bpmn:sequenceFlow id="F0" sourceRef="Start" targetRef="Quality"/>
     <bpmn:sequenceFlow id="F1" sourceRef="Quality" targetRef="Ship">
       <bpmn:conditionExpression language="urn:xmip:expression">
-        QualityStatus = 'released'
+        message.QualityStatus == "released"
       </bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="ElseQuality" sourceRef="Quality" targetRef="Stop"/>
     <bpmn:sequenceFlow id="F3" sourceRef="WaitReview" targetRef="Cleared"/>
     <bpmn:sequenceFlow id="F4" sourceRef="Cleared" targetRef="Ship">
       <bpmn:conditionExpression language="urn:xmip:expression">
-        DecisionCode = 'release'
+        message.DecisionCode == "release"
       </bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="ElseCleared" sourceRef="Cleared" targetRef="Reject"/>

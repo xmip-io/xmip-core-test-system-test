@@ -17,20 +17,20 @@
     <bpmn:task id="Issue" name="Start production once">
       <bpmn:dataOutputAssociation id="IssueDecision">
         <bpmn:assignment>
-          <bpmn:from>'Start production once'</bpmn:from>
-          <bpmn:to>Decision</bpmn:to>
+          <bpmn:from>"Start production once"</bpmn:from>
+          <bpmn:to>message.Decision</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
       <bpmn:dataOutputAssociation id="IssueProduct">
         <bpmn:assignment>
-          <bpmn:from>Item</bpmn:from>
-          <bpmn:to>Product</bpmn:to>
+          <bpmn:from>message.Item</bpmn:from>
+          <bpmn:to>message.Product</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
       <bpmn:dataOutputAssociation id="IssueRequested">
         <bpmn:assignment>
-          <bpmn:from>Quantity</bpmn:from>
-          <bpmn:to>Requested</bpmn:to>
+          <bpmn:from>message.Quantity</bpmn:from>
+          <bpmn:to>message.Requested</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
     </bpmn:task>
@@ -38,14 +38,14 @@
     <bpmn:task id="Close" name="Report finished quantity">
       <bpmn:dataOutputAssociation id="CloseDecision">
         <bpmn:assignment>
-          <bpmn:from>'Report finished quantity'</bpmn:from>
-          <bpmn:to>Decision</bpmn:to>
+          <bpmn:from>"Report finished quantity"</bpmn:from>
+          <bpmn:to>message.Decision</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
       <bpmn:dataOutputAssociation id="CloseProduced">
         <bpmn:assignment>
-          <bpmn:from>Actual</bpmn:from>
-          <bpmn:to>Produced</bpmn:to>
+          <bpmn:from>message.Actual</bpmn:from>
+          <bpmn:to>message.Produced</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
     </bpmn:task>
@@ -55,7 +55,7 @@
     <bpmn:sequenceFlow id="F1" sourceRef="WaitJob" targetRef="Completed"/>
     <bpmn:sequenceFlow id="F2" sourceRef="Completed" targetRef="Close">
       <bpmn:conditionExpression language="urn:xmip:expression">
-        EventType = 'completed'
+        message.EventType == "completed"
       </bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="ElseCompleted" sourceRef="Completed" targetRef="WaitJob"/>

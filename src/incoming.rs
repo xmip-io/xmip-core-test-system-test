@@ -428,8 +428,11 @@ mod tests {
             .of("Sales orders from Party-A", "sales-orders-from-party-a")
             .expect("streams")[0];
         let promoted = streams.promoted(&order.bytes).expect("promoted");
-        assert_eq!(promoted.get("content:edi:UNH/2/1"), Some("ORDERS"));
-        assert_eq!(promoted.get("content:edi:UNB/3/1"), Some("SYSTEM-TEST"));
+        assert_eq!(promoted.get("message.edi(\"UNH/2/1\")"), Some("ORDERS"));
+        assert_eq!(
+            promoted.get("message.edi(\"UNB/3/1\")"),
+            Some("SYSTEM-TEST")
+        );
         assert_eq!(streams.routed(&order.bytes), ["Sales orders to ERP"]);
     }
 

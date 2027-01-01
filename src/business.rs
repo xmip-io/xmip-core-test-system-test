@@ -149,6 +149,14 @@ fn exercise(source: &str, scenario: impl Fn(&mut Case<'_>)) {
     }
 }
 
+/// `values` as a Work Process reads them: each the property of the Message.
+fn read(values: &[(&str, &str)]) -> Vec<(String, String)> {
+    values
+        .iter()
+        .map(|(key, value)| (format!("message.{key}"), (*value).to_string()))
+        .collect()
+}
+
 impl Case<'_> {
     fn index(&self) -> usize {
         (self.first + self.turn as usize) % self.flows.len()
@@ -160,10 +168,7 @@ impl Case<'_> {
         let event = Event::Arrived(Arrival {
             message: 1001,
             keys: vec![(0, key.into())],
-            values: values
-                .iter()
-                .map(|(k, v)| ((*k).into(), (*v).into()))
-                .collect(),
+            values: read(values),
         });
         let result = self.flows[self.index()].advance(&mut instance, &event, 0);
         assert_eq!(result.err(), Some(reason));
@@ -186,10 +191,7 @@ impl Case<'_> {
         let mut arrival = Arrival {
             message: 2 * self.turn,
             keys: vec![(0, "case-42".into())],
-            values: values
-                .iter()
-                .map(|(k, v)| ((*k).into(), (*v).into()))
-                .collect(),
+            values: read(values),
         };
         let mut event = Event::Arrived(arrival.clone());
         let mut published = Vec::new();

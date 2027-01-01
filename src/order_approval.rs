@@ -172,7 +172,7 @@ mod tests {
                 .expect("the named set exists");
             let keys = set["keys"].as_array().expect("the set has keys");
             assert_eq!(keys.len(), 1);
-            assert_eq!(keys[0].as_str(), Some("journey:origin"));
+            assert_eq!(keys[0].as_str(), Some("journey.origin"));
         }
     }
 

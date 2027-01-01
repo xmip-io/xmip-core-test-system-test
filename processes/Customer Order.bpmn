@@ -22,32 +22,32 @@
     <bpmn:task id="InStock" name="Ship from stock">
       <bpmn:dataOutputAssociation id="InStockDecision">
         <bpmn:assignment>
-          <bpmn:from>'Ship from stock'</bpmn:from>
-          <bpmn:to>Decision</bpmn:to>
+          <bpmn:from>"Ship from stock"</bpmn:from>
+          <bpmn:to>message.Decision</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
       <bpmn:dataOutputAssociation id="InStockProduct">
         <bpmn:assignment>
-          <bpmn:from>Item</bpmn:from>
-          <bpmn:to>Product</bpmn:to>
+          <bpmn:from>message.Item</bpmn:from>
+          <bpmn:to>message.Product</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
       <bpmn:dataOutputAssociation id="InStockPrice">
         <bpmn:assignment>
-          <bpmn:from>StockPrice</bpmn:from>
-          <bpmn:to>Price</bpmn:to>
+          <bpmn:from>message.StockPrice</bpmn:from>
+          <bpmn:to>message.Price</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
       <bpmn:dataOutputAssociation id="InStockReady">
         <bpmn:assignment>
-          <bpmn:from>StockReady</bpmn:from>
-          <bpmn:to>Ready</bpmn:to>
+          <bpmn:from>message.StockReady</bpmn:from>
+          <bpmn:to>message.Ready</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
       <bpmn:dataOutputAssociation id="InStockDelivery">
         <bpmn:assignment>
-          <bpmn:from>StockDelivery</bpmn:from>
-          <bpmn:to>Delivery</bpmn:to>
+          <bpmn:from>message.StockDelivery</bpmn:from>
+          <bpmn:to>message.Delivery</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
     </bpmn:task>
@@ -55,20 +55,20 @@
     <bpmn:task id="Plan" name="Request production plan">
       <bpmn:dataOutputAssociation id="PlanDecision">
         <bpmn:assignment>
-          <bpmn:from>'Request production plan'</bpmn:from>
-          <bpmn:to>Decision</bpmn:to>
+          <bpmn:from>"Request production plan"</bpmn:from>
+          <bpmn:to>message.Decision</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
       <bpmn:dataOutputAssociation id="PlanProduct">
         <bpmn:assignment>
-          <bpmn:from>Item</bpmn:from>
-          <bpmn:to>Product</bpmn:to>
+          <bpmn:from>message.Item</bpmn:from>
+          <bpmn:to>message.Product</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
       <bpmn:dataOutputAssociation id="PlanRequested">
         <bpmn:assignment>
-          <bpmn:from>Quantity</bpmn:from>
-          <bpmn:to>Requested</bpmn:to>
+          <bpmn:from>message.Quantity</bpmn:from>
+          <bpmn:to>message.Requested</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
     </bpmn:task>
@@ -76,32 +76,32 @@
     <bpmn:task id="Produce" name="Make to order">
       <bpmn:dataOutputAssociation id="ProduceDecision">
         <bpmn:assignment>
-          <bpmn:from>'Make to order'</bpmn:from>
-          <bpmn:to>Decision</bpmn:to>
+          <bpmn:from>"Make to order"</bpmn:from>
+          <bpmn:to>message.Decision</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
       <bpmn:dataOutputAssociation id="ProduceProduct">
         <bpmn:assignment>
-          <bpmn:from>Item</bpmn:from>
-          <bpmn:to>Product</bpmn:to>
+          <bpmn:from>message.Item</bpmn:from>
+          <bpmn:to>message.Product</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
       <bpmn:dataOutputAssociation id="ProducePrice">
         <bpmn:assignment>
-          <bpmn:from>QuotedPrice</bpmn:from>
-          <bpmn:to>Price</bpmn:to>
+          <bpmn:from>message.QuotedPrice</bpmn:from>
+          <bpmn:to>message.Price</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
       <bpmn:dataOutputAssociation id="ProduceReady">
         <bpmn:assignment>
-          <bpmn:from>FinishDate</bpmn:from>
-          <bpmn:to>Ready</bpmn:to>
+          <bpmn:from>message.FinishDate</bpmn:from>
+          <bpmn:to>message.Ready</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
       <bpmn:dataOutputAssociation id="ProduceDelivery">
         <bpmn:assignment>
-          <bpmn:from>PromisedDate</bpmn:from>
-          <bpmn:to>Delivery</bpmn:to>
+          <bpmn:from>message.PromisedDate</bpmn:from>
+          <bpmn:to>message.Delivery</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
     </bpmn:task>
@@ -109,20 +109,20 @@
     <bpmn:task id="Decline" name="Unable to fulfil">
       <bpmn:dataOutputAssociation id="DeclineDecision">
         <bpmn:assignment>
-          <bpmn:from>'Unable to fulfil'</bpmn:from>
-          <bpmn:to>Decision</bpmn:to>
+          <bpmn:from>"Unable to fulfil"</bpmn:from>
+          <bpmn:to>message.Decision</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
       <bpmn:dataOutputAssociation id="DeclineProduct">
         <bpmn:assignment>
-          <bpmn:from>Item</bpmn:from>
-          <bpmn:to>Product</bpmn:to>
+          <bpmn:from>message.Item</bpmn:from>
+          <bpmn:to>message.Product</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
       <bpmn:dataOutputAssociation id="DeclineReason">
         <bpmn:assignment>
-          <bpmn:from>Explanation</bpmn:from>
-          <bpmn:to>Reason</bpmn:to>
+          <bpmn:from>message.Explanation</bpmn:from>
+          <bpmn:to>message.Reason</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
     </bpmn:task>
@@ -131,14 +131,14 @@
     <bpmn:sequenceFlow id="F0" sourceRef="Start" targetRef="Stock"/>
     <bpmn:sequenceFlow id="F1" sourceRef="Stock" targetRef="InStock">
       <bpmn:conditionExpression language="urn:xmip:expression">
-        Available &gt;= Quantity
+        message.Available &gt;= message.Quantity
       </bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="ElseStock" sourceRef="Stock" targetRef="Plan"/>
     <bpmn:sequenceFlow id="F3" sourceRef="WaitPlan" targetRef="Feasible"/>
     <bpmn:sequenceFlow id="F4" sourceRef="Feasible" targetRef="Produce">
       <bpmn:conditionExpression language="urn:xmip:expression">
-        Capacity = 'confirmed'
+        message.Capacity == "confirmed"
       </bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="ElseFeasible" sourceRef="Feasible" targetRef="Decline"/>

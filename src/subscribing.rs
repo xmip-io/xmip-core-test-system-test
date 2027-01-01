@@ -492,7 +492,9 @@ mod tests {
         );
         assert!(
             structured.configuration.contains(&port)
-                && structured.configuration.contains("content:edi:UNH/2/1"),
+                && structured
+                    .configuration
+                    .contains("message.edi(\"UNH/2/1\")"),
             "{}",
             structured.configuration
         );

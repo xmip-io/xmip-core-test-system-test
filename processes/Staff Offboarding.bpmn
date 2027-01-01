@@ -25,8 +25,8 @@
     <bpmn:task id="Disable" name="Revoke access card and credentials">
       <bpmn:dataOutputAssociation id="DisableDecision">
         <bpmn:assignment>
-          <bpmn:from>'Revoke access card and credentials'</bpmn:from>
-          <bpmn:to>Decision</bpmn:to>
+          <bpmn:from>"Revoke access card and credentials"</bpmn:from>
+          <bpmn:to>message.Decision</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
     </bpmn:task>
@@ -34,8 +34,8 @@
     <bpmn:task id="Recover" name="Recover clothing and equipment">
       <bpmn:dataOutputAssociation id="RecoverDecision">
         <bpmn:assignment>
-          <bpmn:from>'Recover clothing and equipment'</bpmn:from>
-          <bpmn:to>Decision</bpmn:to>
+          <bpmn:from>"Recover clothing and equipment"</bpmn:from>
+          <bpmn:to>message.Decision</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
     </bpmn:task>
@@ -43,8 +43,8 @@
     <bpmn:task id="Closed" name="Offboarding complete">
       <bpmn:dataOutputAssociation id="ClosedDecision">
         <bpmn:assignment>
-          <bpmn:from>'Offboarding complete'</bpmn:from>
-          <bpmn:to>Decision</bpmn:to>
+          <bpmn:from>"Offboarding complete"</bpmn:from>
+          <bpmn:to>message.Decision</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
     </bpmn:task>
@@ -52,8 +52,8 @@
     <bpmn:task id="Block" name="Escalate active access">
       <bpmn:dataOutputAssociation id="BlockDecision">
         <bpmn:assignment>
-          <bpmn:from>'Escalate active access'</bpmn:from>
-          <bpmn:to>Decision</bpmn:to>
+          <bpmn:from>"Escalate active access"</bpmn:from>
+          <bpmn:to>message.Decision</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
     </bpmn:task>
@@ -61,8 +61,8 @@
     <bpmn:task id="Missing" name="Open property recovery">
       <bpmn:dataOutputAssociation id="MissingDecision">
         <bpmn:assignment>
-          <bpmn:from>'Open property recovery'</bpmn:from>
-          <bpmn:to>Decision</bpmn:to>
+          <bpmn:from>"Open property recovery"</bpmn:from>
+          <bpmn:to>message.Decision</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
     </bpmn:task>
@@ -72,14 +72,14 @@
     <bpmn:sequenceFlow id="F1" sourceRef="WaitAccess" targetRef="Access"/>
     <bpmn:sequenceFlow id="F2" sourceRef="Access" targetRef="Recover">
       <bpmn:conditionExpression language="urn:xmip:expression">
-        Card = 'revoked' and Account = 'disabled' and Password = 'revoked'
+        message.Card == "revoked" &amp;&amp; message.Account == "disabled" &amp;&amp; message.Password == "revoked"
       </bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="ElseAccess" sourceRef="Access" targetRef="Block"/>
     <bpmn:sequenceFlow id="F4" sourceRef="WaitKit" targetRef="Kit"/>
     <bpmn:sequenceFlow id="F5" sourceRef="Kit" targetRef="Closed">
       <bpmn:conditionExpression language="urn:xmip:expression">
-        Clothing = 'returned' and Equipment = 'returned'
+        message.Clothing == "returned" &amp;&amp; message.Equipment == "returned"
       </bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="ElseKit" sourceRef="Kit" targetRef="Missing"/>

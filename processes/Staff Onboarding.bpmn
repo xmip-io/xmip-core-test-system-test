@@ -25,8 +25,8 @@
     <bpmn:task id="Enable" name="Issue access card and enroll credentials">
       <bpmn:dataOutputAssociation id="EnableDecision">
         <bpmn:assignment>
-          <bpmn:from>'Issue access card and enroll credentials'</bpmn:from>
-          <bpmn:to>Decision</bpmn:to>
+          <bpmn:from>"Issue access card and enroll credentials"</bpmn:from>
+          <bpmn:to>message.Decision</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
     </bpmn:task>
@@ -34,8 +34,8 @@
     <bpmn:task id="Issue" name="Issue clothing and equipment">
       <bpmn:dataOutputAssociation id="IssueDecision">
         <bpmn:assignment>
-          <bpmn:from>'Issue clothing and equipment'</bpmn:from>
-          <bpmn:to>Decision</bpmn:to>
+          <bpmn:from>"Issue clothing and equipment"</bpmn:from>
+          <bpmn:to>message.Decision</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
     </bpmn:task>
@@ -43,8 +43,8 @@
     <bpmn:task id="Ready" name="Ready to start">
       <bpmn:dataOutputAssociation id="ReadyDecision">
         <bpmn:assignment>
-          <bpmn:from>'Ready to start'</bpmn:from>
-          <bpmn:to>Decision</bpmn:to>
+          <bpmn:from>"Ready to start"</bpmn:from>
+          <bpmn:to>message.Decision</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
     </bpmn:task>
@@ -52,8 +52,8 @@
     <bpmn:task id="Block" name="Escalate incomplete access">
       <bpmn:dataOutputAssociation id="BlockDecision">
         <bpmn:assignment>
-          <bpmn:from>'Escalate incomplete access'</bpmn:from>
-          <bpmn:to>Decision</bpmn:to>
+          <bpmn:from>"Escalate incomplete access"</bpmn:from>
+          <bpmn:to>message.Decision</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
     </bpmn:task>
@@ -61,8 +61,8 @@
     <bpmn:task id="Missing" name="Follow up missing kit">
       <bpmn:dataOutputAssociation id="MissingDecision">
         <bpmn:assignment>
-          <bpmn:from>'Follow up missing kit'</bpmn:from>
-          <bpmn:to>Decision</bpmn:to>
+          <bpmn:from>"Follow up missing kit"</bpmn:from>
+          <bpmn:to>message.Decision</bpmn:to>
         </bpmn:assignment>
       </bpmn:dataOutputAssociation>
     </bpmn:task>
@@ -72,14 +72,14 @@
     <bpmn:sequenceFlow id="F1" sourceRef="WaitAccess" targetRef="Access"/>
     <bpmn:sequenceFlow id="F2" sourceRef="Access" targetRef="Issue">
       <bpmn:conditionExpression language="urn:xmip:expression">
-        Card = 'issued' and Password = 'enrolled'
+        message.Card == "issued" &amp;&amp; message.Password == "enrolled"
       </bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="ElseAccess" sourceRef="Access" targetRef="Block"/>
     <bpmn:sequenceFlow id="F4" sourceRef="WaitKit" targetRef="Kit"/>
     <bpmn:sequenceFlow id="F5" sourceRef="Kit" targetRef="Ready">
       <bpmn:conditionExpression language="urn:xmip:expression">
-        Clothing = 'issued' and Equipment = 'issued'
+        message.Clothing == "issued" &amp;&amp; message.Equipment == "issued"
       </bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="ElseKit" sourceRef="Kit" targetRef="Missing"/>

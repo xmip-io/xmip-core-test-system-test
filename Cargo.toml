@@ -171,6 +171,7 @@ path_edi = { workspace = true }
 process = { workspace = true }
 process_bpmn = { workspace = true }
 assign = { workspace = true }
+expression = { workspace = true }
 # Where a paused Subscription's pause and what it holds are kept, so both
 # survive the node: the node's own embedded Storage node — RocksDB for the
 # Ledger, SQLite for the administration database — sealed under a
