@@ -196,3 +196,33 @@ from = "WP2"
 to = "EXTRX3"
 protocol = "sftp"
 path = "inventory-reports-to-erp"
+
+# What each node's machine itself needs of the network, which no Location is
+# behind (the owner, 2026-12-30: "If you are dealing with firewall ports,
+# bring the knowledge back to the Xmip proxy and firewall report"). The
+# cluster's file names the machines in [environment]. Open to every node;
+# `from` would name the nodes where only some are let through.
+
+# The name server, and the domain controller of the Windows machines: the
+# ports Microsoft lists for a member and its controller.
+[[infrastructure]]
+to = "DC01"
+ports = [
+  "53/udp",
+  "53/tcp",
+  "88/tcp",
+  "88/udp",
+  "123/udp",
+  "135/tcp",
+  "389/tcp",
+  "389/udp",
+  "445/tcp",
+  "464/tcp",
+  "464/udp",
+  "3268/tcp",
+  "49152-65535/tcp",
+]
+
+# The way out of the nodes that are online.
+[[infrastructure]]
+through = "DC01"
