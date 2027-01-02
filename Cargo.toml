@@ -152,11 +152,12 @@ xproxy = { workspace = true }
 proxy = { workspace = true, features = ["far-end"] }
 route = { workspace = true }
 # What the Parties' streams are routed by, read as a node reads it: the
-# `content` route technology over the `edi` path language, made where
-# xmip-service makes it (`ContentSource::linked`), so the rig knows the Send
+# `content` route technology over the `edi` path language, made as
+# xmip-service makes it (`standard_units::paths`), so the rig knows the Send
 # Port each stream it drops is routed to by the product's own routing and
 # no second rule (`src/incoming.rs`; ADR-0046, amendment 2026-11-11).
-route_content = { workspace = true, features = ["edi"] }
+route_content = { workspace = true }
+standard_units = { workspace = true, default-features = false, features = ["path-edi"] }
 # The stamp each stream dropped carries, its interchange control
 # reference, read and written by Xmip's own `edi` path language, so a drop
 # is paired with its arrival by what the stream says, whatever its file

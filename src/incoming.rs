@@ -327,11 +327,11 @@ impl IncomingStreams {
 }
 
 /// The `content` route technology over the path languages linked: what a
-/// node built from the personal-computer site reads a filter with, made in
-/// the one place xmip-service makes it.
+/// node built from the personal-computer site reads a filter with, made as
+/// xmip-service makes it.
 #[must_use]
 pub fn content() -> ContentSource {
-    ContentSource::linked()
+    ContentSource::over(standard_units::paths::languages())
 }
 
 /// `bytes` as a Message received whole, its one section the stream, its
